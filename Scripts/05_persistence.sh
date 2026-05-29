@@ -1,0 +1,325 @@
+#!/usr/bin/env bash
+# =============================================================================
+# 05_persistence.sh - Persistence Mechanisms Collector
+# Linux DFIR Toolkit v1.0.0
+#
+# Collects: all crontabs (system + per-user), systemd services/timers,
+#           rc.local/init.d, shell RC files (.bashrc/.profile/.zshrc),
+#           /etc/ld.so.preload, LD_PRELOAD, SSH authorized_keys,
+#           at jobs, /etc/motd, /etc/profile.d, XDG autostart
+#
+# Detects:  encoded payloads in cron (T1053), new systemd units (T1543),
+#           backdoor functions in shell RCs (T1546), unauthorized SSH keys,
+#           LD_PRELOAD/ld.so.preload hijacking (T1574.006),
+#           motd backdoors, profile.d injection (T1546.004)
+#
+# MITRE:    T1053, T1543, T1546, T1037, T1574, T1098.004
+# =============================================================================
+
+set -u
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+TOOLKIT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+. "${TOOLKIT_ROOT}/Tools/lib_common.sh"
+. "${TOOLKIT_ROOT}/Tools/lib_detect.sh"
+
+_ARG_CASE=""; _ARG_INV=""; _ARG_OUTPUT=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --case)           _ARG_CASE="$2";       shift 2 ;;
+        --case=*)         _ARG_CASE="${1#*=}";  shift   ;;
+        --investigator)   _ARG_INV="$2";        shift 2 ;;
+        --investigator=*) _ARG_INV="${1#*=}";   shift   ;;
+        --output)         _ARG_OUTPUT="$2";     shift 2 ;;
+        --output=*)       _ARG_OUTPUT="${1#*=}"; shift  ;;
+        --debug)          export DFIR_DEBUG=1;  shift   ;;
+        *) shift ;;
+    esac
+done
+
+export DFIR_SCRIPT_DIR="$TOOLKIT_ROOT"
+DFIR_CASE=$(resolve_case_number "$_ARG_CASE")
+DFIR_INV=$(resolve_investigator "$_ARG_INV")
+DFIR_OUTPUT=$(resolve_output_dir "$_ARG_OUTPUT")
+export DFIR_CASE DFIR_INV DFIR_OUTPUT
+
+detect_distro; check_privilege
+init_output_dir "$DFIR_OUTPUT" || exit 1
+init_collector "persistence"
+
+CAT="persistence"
+_seq=0
+_id() { _seq=$((_seq+1)); printf 'PERS-%03d' "$_seq"; }
+_run() { eval "$*" 2>/dev/null || true; }
+
+# Check if a cron/script line looks suspicious
+_cron_suspicious() {
+    local line="$1"
+    # Encoded payloads, wget/curl piping to shell, base64 decode, /tmp execution
+    printf '%s' "$line" | grep -qiE \
+        '(base64\s+-d|base64\s+--decode|wget\s+.*(|sh|bash|python)|curl\s+.*(|sh|bash)|/tmp/[a-zA-Z]|/dev/shm/|bash\s+-[ic]\s+|python[23]?\s+-c|perl\s+-e|eval\s+\$|echo\s+.*\|\s*bash|\|\s*sh\s*$)'
+}
+
+# ── SECTION 1: SYSTEM CRONTABS ───────────────────────────────────────────────
+log_info "Collecting system crontabs..."
+
+_cron_locations="/etc/crontab /etc/cron.d /etc/cron.daily /etc/cron.hourly /etc/cron.weekly /etc/cron.monthly"
+_all_cron_content=""
+
+for _cloc in $_cron_locations; do
+    if [ -f "$_cloc" ]; then
+        _content=$(grep -v '^#' "$_cloc" 2>/dev/null | grep -v '^$')
+        _all_cron_content="${_all_cron_content}=== ${_cloc} ===\n${_content}\n"
+    elif [ -d "$_cloc" ]; then
+        _content=$(grep -r -v '^#' "$_cloc"/ 2>/dev/null | grep -v ':$' | grep -v '^$')
+        _all_cron_content="${_all_cron_content}=== ${_cloc}/ ===\n${_content}\n"
+    fi
+done
+
+add_finding "$(_id)" "$CAT" "system_crontabs" \
+    "System crontabs captured" "false" "info" \
+    "$(printf '{"cron_content":"%s"}' "$(json_escape "$(printf '%b' "$_all_cron_content")")")" \
+    "T1053.003"
+
+# Scan for suspicious cron entries
+# Use heredoc (not pipe) so add_finding runs in the current shell, not a subshell
+while IFS= read -r _cline; do
+    [ -z "$_cline" ] && continue
+    printf '%s' "$_cline" | grep -q '^===' && continue
+    if _cron_suspicious "$_cline"; then
+        add_finding "$(_id)" "$CAT" "suspicious_cron" \
+            "Suspicious system cron entry: ${_cline}" \
+            "true" "high" \
+            "$(printf '{"entry":"%s"}' "$(json_escape "$_cline")")" \
+            "T1053.003"
+    fi
+done <<CRONEOF
+$(printf '%b' "$_all_cron_content")
+CRONEOF
+
+# ── SECTION 2: USER CRONTABS ──────────────────────────────────────────────────
+log_info "Collecting user crontabs..."
+_user_cron_dir="/var/spool/cron"
+[ -d /var/spool/cron/crontabs ] && _user_cron_dir="/var/spool/cron/crontabs"
+
+if [ -d "$_user_cron_dir" ] && [ "$IS_ROOT" = "1" ]; then
+    for _ucron in "${_user_cron_dir}"/*; do
+        [ -f "$_ucron" ] || continue
+        _uname=$(basename "$_ucron")
+        _ucontent=$(cat "$_ucron" 2>/dev/null)
+        add_finding "$(_id)" "$CAT" "user_crontab" \
+            "User crontab for: ${_uname}" "false" "info" \
+            "$(printf '{"user":"%s","content":"%s"}' "$_uname" "$(json_escape "$_ucontent")")" \
+            "T1053.003"
+        # Check each entry using heredoc to stay in current shell
+        while IFS= read -r _cline; do
+            [ -z "$_cline" ] && continue
+            printf '%s' "$_cline" | grep -q '^#' && continue
+            if _cron_suspicious "$_cline"; then
+                add_finding "$(_id)" "$CAT" "suspicious_user_cron" \
+                    "Suspicious cron entry for user ${_uname}: ${_cline}" \
+                    "true" "high" \
+                    "$(printf '{"user":"%s","entry":"%s"}' "$_uname" "$(json_escape "$_cline")")" \
+                    "T1053.003"
+            fi
+        done <<UCRONEOF
+$_ucontent
+UCRONEOF
+    done
+else
+    [ "$IS_ROOT" != "1" ] && log_skip "User crontab directory requires root"
+fi
+
+# ── SECTION 3: SYSTEMD SERVICES AND TIMERS ───────────────────────────────────
+log_info "Collecting systemd units..."
+if [ "$IS_SYSTEMD" = "1" ]; then
+    _services=$(_run 'systemctl list-units --type=service --all --no-pager')
+    _timers=$(_run 'systemctl list-units --type=timer --all --no-pager')
+    _enabled=$(_run 'systemctl list-unit-files --state=enabled --no-pager')
+
+    add_finding "$(_id)" "$CAT" "systemd_services" \
+        "Systemd services captured" "false" "info" \
+        "$(printf '{"services":"%s","timers":"%s","enabled":"%s"}' \
+            "$(json_escape "$_services")" \
+            "$(json_escape "$_timers")" \
+            "$(json_escape "$_enabled")")" \
+        "T1543.002"
+
+    # Look for recently modified unit files (last 7 days)
+    _recent_units=$(find /etc/systemd /lib/systemd /usr/lib/systemd -name "*.service" \
+        -newer /etc/passwd -type f 2>/dev/null)
+    if [ -n "$_recent_units" ]; then
+        add_finding "$(_id)" "$CAT" "new_systemd_units" \
+            "Recently modified systemd unit files detected" "true" "high" \
+            "$(printf '{"files":"%s"}' "$(json_escape "$_recent_units")")" \
+            "T1543.002"
+    fi
+
+    # Scan unit file contents for suspicious commands
+    for _unit_dir in /etc/systemd/system /lib/systemd/system; do
+        [ -d "$_unit_dir" ] || continue
+        find "$_unit_dir" -name "*.service" -newer /etc/passwd 2>/dev/null | while read -r _uf; do
+            _uf_content=$(cat "$_uf" 2>/dev/null)
+            if printf '%s' "$_uf_content" | grep -qiE 'ExecStart.*(base64|/tmp/|wget|curl.*sh|/dev/shm)'; then
+                add_finding "$(_id)" "$CAT" "suspicious_systemd_unit" \
+                    "Suspicious ExecStart in new systemd unit: $(basename "$_uf")" \
+                    "true" "critical" \
+                    "$(printf '{"unit_file":"%s","content":"%s"}' \
+                        "$(json_escape "$_uf")" "$(json_escape "$_uf_content")")" \
+                    "T1543.002"
+            fi
+        done
+    done
+else
+    log_skip "Systemd not available -- checking SysV init scripts"
+    _initd=$(_run 'ls -la /etc/init.d/')
+    add_finding "$(_id)" "$CAT" "initd_scripts" \
+        "SysV init scripts captured" "false" "info" \
+        "$(printf '{"listing":"%s"}' "$(json_escape "$_initd")")" "T1037"
+fi
+
+# ── SECTION 4: RC.LOCAL ───────────────────────────────────────────────────────
+log_info "Checking rc.local..."
+for _rc in /etc/rc.local /etc/rc.d/rc.local; do
+    [ -f "$_rc" ] || continue
+    _rc_content=$(cat "$_rc" 2>/dev/null)
+    _rc_suspicious="false"
+    if printf '%s' "$_rc_content" | grep -qvE '^(#|$|exit)'; then
+        _rc_suspicious="true"
+    fi
+    add_finding "$(_id)" "$CAT" "rc_local" \
+        "rc.local has executable content" "$_rc_suspicious" \
+        "$([ "$_rc_suspicious" = "true" ] && echo "medium" || echo "info")" \
+        "$(printf '{"file":"%s","content":"%s"}' \
+            "$(json_escape "$_rc")" "$(json_escape "$_rc_content")")" \
+        "T1037.004"
+done
+
+# ── SECTION 5: SHELL RC FILE BACKDOORS ───────────────────────────────────────
+log_info "Scanning shell RC files for backdoors..."
+_rc_files=""
+# System-wide
+for _src in /etc/profile /etc/bash.bashrc /etc/zshrc /etc/bashrc; do
+    [ -f "$_src" ] && _rc_files="$_rc_files $_src"
+done
+[ -d /etc/profile.d ] && _rc_files="$_rc_files $(find /etc/profile.d -name '*.sh' 2>/dev/null | tr '\n' ' ')"
+
+# Per-user
+while IFS=: read -r _uname _ _uid _ _ _home _shell; do
+    [ -z "$_home" ] || [ ! -d "$_home" ] && continue
+    for _rcf in .bashrc .bash_profile .profile .zshrc .zprofile .bash_aliases .bash_logout; do
+        [ -f "${_home}/${_rcf}" ] && _rc_files="$_rc_files ${_home}/${_rcf}"
+    done
+done < /etc/passwd 2>/dev/null
+
+for _rcf in $_rc_files; do
+    [ -r "$_rcf" ] || continue
+    _rcf_content=$(cat "$_rcf" 2>/dev/null)
+
+    # Check for suspicious patterns: encoded payloads, reverse connections, alias hijacking
+    if printf '%s' "$_rcf_content" | grep -qiE \
+        '(base64\s+-d|wget\s+.*\|\s*(ba)?sh|curl\s+.*\|\s*(ba)?sh|/dev/tcp/|nc\s+-e|ncat\s+-e|alias\s+sudo=|alias\s+su=|export\s+PATH=.*/tmp|LD_PRELOAD=)'; then
+        add_finding "$(_id)" "$CAT" "shell_rc_backdoor" \
+            "Suspicious content in shell RC file: ${_rcf}" \
+            "true" "critical" \
+            "$(printf '{"file":"%s","content":"%s"}' \
+                "$(json_escape "$_rcf")" "$(json_escape "$_rcf_content")")" \
+            "T1546.004"
+    fi
+
+    # High entropy content in shell scripts
+    _rc_entropy_label=$(classify_entropy "$_rcf" "script")
+    if [ "$_rc_entropy_label" = "script-obfuscated" ]; then
+        add_finding "$(_id)" "$CAT" "obfuscated_rc_file" \
+            "High entropy (obfuscated) shell RC file: ${_rcf} (entropy=${ENTROPY_LAST_VALUE})" \
+            "true" "high" \
+            "$(printf '{"file":"%s","entropy":"%s","threshold":"%s"}' \
+                "$(json_escape "$_rcf")" "$ENTROPY_LAST_VALUE" "$ENTROPY_SCRIPT_THRESHOLD")" \
+            "T1546.004,T1027"
+    fi
+done
+
+# ── SECTION 6: LD_PRELOAD / ld.so.preload HIJACKING ──────────────────────────
+log_info "Checking ld.so.preload for library injection..."
+_ldso_preload=""
+if [ -f /etc/ld.so.preload ]; then
+    _ldso_preload=$(cat /etc/ld.so.preload 2>/dev/null)
+    _ldso_suspicious="true"   # Any content here is suspicious
+    add_finding "$(_id)" "$CAT" "ldso_preload" \
+        "/etc/ld.so.preload EXISTS with content -- library preload hijack" \
+        "true" "critical" \
+        "$(printf '{"content":"%s","file_meta":"%s"}' \
+            "$(json_escape "$_ldso_preload")" \
+            "$(json_escape "$(ls -la /etc/ld.so.preload 2>/dev/null)")")" \
+        "T1574.006"
+fi
+
+# ── SECTION 7: SSH AUTHORIZED KEYS ───────────────────────────────────────────
+log_info "Collecting SSH authorized_keys..."
+while IFS=: read -r _uname _ _uid _ _ _home _; do
+    for _auth_file in "${_home}/.ssh/authorized_keys" "${_home}/.ssh/authorized_keys2"; do
+        [ -r "$_auth_file" ] || continue
+        _auth_content=$(cat "$_auth_file" 2>/dev/null)
+        _key_count=$(grep -c '^ssh-\|^ecdsa\|^sk-ssh' "$_auth_file" 2>/dev/null || echo 0)
+
+        add_finding "$(_id)" "$CAT" "authorized_keys" \
+            "SSH authorized_keys for ${_uname}: ${_key_count} key(s)" \
+            "false" "info" \
+            "$(printf '{"user":"%s","file":"%s","key_count":%s,"content":"%s"}' \
+                "$_uname" "$(json_escape "$_auth_file")" \
+                "$_key_count" "$(json_escape "$_auth_content")")" \
+            "T1098.004"
+
+        # Check for command= restrictions that look like backdoors
+        while IFS= read -r _key_line; do
+            [ -z "$_key_line" ] && continue
+            printf '%s' "$_key_line" | grep -q '^#' && continue
+            if printf '%s' "$_key_line" | grep -qiE 'command="[^"]*(/bin/bash|/bin/sh\b|nc |ncat |/tmp/)[^"]*"'; then
+                add_finding "$(_id)" "$CAT" "authorized_key_backdoor" \
+                    "Backdoor command= restriction in authorized_keys for ${_uname}" \
+                    "true" "critical" \
+                    "$(printf '{"user":"%s","key_line":"%s"}' \
+                        "$_uname" "$(json_escape "$_key_line")")" \
+                    "T1098.004,T1059"
+            fi
+        done <<EOF
+$_auth_content
+EOF
+    done
+done < /etc/passwd 2>/dev/null
+
+# ── SECTION 8: AT JOBS ───────────────────────────────────────────────────────
+log_info "Collecting at jobs..."
+_at_jobs=""
+if [ "$IS_ROOT" = "1" ] && { [ -d /var/spool/cron/atjobs ] || [ -d /var/spool/at ]; }; then
+    _at_dir="/var/spool/at"
+    [ -d /var/spool/cron/atjobs ] && _at_dir="/var/spool/cron/atjobs"
+    _at_jobs=$(ls -la "$_at_dir" 2>/dev/null)
+fi
+if cmd_available atq; then
+    _atq=$(_run 'atq')
+    [ -n "$_atq" ] && add_finding "$(_id)" "$CAT" "at_jobs" \
+        "Scheduled at jobs found" "true" "medium" \
+        "$(printf '{"atq":"%s","spool":"%s"}' \
+            "$(json_escape "$_atq")" "$(json_escape "$_at_jobs")")" \
+        "T1053.002"
+fi
+
+# ── SECTION 9: /etc/motd AND UPDATE-MOTD.D ───────────────────────────────────
+log_info "Checking motd for backdoors..."
+_motd=""
+[ -f /etc/motd ] && _motd=$(cat /etc/motd 2>/dev/null)
+_motd_d=""
+[ -d /etc/update-motd.d ] && _motd_d=$(find /etc/update-motd.d -type f -newer /etc/passwd 2>/dev/null)
+
+if [ -n "$_motd_d" ]; then
+    # New motd scripts are suspicious
+    add_finding "$(_id)" "$CAT" "motd_backdoor" \
+        "Recently modified motd scripts -- possible backdoor: ${_motd_d}" \
+        "true" "high" \
+        "$(printf '{"motd":"%s","new_motd_scripts":"%s"}' \
+            "$(json_escape "$_motd")" "$(json_escape "$_motd_d")")" \
+        "T1037"
+fi
+
+_output_file=$(emit_json) || { log_error "emit_json failed in $(basename "$0")"; exit 1; }
+printf '%s\n' "$_output_file"

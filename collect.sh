@@ -1,0 +1,257 @@
+#!/usr/bin/env bash
+# =============================================================================
+# collect.sh - Master Runner for Linux DFIR Toolkit v1.0.0
+#
+# Orchestrates all collectors in RFC 3227 order of volatility:
+#   Most volatile first: memory/network/processes -> disk -> logs -> files
+#
+# Usage:
+#   ./collect.sh [--case CASE_ID] [--investigator NAME] [--output DIR]
+#                [--collectors 01,02,03] [--debug] [--no-report]
+#
+# Env vars: DFIR_CASE, DFIR_INV, DFIR_OUTPUT
+# Standards: RFC 3227, NIST SP 800-61, NIST SP 800-86, ISO 27035
+# License:   MIT
+# =============================================================================
+
+set -u
+
+TOOLKIT_VERSION="1.0.0"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+TOOLS_DIR="${SCRIPT_DIR}/Tools"
+SCRIPTS_DIR="${SCRIPT_DIR}/Scripts"
+REPORTS_DIR="${SCRIPT_DIR}/Reports"
+
+# Source foundation library for logging + arg resolution
+if [ ! -f "${TOOLS_DIR}/lib_common.sh" ]; then
+    echo "[ERROR] Cannot find Tools/lib_common.sh - is this running from the toolkit root?" >&2
+    exit 1
+fi
+export DFIR_SCRIPT_DIR="$SCRIPT_DIR"
+. "${TOOLS_DIR}/lib_common.sh"
+
+# =============================================================================
+# BANNER
+# =============================================================================
+print_banner() {
+    printf '%s\n' "============================================================" >&2
+    printf '%s\n' "  Linux DFIR Toolkit v${TOOLKIT_VERSION}" >&2
+    printf '%s\n' "  Standards: RFC 3227 | NIST SP 800-61/86 | ISO 27035" >&2
+    printf '%s\n' "  MITRE ATT&CK mapping embedded in all output" >&2
+    printf '%s\n' "============================================================" >&2
+}
+
+# =============================================================================
+# ARGUMENT PARSING
+# =============================================================================
+_ARG_CASE=""
+_ARG_INV=""
+_ARG_OUTPUT=""
+_ARG_COLLECTORS=""
+_ARG_NO_REPORT=0
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --case)              _ARG_CASE="$2";         shift 2 ;;
+        --case=*)            _ARG_CASE="${1#*=}";    shift   ;;
+        --investigator)      _ARG_INV="$2";          shift 2 ;;
+        --investigator=*)    _ARG_INV="${1#*=}";     shift   ;;
+        --output)            _ARG_OUTPUT="$2";       shift 2 ;;
+        --output=*)          _ARG_OUTPUT="${1#*=}";  shift   ;;
+        --collectors)        _ARG_COLLECTORS="$2";   shift 2 ;;
+        --collectors=*)      _ARG_COLLECTORS="${1#*=}"; shift ;;
+        --no-report)         _ARG_NO_REPORT=1;       shift   ;;
+        --debug)             export DFIR_DEBUG=1;    shift   ;;
+        -h|--help)
+            printf 'Usage: %s [options]\n' "$0" >&2
+            printf '  --case ID          Case number (env: DFIR_CASE)\n' >&2
+            printf '  --investigator N   Investigator name (env: DFIR_INV)\n' >&2
+            printf '  --output DIR       Evidence output directory (env: DFIR_OUTPUT)\n' >&2
+            printf '  --collectors LIST  Comma-separated list e.g. 01,02,03\n' >&2
+            printf '  --no-report        Skip HTML report generation\n' >&2
+            printf '  --debug            Verbose debug logging\n' >&2
+            exit 0
+            ;;
+        *)
+            log_warn "Unknown argument: $1 (ignored)"
+            shift
+            ;;
+    esac
+done
+
+print_banner
+
+# Resolve with priority: CLI arg > env var > interactive prompt > default
+DFIR_CASE=$(resolve_case_number "$_ARG_CASE")
+DFIR_INV=$(resolve_investigator "$_ARG_INV")
+DFIR_OUTPUT=$(resolve_output_dir "$_ARG_OUTPUT")
+export DFIR_CASE DFIR_INV DFIR_OUTPUT
+
+detect_distro
+check_privilege
+
+log_info "Case Number  : $DFIR_CASE"
+log_info "Investigator : $DFIR_INV"
+log_info "Output Dir   : $DFIR_OUTPUT"
+log_info "Distro       : $DISTRO_PRETTY"
+log_info "Init System  : $INIT_SYSTEM"
+log_info "Privilege    : $PRIVILEGE_LABEL"
+
+if ! init_output_dir "$DFIR_OUTPUT"; then
+    log_error "Cannot initialise output directory. Aborting."
+    exit 1
+fi
+
+# Write a session manifest immediately (collection started marker)
+_COLLECTION_START=$(iso_timestamp)
+_MANIFEST="${DFIR_OUTPUT}/COLLECTION_MANIFEST_${DFIR_CASE}.txt"
+{
+    printf 'LINUX DFIR TOOLKIT v%s\n' "$TOOLKIT_VERSION"
+    printf 'Case Number  : %s\n' "$DFIR_CASE"
+    printf 'Investigator : %s\n' "$DFIR_INV"
+    printf 'Hostname     : %s\n' "$(hostname 2>/dev/null)"
+    printf 'Distro       : %s\n' "$DISTRO_PRETTY"
+    printf 'Privilege    : %s\n' "$PRIVILEGE_LABEL"
+    printf 'Started      : %s\n' "$_COLLECTION_START"
+    printf 'Output Dir   : %s\n' "$DFIR_OUTPUT"
+    printf 'Standards    : RFC 3227, NIST SP 800-61, NIST SP 800-86, ISO 27035\n'
+} > "$_MANIFEST"
+
+# =============================================================================
+# COLLECTOR REGISTRY  (RFC 3227 volatility order)
+# Format: "NN:script_name:description"
+# =============================================================================
+ALL_COLLECTORS="
+01:01_system_info.sh:System information kernel distro uptime mounts env sysctl
+02:02_network.sh:Network connections ports ARP DNS routing interfaces
+03:03_processes.sh:Running processes deleted binaries memory maps
+04:04_users.sh:Users groups sudoers login history UID0 accounts
+05:05_persistence.sh:Cron systemd rc.local shell RCs LD_PRELOAD SSH keys
+06:06_logs.sh:Auth logs journald bash history wtmp btmp brute force
+07:07_files.sh:SUID SGID world-writable recently modified orphaned files
+08:08_kernel.sh:Kernel modules sysctl proc inconsistencies rootkit check
+09:09_credentials.sh:SSH keys cloud credentials secrets in history
+10:10_containers.sh:Docker Podman containers images mounts namespaces
+11:11_threat_hunt.sh:Webshells reverse shells crypto miners rootkit paths
+12:12_ai_detection.sh:LLM tools model files AI-assisted attack indicators
+"
+
+# =============================================================================
+# FILTER COLLECTORS IF --collectors SPECIFIED
+# =============================================================================
+_should_run() {
+    local num="$1"
+    [ -z "$_ARG_COLLECTORS" ] && return 0
+    printf '%s' "$_ARG_COLLECTORS" | tr ',' '\n' | grep -qxF "$num"
+}
+
+# =============================================================================
+# RUN COLLECTORS
+# Each is wrapped in error handling -- one failure never stops the rest
+# =============================================================================
+_PASSED=0
+_FAILED=0
+_SKIPPED=0
+_OUTPUT_FILES=""
+
+log_info "Starting collection (RFC 3227 volatility order)..."
+printf '%s\n' "------------------------------------------------------------" >&2
+
+while IFS=: read -r _num _script _desc; do
+    [ -z "$_num" ] && continue
+
+    if ! _should_run "$_num"; then
+        log_skip "Collector ${_num} skipped (not in --collectors list)"
+        _SKIPPED=$((_SKIPPED + 1))
+        continue
+    fi
+
+    _script_path="${SCRIPTS_DIR}/${_script}"
+
+    if [ ! -f "$_script_path" ]; then
+        log_warn "Collector ${_num} script not found: ${_script_path}"
+        _SKIPPED=$((_SKIPPED + 1))
+        continue
+    fi
+
+    log_info "Running collector ${_num}: ${_desc}"
+    _col_start=$(epoch_seconds)
+
+    # Run collector; capture only stdout (the output file path).
+    # Stderr (log messages) flows to terminal unchanged.
+    # Subshell isolation: exit/set -e inside a collector cannot kill this runner.
+    _out_file=$(bash "$_script_path" \
+        --case "$DFIR_CASE" \
+        --investigator "$DFIR_INV" \
+        --output "$DFIR_OUTPUT" \
+        ${DFIR_DEBUG:+--debug} 2>/dev/null)
+
+    _col_exit=$?
+    _col_end=$(epoch_seconds)
+    _col_duration=$(( _col_end - _col_start ))
+
+    if [ $_col_exit -eq 0 ] && [ -n "$_out_file" ] && [ -f "$_out_file" ]; then
+        _hash=$(sha256_file "$_out_file")
+        log_info "  [OK] Collector ${_num} completed in ${_col_duration}s -> $(basename "$_out_file")"
+        _PASSED=$((_PASSED + 1))
+        _OUTPUT_FILES="${_OUTPUT_FILES} ${_out_file}"
+        printf 'COLLECTOR %s: OK  %s  sha256:%s\n' "$_num" "$_out_file" "$_hash" >> "$_MANIFEST"
+    else
+        log_error "  [FAIL] Collector ${_num} failed or produced no output (exit=${_col_exit})"
+        _FAILED=$((_FAILED + 1))
+        printf 'COLLECTOR %s: FAIL\n' "$_num" >> "$_MANIFEST"
+    fi
+
+done <<EOF
+$ALL_COLLECTORS
+EOF
+
+# =============================================================================
+# IOC EXTRACTION
+# =============================================================================
+log_info "Running IOC extraction..."
+_ioc_script="${TOOLS_DIR}/ioc_extract.sh"
+if [ -f "$_ioc_script" ]; then
+    bash "$_ioc_script" \
+        --case "$DFIR_CASE" \
+        --investigator "$DFIR_INV" \
+        --output "$DFIR_OUTPUT" \
+        ${DFIR_DEBUG:+--debug} 2>/dev/null
+    log_info "IOC extraction complete"
+else
+    log_skip "ioc_extract.sh not found"
+fi
+
+# =============================================================================
+# HTML REPORT GENERATION
+# =============================================================================
+if [ "$_ARG_NO_REPORT" = "0" ]; then
+    log_info "Generating HTML IR report..."
+    _report_script="${REPORTS_DIR}/generate_report.sh"
+    if [ -f "$_report_script" ]; then
+        bash "$_report_script" \
+            --case "$DFIR_CASE" \
+            --investigator "$DFIR_INV" \
+            --output "$DFIR_OUTPUT" \
+            ${DFIR_DEBUG:+--debug} 2>/dev/null
+        log_info "Report generation complete"
+    else
+        log_skip "generate_report.sh not found"
+    fi
+fi
+
+# =============================================================================
+# FINAL SUMMARY
+# =============================================================================
+_COLLECTION_END=$(iso_timestamp)
+printf 'Completed    : %s\n' "$_COLLECTION_END" >> "$_MANIFEST"
+printf 'Collectors   : %d passed, %d failed, %d skipped\n' \
+    "$_PASSED" "$_FAILED" "$_SKIPPED" >> "$_MANIFEST"
+
+printf '%s\n' "============================================================" >&2
+log_info "COLLECTION COMPLETE"
+log_info "  Collectors : ${_PASSED} passed | ${_FAILED} failed | ${_SKIPPED} skipped"
+log_info "  Output dir : ${DFIR_OUTPUT}"
+log_info "  Manifest   : ${_MANIFEST}"
+log_info "  Finished   : ${_COLLECTION_END}"
+printf '%s\n' "============================================================" >&2

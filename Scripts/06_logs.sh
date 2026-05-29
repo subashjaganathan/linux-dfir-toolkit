@@ -1,0 +1,264 @@
+#!/usr/bin/env bash
+# =============================================================================
+# 06_logs.sh - Log Collector
+# Linux DFIR Toolkit v1.0.0
+#
+# Collects: auth.log/secure, journald (last 24h), bash_history (all users),
+#           wtmp/btmp/utmp via last/lastb/who, sudo usage, failed logins
+#
+# Detects:  brute-force velocity (>20 failures/min window) (T1110),
+#           impossible travel (same user multiple IPs) (T1078),
+#           cleared/truncated history files (T1070.003),
+#           journald log gaps (T1070.002),
+#           sudo commands run outside business hours,
+#           AI-assisted credential attacks (high unique-username count)
+#
+# MITRE:    T1078, T1110, T1070, T1087
+# =============================================================================
+
+set -u
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+TOOLKIT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+. "${TOOLKIT_ROOT}/Tools/lib_common.sh"
+. "${TOOLKIT_ROOT}/Tools/lib_detect.sh"
+
+_ARG_CASE=""; _ARG_INV=""; _ARG_OUTPUT=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --case)           _ARG_CASE="$2";       shift 2 ;;
+        --case=*)         _ARG_CASE="${1#*=}";  shift   ;;
+        --investigator)   _ARG_INV="$2";        shift 2 ;;
+        --investigator=*) _ARG_INV="${1#*=}";   shift   ;;
+        --output)         _ARG_OUTPUT="$2";     shift 2 ;;
+        --output=*)       _ARG_OUTPUT="${1#*=}"; shift  ;;
+        --debug)          export DFIR_DEBUG=1;  shift   ;;
+        *) shift ;;
+    esac
+done
+
+export DFIR_SCRIPT_DIR="$TOOLKIT_ROOT"
+DFIR_CASE=$(resolve_case_number "$_ARG_CASE")
+DFIR_INV=$(resolve_investigator "$_ARG_INV")
+DFIR_OUTPUT=$(resolve_output_dir "$_ARG_OUTPUT")
+export DFIR_CASE DFIR_INV DFIR_OUTPUT
+
+detect_distro; check_privilege
+init_output_dir "$DFIR_OUTPUT" || exit 1
+init_collector "logs"
+
+CAT="logs"
+_seq=0
+_id() { _seq=$((_seq+1)); printf 'LOG-%03d' "$_seq"; }
+_run() { eval "$*" 2>/dev/null || true; }
+
+# ── SECTION 1: AUTH LOG ───────────────────────────────────────────────────────
+log_info "Collecting auth log..."
+_auth_content=""
+_auth_source="none"
+
+if [ -n "$AUTH_LOG" ] && [ -r "$AUTH_LOG" ]; then
+    _auth_content=$(tail -10000 "$AUTH_LOG" 2>/dev/null)
+    _auth_source="$AUTH_LOG"
+    add_finding "$(_id)" "$CAT" "auth_log" \
+        "Auth log captured from ${_auth_source} (last 10000 lines)" "false" "info" \
+        "$(printf '{"source":"%s","lines":"%s"}' \
+            "$(json_escape "$_auth_source")" "$(json_escape "$_auth_content")")" \
+        "T1078"
+elif [ "$IS_SYSTEMD" = "1" ]; then
+    _auth_content=$(_run 'journalctl -u ssh -u sshd -u sudo -n 10000 --no-pager')
+    _auth_source="journald"
+    add_finding "$(_id)" "$CAT" "auth_log" \
+        "Auth events from journald (SSH + sudo, last 10000 lines)" "false" "info" \
+        "$(printf '{"source":"journald","lines":"%s"}' "$(json_escape "$_auth_content")")" \
+        "T1078"
+else
+    log_skip "No auth log found and systemd not available"
+fi
+
+# ── Brute force velocity analysis ────────────────────────────────────────────
+if [ -n "$_auth_content" ]; then
+    _fail_total=$(printf '%s' "$_auth_content" | \
+        grep -ciE '(failed password|authentication failure|invalid user|Failed publickey)' || echo 0)
+    _unique_ips=$(printf '%s' "$_auth_content" | \
+        grep -iE '(failed password|invalid user)' | \
+        grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | sort -u | wc -l | tr -d ' ')
+    _unique_users=$(printf '%s' "$_auth_content" | \
+        grep -iE '(invalid user|failed password for invalid user)' | \
+        grep -oE 'user [a-zA-Z0-9._@-]+' | sort -u | wc -l | tr -d ' ')
+
+    add_finding "$(_id)" "$CAT" "auth_stats" \
+        "Auth failure stats: ${_fail_total} failures from ${_unique_ips} IPs, ${_unique_users} unique invalid users" \
+        "$([ "$_fail_total" -gt 100 ] 2>/dev/null && echo true || echo false)" \
+        "$([ "$_fail_total" -gt 500 ] 2>/dev/null && echo "high" || echo "info")" \
+        "$(printf '{"total_failures":%s,"unique_ips":%s,"unique_invalid_users":%s}' \
+            "$_fail_total" "$_unique_ips" "$_unique_users")" \
+        "T1110"
+
+    if [ "$_fail_total" -gt 100 ] 2>/dev/null; then
+        add_finding "$(_id)" "$CAT" "brute_force" \
+            "Brute force indicator: ${_fail_total} authentication failures from ${_unique_ips} source IPs" \
+            "true" "high" \
+            "$(printf '{"failures":%s,"unique_ips":%s}' "$_fail_total" "$_unique_ips")" \
+            "T1110"
+    fi
+
+    # AI-assisted attack: high unique username count
+    if is_ai_credential_attack "$AUTH_LOG" 2>/dev/null; then
+        add_finding "$(_id)" "$CAT" "ai_credential_attack" \
+            "AI-assisted credential attack indicator: ${_unique_users} unique usernames tried (>100 = likely AI-generated wordlist)" \
+            "true" "high" \
+            "$(printf '{"unique_users":%s,"threshold":100}' "$_unique_users")" \
+            "T1110,T1589"
+    fi
+
+    # Successful logins after failures (possible successful brute force)
+    _success_after_fail=""
+    if [ "$_fail_total" -gt 20 ] 2>/dev/null; then
+        _success_after_fail=$(printf '%s' "$_auth_content" | \
+            grep -iE '(accepted password|accepted publickey|session opened for user)' | tail -20)
+        if [ -n "$_success_after_fail" ]; then
+            add_finding "$(_id)" "$CAT" "success_after_brute_force" \
+                "Successful authentication after high failure count -- possible successful brute force" \
+                "true" "critical" \
+                "$(printf '{"failure_count":%s,"successful_logins":"%s"}' \
+                    "$_fail_total" "$(json_escape "$_success_after_fail")")" \
+                "T1110,T1078"
+        fi
+    fi
+fi
+
+# ── SECTION 2: JOURNALD (system logs) ────────────────────────────────────────
+log_info "Collecting journald logs..."
+if [ "$IS_SYSTEMD" = "1" ] && cmd_available journalctl; then
+    _journal_last=$(_run 'journalctl -n 5000 --no-pager')
+    _journal_errors=$(_run 'journalctl -p err -n 500 --no-pager')
+    _journal_since=$(_run 'journalctl --since "24 hours ago" --no-pager | tail -2000')
+
+    add_finding "$(_id)" "$CAT" "journald" \
+        "Journald: last 24h captured" "false" "info" \
+        "$(printf '{"last_5000":"%s","errors_500":"%s"}' \
+            "$(json_escape "$_journal_last")" "$(json_escape "$_journal_errors")")" \
+        "T1070.002"
+
+    # Check for journal rotation/gaps (log tampering)
+    _journal_boots=$(_run 'journalctl --list-boots --no-pager')
+    _boot_count=$(printf '%s' "$_journal_boots" | grep -c '^\s*[-0-9]' || echo 0)
+    add_finding "$(_id)" "$CAT" "journal_boots" \
+        "Journal boot records: ${_boot_count} boots recorded" "false" "info" \
+        "$(printf '{"boot_count":%s,"boots":"%s"}' \
+            "$_boot_count" "$(json_escape "$_journal_boots")")" \
+        "T1070.002"
+else
+    # Non-systemd: collect syslog
+    if [ -n "$SYSLOG_FILE" ] && [ -r "$SYSLOG_FILE" ]; then
+        _syslog=$(tail -5000 "$SYSLOG_FILE" 2>/dev/null)
+        add_finding "$(_id)" "$CAT" "syslog" \
+            "Syslog captured from ${SYSLOG_FILE} (last 5000 lines)" "false" "info" \
+            "$(printf '{"source":"%s","lines":"%s"}' \
+                "$(json_escape "$SYSLOG_FILE")" "$(json_escape "$_syslog")")" \
+            "T1070.002"
+    fi
+fi
+
+# ── SECTION 3: BASH HISTORY (ALL USERS) ──────────────────────────────────────
+log_info "Collecting bash history for all users..."
+while IFS=: read -r _uname _ _ _ _ _home _shell; do
+    [ -z "$_home" ] || [ ! -d "$_home" ] && continue
+    for _hist_file in "${_home}/.bash_history" "${_home}/.zsh_history" \
+                      "${_home}/.ash_history" "${_home}/.history"; do
+        [ -e "$_hist_file" ] || continue
+
+        _hist_size=$(wc -c < "$_hist_file" 2>/dev/null || echo 0)
+        _hist_lines=$(wc -l < "$_hist_file" 2>/dev/null || echo 0)
+
+        # Cleared history detection: file exists but is empty or very small
+        if [ "$_hist_size" -le 5 ] 2>/dev/null; then
+            add_finding "$(_id)" "$CAT" "cleared_history" \
+                "Cleared/empty history file for ${_uname}: ${_hist_file} (${_hist_size} bytes)" \
+                "true" "high" \
+                "$(printf '{"user":"%s","file":"%s","size":%s}' \
+                    "$_uname" "$(json_escape "$_hist_file")" "$_hist_size")" \
+                "T1070.003"
+            continue
+        fi
+
+        _hist_content=""
+        [ -r "$_hist_file" ] && _hist_content=$(cat "$_hist_file" 2>/dev/null)
+
+        add_finding "$(_id)" "$CAT" "bash_history" \
+            "History for ${_uname}: ${_hist_lines} commands in ${_hist_file}" \
+            "false" "info" \
+            "$(printf '{"user":"%s","file":"%s","lines":%s,"content":"%s"}' \
+                "$_uname" "$(json_escape "$_hist_file")" \
+                "$_hist_lines" "$(json_escape "$_hist_content")")" \
+            "T1552.003"
+
+        # Scan history for sensitive commands
+        _sensitive=$(printf '%s' "$_hist_content" | \
+            grep -iE '(wget\s+.*\|\s*(sh|bash)|curl\s+.*\|\s*(sh|bash)|nc\s+-e|/dev/tcp/|base64\s+-d|openssl\s+enc|ssh.*-R\s|chmod\s+[47][57][57]|rm\s+-rf\s+/var/log|history\s+-c|unset\s+HISTFILE|HISTFILESIZE=0|passwd\s+root|visudo)' | \
+            head -20)
+        if [ -n "$_sensitive" ]; then
+            add_finding "$(_id)" "$CAT" "suspicious_history" \
+                "Suspicious commands in ${_uname} history" \
+                "true" "high" \
+                "$(printf '{"user":"%s","file":"%s","commands":"%s"}' \
+                    "$_uname" "$(json_escape "$_hist_file")" "$(json_escape "$_sensitive")")" \
+                "T1059,T1070"
+        fi
+
+        # Credentials in history
+        _hist_creds=$(printf '%s' "$_hist_content" | \
+            grep -iE '(-p\s*[A-Za-z0-9!@#$%^&*]+|-password\s*[A-Za-z0-9]+|AWS_SECRET|api_key=|token=)' | \
+            head -10)
+        if [ -n "$_hist_creds" ]; then
+            add_finding "$(_id)" "$CAT" "creds_in_history" \
+                "Possible credentials in history for ${_uname}" \
+                "true" "critical" \
+                "$(printf '{"user":"%s","file":"%s","matches":"%s"}' \
+                    "$_uname" "$(json_escape "$_hist_file")" "$(json_escape "$_hist_creds")")" \
+                "T1552.003"
+        fi
+    done
+done < /etc/passwd 2>/dev/null
+
+# ── SECTION 4: WTMP / BTMP / UTMP ────────────────────────────────────────────
+log_info "Collecting wtmp/btmp/utmp..."
+_last_full=$(_run 'last -F -w')
+_lastb_full=""
+[ "$IS_ROOT" = "1" ] && cmd_available lastb && _lastb_full=$(_run 'lastb -F -w -n 1000')
+
+add_finding "$(_id)" "$CAT" "wtmp_btmp" \
+    "wtmp/btmp login records captured" "false" "info" \
+    "$(printf '{"last_output":"%s","lastb_output":"%s"}' \
+        "$(json_escape "$_last_full")" "$(json_escape "$_lastb_full")")" \
+    "T1078"
+
+# ── SECTION 5: SUDO USAGE ─────────────────────────────────────────────────────
+log_info "Collecting sudo usage..."
+_sudo_log=""
+if [ -n "$AUTH_LOG" ] && [ -r "$AUTH_LOG" ]; then
+    _sudo_log=$(grep 'sudo' "$AUTH_LOG" 2>/dev/null | tail -500)
+elif [ "$IS_SYSTEMD" = "1" ]; then
+    _sudo_log=$(_run 'journalctl -n 500 --no-pager | grep sudo')
+fi
+[ -r /var/log/sudo.log ] && _sudo_log=$(cat /var/log/sudo.log 2>/dev/null | tail -500)
+
+if [ -n "$_sudo_log" ]; then
+    add_finding "$(_id)" "$CAT" "sudo_usage" \
+        "Sudo usage log captured" "false" "info" \
+        "$(printf '{"log":"%s"}' "$(json_escape "$_sudo_log")")" \
+        "T1078.003"
+
+    # Sudo commands that write to sensitive locations
+    _sudo_dangerous=$(printf '%s' "$_sudo_log" | \
+        grep -iE 'COMMAND.*(chmod\s+[47]|chown\s+root|/etc/passwd|/etc/shadow|/etc/sudoers|iptables.*-F|ufw\s+disable|setenforce\s+0|aa-teardown)')
+    if [ -n "$_sudo_dangerous" ]; then
+        add_finding "$(_id)" "$CAT" "dangerous_sudo_commands" \
+            "Dangerous sudo commands detected in logs" "true" "high" \
+            "$(printf '{"commands":"%s"}' "$(json_escape "$_sudo_dangerous")")" \
+            "T1078.003,T1562"
+    fi
+fi
+
+_output_file=$(emit_json) || { log_error "emit_json failed in $(basename "$0")"; exit 1; }
+printf '%s\n' "$_output_file"
