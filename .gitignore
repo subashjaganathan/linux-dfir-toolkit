@@ -1,0 +1,15 @@
+# Evidence output -- NEVER commit collected forensic data
+Evidence/
+evidence/
+*.json
+
+# OS artifacts
+.DS_Store
+Thumbs.db
+*~
+*.swp
+*.swo
+
+# Editor directories
+.idea/
+.vscode/

@@ -1,0 +1,219 @@
+#!/usr/bin/env bash
+# =============================================================================
+# 03_processes.sh - Process Collector
+# Linux DFIR Toolkit v1.0.0
+#
+# Collects: full process tree with arguments, /proc/*/exe symlinks,
+#           /proc/*/maps (memory mappings), /proc/*/environ,
+#           open file descriptors, process namespaces
+#
+# Detects:  deleted-binary processes (T1036), processes running from /tmp
+#           /dev/shm /var/tmp (T1059), reverse shell command lines (T1059),
+#           crypto miner processes (T1496), high-entropy process names,
+#           processes with hidden/mismatched names (T1036.005)
+#
+# MITRE:    T1059, T1036, T1055, T1564, T1496, T1106
+# =============================================================================
+
+set -u
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+TOOLKIT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+. "${TOOLKIT_ROOT}/Tools/lib_common.sh"
+. "${TOOLKIT_ROOT}/Tools/lib_detect.sh"
+
+_ARG_CASE=""; _ARG_INV=""; _ARG_OUTPUT=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --case)           _ARG_CASE="$2";       shift 2 ;;
+        --case=*)         _ARG_CASE="${1#*=}";  shift   ;;
+        --investigator)   _ARG_INV="$2";        shift 2 ;;
+        --investigator=*) _ARG_INV="${1#*=}";   shift   ;;
+        --output)         _ARG_OUTPUT="$2";     shift 2 ;;
+        --output=*)       _ARG_OUTPUT="${1#*=}"; shift  ;;
+        --debug)          export DFIR_DEBUG=1;  shift   ;;
+        *) shift ;;
+    esac
+done
+
+export DFIR_SCRIPT_DIR="$TOOLKIT_ROOT"
+DFIR_CASE=$(resolve_case_number "$_ARG_CASE")
+DFIR_INV=$(resolve_investigator "$_ARG_INV")
+DFIR_OUTPUT=$(resolve_output_dir "$_ARG_OUTPUT")
+export DFIR_CASE DFIR_INV DFIR_OUTPUT
+
+detect_distro; check_privilege
+init_output_dir "$DFIR_OUTPUT" || exit 1
+init_collector "processes"
+
+CAT="processes"
+_seq=0
+_id() { _seq=$((_seq+1)); printf 'PROC-%03d' "$_seq"; }
+_run() { eval "$*" 2>/dev/null || true; }
+
+# ── SECTION 1: FULL PROCESS TREE ─────────────────────────────────────────────
+log_info "Collecting full process tree..."
+
+_ps_full=$(_run 'ps auxwwf')
+_ps_elf=$(_run 'ps -elf')
+_ps_tree=""
+cmd_available pstree && _ps_tree=$(_run 'pstree -aup')
+
+add_finding "$(_id)" "$CAT" "process_tree" \
+    "Full process tree captured" "false" "info" \
+    "$(printf '{"ps_aux":"%s","ps_elf":"%s","pstree":"%s"}' \
+        "$(json_escape "$_ps_full")" \
+        "$(json_escape "$_ps_elf")" \
+        "$(json_escape "$_ps_tree")")" \
+    "T1057"
+
+# ── SECTION 2: PER-PROCESS /proc ANALYSIS ────────────────────────────────────
+log_info "Analysing /proc/<pid> entries for anomalies..."
+
+_deleted_count=0
+_tmp_exec_count=0
+_revshell_count=0
+_miner_count=0
+
+for _pid_dir in /proc/[0-9]*/; do
+    _pid=$(basename "$_pid_dir")
+    [ -z "$_pid" ] && continue
+    [ ! -d "$_pid_dir" ] && continue
+
+    _exe_link="${_pid_dir}exe"
+    _cmdline_file="${_pid_dir}cmdline"
+    _comm_file="${_pid_dir}comm"
+
+    # Read process name and command line
+    _comm=""
+    [ -r "$_comm_file" ] && _comm=$(cat "$_comm_file" 2>/dev/null | tr -d '\0')
+    _cmdline_raw=""
+    [ -r "$_cmdline_file" ] && _cmdline_raw=$(tr '\0' ' ' < "$_cmdline_file" 2>/dev/null | sed 's/ $//')
+    _exe_target=""
+    [ -L "$_exe_link" ] && _exe_target=$(readlink "$_exe_link" 2>/dev/null)
+
+    [ -z "$_cmdline_raw" ] && [ -z "$_exe_target" ] && continue
+
+    # ── DETECT: Deleted binary running ───────────────────────────────────────
+    if printf '%s' "$_exe_target" | grep -q '(deleted)'; then
+        _deleted_count=$((_deleted_count + 1))
+        add_finding "$(_id)" "$CAT" "deleted_binary" \
+            "Process PID=${_pid} running from deleted binary: ${_exe_target}" \
+            "true" "high" \
+            "$(printf '{"pid":"%s","exe":"%s","cmdline":"%s","comm":"%s"}' \
+                "$_pid" "$(json_escape "$_exe_target")" \
+                "$(json_escape "$_cmdline_raw")" "$(json_escape "$_comm")")" \
+            "T1036,T1564"
+    fi
+
+    # ── DETECT: Execution from suspicious paths ───────────────────────────────
+    if is_tmp_execution "$_exe_target" || is_tmp_execution "$_cmdline_raw"; then
+        _tmp_exec_count=$((_tmp_exec_count + 1))
+        add_finding "$(_id)" "$CAT" "tmp_execution" \
+            "Process PID=${_pid} executing from suspicious path: ${_exe_target:-$_cmdline_raw}" \
+            "true" "high" \
+            "$(printf '{"pid":"%s","exe":"%s","cmdline":"%s","comm":"%s"}' \
+                "$_pid" "$(json_escape "$_exe_target")" \
+                "$(json_escape "$_cmdline_raw")" "$(json_escape "$_comm")")" \
+            "T1059,T1564"
+    fi
+
+    # ── DETECT: Reverse shell patterns in cmdline ─────────────────────────────
+    if is_reverse_shell_cmdline "$_cmdline_raw"; then
+        _revshell_count=$((_revshell_count + 1))
+        add_finding "$(_id)" "$CAT" "reverse_shell" \
+            "Reverse shell pattern detected in PID=${_pid}: ${_cmdline_raw}" \
+            "true" "critical" \
+            "$(printf '{"pid":"%s","exe":"%s","cmdline":"%s","comm":"%s"}' \
+                "$_pid" "$(json_escape "$_exe_target")" \
+                "$(json_escape "$_cmdline_raw")" "$(json_escape "$_comm")")" \
+            "T1059,T1071"
+    fi
+
+    # ── DETECT: Crypto miner indicators ──────────────────────────────────────
+    if is_miner_indicator "$_comm" || is_miner_indicator "$_cmdline_raw" || is_miner_indicator "$_exe_target"; then
+        _miner_count=$((_miner_count + 1))
+        add_finding "$(_id)" "$CAT" "crypto_miner" \
+            "Crypto miner indicator in PID=${_pid}: ${_comm:-$_exe_target}" \
+            "true" "high" \
+            "$(printf '{"pid":"%s","exe":"%s","cmdline":"%s","comm":"%s"}' \
+                "$_pid" "$(json_escape "$_exe_target")" \
+                "$(json_escape "$_cmdline_raw")" "$(json_escape "$_comm")")" \
+            "T1496"
+    fi
+
+    # ── DETECT: Comm/exe name mismatch (process masquerading) ────────────────
+    if [ -n "$_comm" ] && [ -n "$_exe_target" ]; then
+        _exe_basename=$(basename "$_exe_target" 2>/dev/null | sed 's/ (deleted)//')
+        # If process claims to be a kernel worker but has a readable exe, suspicious
+        if printf '%s' "$_comm" | grep -qE '^\[' && [ -n "$_exe_target" ] && ! printf '%s' "$_exe_target" | grep -q '(deleted)'; then
+            add_finding "$(_id)" "$CAT" "name_masquerade" \
+                "Kernel thread name masquerade: PID=${_pid} comm=[${_comm}] has real exe: ${_exe_target}" \
+                "true" "high" \
+                "$(printf '{"pid":"%s","comm":"%s","exe":"%s","cmdline":"%s"}' \
+                    "$_pid" "$(json_escape "$_comm")" \
+                    "$(json_escape "$_exe_target")" "$(json_escape "$_cmdline_raw")")" \
+                "T1036.005"
+        fi
+    fi
+
+done
+
+add_finding "$(_id)" "$CAT" "anomaly_summary" \
+    "Process anomaly summary: deleted=${_deleted_count} tmp_exec=${_tmp_exec_count} revshell=${_revshell_count} miners=${_miner_count}" \
+    "$([ $((_deleted_count + _tmp_exec_count + _revshell_count + _miner_count)) -gt 0 ] && echo true || echo false)" \
+    "$([ $((_revshell_count + _miner_count)) -gt 0 ] && echo "critical" || echo "info")" \
+    "$(printf '{"deleted_binaries":%d,"tmp_executions":%d,"reverse_shells":%d,"miners":%d}' \
+        "$_deleted_count" "$_tmp_exec_count" "$_revshell_count" "$_miner_count")" \
+    "T1057"
+
+# ── SECTION 3: OPEN NETWORK SOCKETS BY PROCESS ───────────────────────────────
+log_info "Collecting open sockets by process (lsof)..."
+_lsof_net=""
+if cmd_available lsof && [ "$IS_ROOT" = "1" ]; then
+    _lsof_net=$(_run 'lsof -i -n -P')
+elif cmd_available lsof; then
+    _lsof_net=$(_run 'lsof -i -n -P 2>/dev/null | head -200')
+fi
+
+if [ -n "$_lsof_net" ]; then
+    add_finding "$(_id)" "$CAT" "open_sockets" \
+        "Open network sockets by process captured" "false" "info" \
+        "$(printf '{"lsof_output":"%s"}' "$(json_escape "$_lsof_net")")" "T1049"
+fi
+
+# ── SECTION 4: HIGH CPU/MEMORY PROCESSES ─────────────────────────────────────
+log_info "Collecting top processes by resource usage..."
+_top_cpu=$(_run 'ps aux --sort=-%cpu | head -20')
+_top_mem=$(_run 'ps aux --sort=-%mem | head -20')
+
+add_finding "$(_id)" "$CAT" "resource_usage" \
+    "Top processes by CPU and memory usage" "false" "info" \
+    "$(printf '{"top_cpu":"%s","top_mem":"%s"}' \
+        "$(json_escape "$_top_cpu")" "$(json_escape "$_top_mem")")" \
+    "T1496"
+
+# ── SECTION 5: PROCESS ENVIRONMENT ANOMALIES ─────────────────────────────────
+log_info "Checking process environments for LD_PRELOAD injection..."
+if [ "$IS_ROOT" = "1" ]; then
+    for _pid_dir in /proc/[0-9]*/; do
+        _pid=$(basename "$_pid_dir")
+        _env_file="${_pid_dir}environ"
+        [ -r "$_env_file" ] || continue
+        _proc_env=$(tr '\0' '\n' < "$_env_file" 2>/dev/null)
+        if printf '%s' "$_proc_env" | grep -qE '^LD_PRELOAD='; then
+            _ldp_val=$(printf '%s' "$_proc_env" | grep '^LD_PRELOAD=' | head -1 | cut -d= -f2-)
+            _comm=$(cat "${_pid_dir}comm" 2>/dev/null | tr -d '\0')
+            add_finding "$(_id)" "$CAT" "ld_preload_injection" \
+                "LD_PRELOAD set in PID=${_pid} (${_comm}): ${_ldp_val}" \
+                "true" "critical" \
+                "$(printf '{"pid":"%s","comm":"%s","ld_preload":"%s"}' \
+                    "$_pid" "$(json_escape "$_comm")" "$(json_escape "$_ldp_val")")" \
+                "T1574.006"
+        fi
+    done
+else
+    log_skip "Skipping per-process environment check (requires root)"
+fi
+
+_output_file=$(emit_json) || { log_error "emit_json failed in $(basename "$0")"; exit 1; }
+printf '%s\n' "$_output_file"

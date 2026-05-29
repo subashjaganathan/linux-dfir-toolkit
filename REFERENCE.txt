@@ -1,0 +1,513 @@
+================================================================================
+LINUX DFIR TOOLKIT v1.0.0 - COMPLETE REFERENCE
+================================================================================
+Standards: RFC 3227 | NIST SP 800-61 | NIST SP 800-86 | ISO 27035
+License:   MIT
+
+================================================================================
+COLLECTION ORDER (RFC 3227 - Volatility Principle)
+================================================================================
+
+ORDER  SCRIPT                VOLATILITY TIER
+01     01_system_info.sh     TIER 1: Kernel state, CPU registers, ARP cache
+02     02_network.sh         TIER 1: Active network connections (change rapidly)
+03     03_processes.sh       TIER 1: Running processes (terminate on reboot)
+04     04_users.sh           TIER 2: Login state, logged-in users
+05     05_persistence.sh     TIER 2: Persistence mechanisms
+06     06_logs.sh            TIER 2: Log files (may be rotated/cleared)
+07     07_files.sh           TIER 3: Filesystem artifacts
+08     08_kernel.sh          TIER 3: Kernel modules
+09     09_credentials.sh     TIER 3: Credential files
+10     10_containers.sh      TIER 3: Container state
+11     11_threat_hunt.sh     TIER 4: Threat hunt (filesystem-based)
+12     12_ai_detection.sh    TIER 4: AI/LLM indicators
+
+================================================================================
+SCRIPT REFERENCE
+================================================================================
+
+01_system_info.sh
+-----------------
+Collects:
+  - uname -a, kernel release, kernel version, machine type
+  - /etc/os-release, distro name/version/ID
+  - uptime, load average, /proc/uptime
+  - hostname, FQDN, /etc/hostname
+  - Environment variables (current process)
+  - /proc/1/environ (root only)
+  - /proc/mounts, mount output, df -h
+  - sysctl -a (all kernel parameters)
+  - CPU info (/proc/cpuinfo), memory (/proc/meminfo)
+  - lsblk (disk layout)
+  - dmesg (last 100 lines)
+  - Container context detection
+
+Detects:
+  - Kernel mitigation bypass: nokaslr, nopti, nosmep, mitigations=off (T1082)
+  - Emergency boot modes: init=/bin/bash, single, rescue (T1082)
+  - Short uptime < 5 min (log clearing via reboot) (T1070)
+  - Hostname mismatch (runtime vs /etc/hostname) (T1565)
+  - Suspicious/encoded environment variables (T1574)
+  - LD_PRELOAD in PID 1 environment (T1574.006)
+  - tmpfs in unusual mount points (T1564)
+  - Bind mounts on /etc, /bin (rootkit install) (T1564)
+  - Insecure sysctl: ASLR=0, ptrace_scope=0, dmesg_restrict=0 (T1082)
+  - Running inside a container (T1610)
+
+MITRE: T1082, T1614, T1564, T1574, T1070, T1562, T1610
+
+Limitations:
+  - /proc/1/environ requires root
+  - dmesg may require root (kernel.dmesg_restrict=1)
+  - sysctl -a may show permission errors for some namespaced values
+
+--------------------------------------------------------------------------------
+
+02_network.sh
+-------------
+Collects:
+  - ss -tlnup / netstat -tlnup (listening ports)
+  - ss -tnup state established (established connections)
+  - Full connection table with PIDs
+  - ARP cache (arp -an / /proc/net/arp)
+  - /etc/resolv.conf (DNS servers)
+  - /etc/nsswitch.conf
+  - /etc/hosts
+  - ip route / route -n (routing table)
+  - ip -s link / ifconfig -a (interfaces)
+  - ip netns list (network namespaces)
+  - /proc/net/tcp, /proc/net/tcp6 counts
+
+Detects:
+  - Listening on suspicious ports: 4444, 1337, 31337, 6666, 2222 etc. (T1571)
+  - Outbound connections to suspicious ports (T1071, T1095)
+  - ARP cache duplicate IPs (ARP poisoning) (T1557)
+  - DNS resolvers at unusual private IPs (T1071.004, T1557)
+  - /etc/hosts tampering: localhost->non-loopback, security domain redirects (T1565)
+  - Promiscuous mode network interfaces (T1040)
+  - Excessive network namespaces (T1599)
+
+MITRE: T1043, T1071, T1557, T1090, T1095, T1571, T1049, T1040
+
+Limitations:
+  - ss/netstat PIDs require root for all processes
+  - ip netns list requires root
+  - Some network state only visible per-namespace
+
+--------------------------------------------------------------------------------
+
+03_processes.sh
+---------------
+Collects:
+  - ps auxwwf (full process tree with args)
+  - ps -elf (alternative format)
+  - pstree -aup (tree with users, PIDs)
+  - /proc/<pid>/exe symlinks for all PIDs
+  - /proc/<pid>/cmdline for all PIDs
+  - /proc/<pid>/comm for all PIDs
+  - /proc/<pid>/environ (root only)
+  - lsof -i (open network sockets by process)
+  - ps --sort=-%cpu and -%mem (top resource consumers)
+
+Detects:
+  - Processes running from deleted binaries: exe contains "(deleted)" (T1036)
+  - Execution from /tmp, /dev/shm, /var/tmp, /run/shm (T1059, T1564)
+  - Reverse shell command lines: /dev/tcp, nc -e, python socket.connect (T1059)
+  - Crypto miner process names: xmrig, minerd, kdevtmpfsi etc. (T1496)
+  - Kernel thread name masquerade: [brackets] with real exe (T1036.005)
+  - LD_PRELOAD in process environments (root) (T1574.006)
+
+MITRE: T1059, T1036, T1055, T1564, T1496, T1106, T1574
+
+Limitations:
+  - /proc/<pid>/environ requires root
+  - Fast-exiting processes may not be captured
+  - Kernel threads have no exe symlink (normal)
+
+--------------------------------------------------------------------------------
+
+04_users.sh
+-----------
+Collects:
+  - /etc/passwd (all accounts)
+  - /etc/shadow metadata and unlocked account list (root)
+  - /etc/group
+  - sudo/wheel/adm/docker/lxd group members
+  - /etc/sudoers and /etc/sudoers.d/
+  - last -F -n 500 (login history)
+  - lastb -F -n 500 (failed logins, root)
+  - who -a, w (current users)
+  - Home directory listing and metadata
+  - System account home directory contents
+
+Detects:
+  - Non-root accounts with UID 0 (T1136, T1078)
+  - Accounts with empty password field (T1078)
+  - NOPASSWD sudo entries (T1078.003, T1548)
+  - High failed login count from btmp (T1110)
+  - System account (UID<1000) with files in home dir (T1078, T1136)
+  - /etc/passwd modified more recently than /etc/group (T1136)
+
+MITRE: T1136, T1078, T1098, T1087, T1110, T1548
+
+Limitations:
+  - /etc/shadow readable root only
+  - lastb readable root only (btmp permissions)
+  - Some distros use different login log locations
+
+--------------------------------------------------------------------------------
+
+05_persistence.sh
+-----------------
+Collects:
+  - /etc/crontab, /etc/cron.d/, /etc/cron.{daily,hourly,weekly,monthly}
+  - /var/spool/cron/crontabs/* (user crontabs, root)
+  - systemctl list-units --type=service,timer (systemd)
+  - systemctl list-unit-files --state=enabled
+  - Recently modified unit files in /etc/systemd /lib/systemd
+  - /etc/rc.local, /etc/rc.d/rc.local
+  - /etc/init.d/ (non-systemd)
+  - Shell RC files: /etc/profile, /etc/bash.bashrc, ~/.bashrc, ~/.profile etc.
+  - /etc/profile.d/*.sh
+  - /etc/ld.so.preload
+  - ~/.ssh/authorized_keys, ~/.ssh/authorized_keys2
+  - at jobs (atq)
+  - /etc/motd, /etc/update-motd.d/
+
+Detects:
+  - Encoded payloads in cron: base64 -d, wget|bash, /tmp/ execution (T1053)
+  - New systemd unit files (modified after /etc/passwd) (T1543.002)
+  - Suspicious ExecStart: base64, /tmp, wget/curl|sh (T1543.002)
+  - Backdoor patterns in shell RCs: wget|bash, /dev/tcp, alias sudo= (T1546.004)
+  - High-entropy (obfuscated) shell RC files (T1546.004, T1027)
+  - /etc/ld.so.preload exists with ANY content (T1574.006)
+  - SSH authorized_keys with backdoor command= restriction (T1098.004)
+  - New motd scripts (T1037)
+
+MITRE: T1053, T1543, T1546, T1037, T1574, T1098
+
+Limitations:
+  - User crontabs in /var/spool/cron require root
+  - at jobs require root for other users
+  - Some distros use different cron spool locations
+
+--------------------------------------------------------------------------------
+
+06_logs.sh
+----------
+Collects:
+  - auth.log / /var/log/secure (last 10000 lines)
+  - journalctl -n 5000 --no-pager
+  - journalctl -p err -n 500
+  - journalctl --list-boots
+  - Syslog (/var/log/syslog or /var/log/messages) if no systemd
+  - ~/.bash_history, ~/.zsh_history for all users
+  - last -F -w (wtmp)
+  - lastb -F -w -n 1000 (btmp, root)
+  - sudo usage from auth.log / journald / /var/log/sudo.log
+
+Detects:
+  - Brute force: > 100 total auth failures (T1110)
+  - AI-assisted attack: > 100 unique invalid usernames (T1110, T1589)
+  - Successful auth after high failure count (T1110, T1078)
+  - Cleared/empty history files (size <= 5 bytes) (T1070.003)
+  - Suspicious history commands: wget|bash, nc -e, history -c, HISTFILESIZE=0 (T1059)
+  - Credentials in history: -p password, AWS_SECRET, api_key= (T1552.003)
+  - Dangerous sudo commands: chmod 777, setenforce 0, iptables -F (T1078.003)
+  - Journal boot count (multiple reboots = evidence clearing) (T1070.002)
+
+MITRE: T1078, T1110, T1070, T1087, T1552, T1589
+
+Limitations:
+  - lastb requires root
+  - Old log entries may be rotated/compressed
+  - journald entries only as far back as journal retention allows
+  - Non-root history files may not be readable
+
+--------------------------------------------------------------------------------
+
+07_files.sh
+-----------
+Collects:
+  - find / -xdev -perm /4000 (SUID binaries)
+  - find / -xdev -perm /2000 (SGID binaries)
+  - World-writable files in /etc /bin /sbin /usr/bin /usr/sbin /lib /usr/lib
+  - System binaries modified in last 72h (newer than /etc/passwd, mtime -3)
+  - Files with no valid owner (find -nouser)
+  - Hidden files (dot-files) in /tmp, /var/tmp, /dev/shm
+  - Hidden files in /root (excluding standard rc files)
+  - Recently modified /etc files (last 24h)
+  - Executable files in /tmp, /var/tmp, /dev/shm
+  - Immutable files via lsattr (chattr +i)
+  - /dev entries that are regular files
+
+Detects:
+  - SUID binaries not in known-good baseline (with pkg ownership check) (T1548.001)
+  - World-writable files in system directories (T1222)
+  - Recently modified system binaries (T1036, T1564)
+  - High-entropy packed binaries in system paths (T1027, T1036)
+  - Orphaned files from deleted users (T1070)
+  - Hidden files in staging directories (T1564.001)
+  - Executables in /tmp (T1059, T1564)
+  - Immutable files in /etc (T1222, T1070)
+  - Regular files in /dev (rootkit artifact) (T1014, T1564)
+
+MITRE: T1548, T1036, T1083, T1222, T1027, T1070, T1014
+
+Limitations:
+  - Full filesystem scan can be slow on large systems
+  - NFS/remote mounts excluded (-xdev flag)
+  - Some /proc and /sys paths excluded
+
+--------------------------------------------------------------------------------
+
+08_kernel.sh
+------------
+Collects:
+  - lsmod (loaded modules)
+  - /proc/modules (raw kernel module list)
+  - modinfo for each loaded module (signing info)
+  - /proc/kallsyms line count + address exposure check
+  - Security-relevant sysctl values (15 key parameters)
+  - /proc/sys/kernel/tainted (kernel taint value)
+  - /proc/<pid> count vs ps count
+
+Detects:
+  - Known rootkit module names: diamorphine, reptile, azazel, necurs etc. (T1014)
+  - Hidden modules: present in /proc/modules but missing from lsmod (T1014)
+  - Out-of-tree unsigned modules not in /lib/modules (T1014, T1215)
+  - Kernel symbol addresses exposed (kptr_restrict=0) (T1082)
+  - Suspicious kallsyms symbol names (T1014)
+  - Kernel taint (unsigned module loaded) (T1014)
+  - Insecure sysctl values (T1082, T1562)
+  - PID count discrepancy: /proc vs ps (hidden processes) (T1014, T1057)
+  - Known rootkit file tripwire paths (T1014)
+
+MITRE: T1014, T1215, T1082, T1562
+
+Limitations:
+  - lsmod/modinfo require root for full detail
+  - /proc/kallsyms addresses zero for non-root (by design)
+  - Hidden module detection only works if rootkit is imperfect
+  - Kernel taint may be set by legitimate vendor drivers
+
+--------------------------------------------------------------------------------
+
+09_credentials.sh
+-----------------
+Collects:
+  - ~/.ssh/ directory listing and permissions for all users
+  - SSH private key metadata (NOT content), passphrase protection status
+  - SSH public keys (content collected)
+  - known_hosts entry count
+  - ~/.aws/credentials, ~/.aws/config
+  - ~/.config/gcloud/credentials.db, application_default_credentials.json
+  - ~/.azure/ directory
+  - ~/.netrc
+  - ~/.docker/config.json (auth entry count)
+  - ~/.git-credentials (entry count)
+  - System .env files in common app paths
+  - History files scanned for IMDS access
+
+Detects:
+  - Unencrypted SSH private keys (T1552.004)
+  - SSH keys with incorrect permissions (not 600/400) (T1552.004)
+  - World-readable AWS credential files (T1552.001)
+  - SSH authorized_keys backdoor command= entries (T1098.004)
+  - Plaintext credential patterns in .env files (T1552.001)
+  - Cloud metadata service (IMDS) access in history (T1552.005)
+  - Docker credential stores (T1552.001)
+  - Plaintext git credential storage (T1552.001)
+
+MITRE: T1552, T1555, T1040, T1589, T1098
+
+Limitations:
+  - SSH private key content is NEVER read (metadata only)
+  - /etc/shadow not accessed by this collector
+  - Credential content is not extracted, only presence/metadata noted
+
+--------------------------------------------------------------------------------
+
+10_containers.sh
+----------------
+Collects:
+  - docker ps -a, docker images, docker network ls, docker volume ls
+  - docker inspect per running container (full JSON)
+  - docker info (daemon configuration)
+  - podman ps -a, podman images
+  - crictl pods, crictl ps (CRI-O/containerd)
+  - kubectl get pods --all-namespaces
+  - lsns (namespace listing, root)
+  - /var/run/docker.sock permissions
+
+Detects:
+  - Privileged containers (T1611)
+  - Host network mode containers (T1611)
+  - Host PID namespace sharing (T1611)
+  - Dangerous capabilities: SYS_ADMIN, SYS_PTRACE, NET_ADMIN (T1611)
+  - Sensitive bind mounts: /etc, /var/run/docker.sock, /:/ (T1610, T1552)
+  - Unnamed/SHA-tagged images (temporary dropped containers) (T1610)
+  - Container escape indicators via /proc/*/root (T1611)
+  - Collection running inside a container (T1610)
+
+MITRE: T1610, T1611, T1552, T1070
+
+Limitations:
+  - Docker daemon must be running
+  - docker inspect requires access to docker socket
+  - kubectl requires valid kubeconfig
+  - Non-root Podman only sees current user's containers
+
+--------------------------------------------------------------------------------
+
+11_threat_hunt.sh
+-----------------
+Collects:
+  - Web file scan: /var/www, /srv, /opt/www, ~/public_html (PHP, JSP, ASP, CGI etc.)
+  - Process list for miner names
+  - Network connections to mining pool ports (3333, 4444, 5555, 7777, 14444)
+  - High CPU process list
+  - Rootkit file tripwire check
+  - Files with GID 63000 (Diamorphine magic GID)
+  - Reverse shell tools in /tmp (nc, socat, chisel, frpc)
+  - Named pipes (FIFO) in staging directories
+  - Package integrity (debsums / rpm -Va)
+  - Cron entries making network connections
+  - Recently created ELF binaries in user-writable paths
+
+Detects:
+  - Webshells: PHP eval+base64, system($_GET), preg_replace /e, JSP exec (T1505.003)
+  - Recently modified high-entropy PHP files (T1505.003, T1027)
+  - Crypto miner processes and binaries (T1496)
+  - Mining pool port connections (T1496, T1071)
+  - Rootkit file artifacts: Diamorphine, Reptile, Azazel paths (T1014)
+  - GID 63000 files (Diamorphine signal) (T1014)
+  - Reverse shell facilitating tools in /tmp (T1059, T1090)
+  - mkfifo artifacts (T1059)
+  - Modified package files (T1036, T1014)
+  - Cron jobs with wget/curl/nc (T1053, T1071)
+  - Fresh ELF binaries in staging dirs (T1027, T1059)
+
+MITRE: T1505, T1496, T1014, T1059, T1027, T1574, T1036
+
+Limitations:
+  - Web root scan limited to common paths; uncomment custom paths as needed
+  - debsums/rpm -Va can be slow on large installations
+  - File scan excludes NFS mounts (-xdev)
+
+--------------------------------------------------------------------------------
+
+12_ai_detection.sh
+------------------
+Collects:
+  - ps output for LLM inference processes
+  - Model files (.gguf, .ggml, .safetensors, .pth) > 100MB
+  - LLM API port listeners (11434, 8080, 8000, 1234, 5000, 7860)
+  - nvidia-smi / rocm-smi GPU usage
+  - AI-assisted brute force analysis from auth log
+  - Prompt injection patterns in recently modified config files
+  - High-entropy shell/Python scripts in staging dirs
+  - Ollama installation inventory
+
+Detects:
+  - LLM processes in /tmp (covert inference) (T1496, T1059)
+  - LLM processes on production servers (anomalous) (T1496)
+  - Model files outside expected ML directories (T1074)
+  - LLM API listeners exposed externally (T1071, T1571)
+  - High GPU utilization (> 70%) (T1496)
+  - AI-assisted brute force: > 100 unique invalid usernames (T1110)
+  - Prompt injection patterns in config files (T1565)
+  - High-entropy scripts consistent with AI-generated payloads (T1027, T1059)
+
+Context-aware:
+  - "dev" context (conda/jupyter present): LLM tools expected, lower suspicion
+  - "server" context: LLM processes flagged as suspicious
+  - "cloud" context: checks IMDS, cloud-specific indicators
+
+MITRE: T1496, T1059, T1110, T1071, T1074, T1565, T1571
+
+Limitations:
+  - GPU detection requires nvidia-smi or rocm-smi
+  - Model file scan limited to paths >100MB to avoid false positives
+  - Context classification is heuristic
+
+================================================================================
+DETECTION METHODS SUMMARY
+================================================================================
+
+METHOD                  IMPLEMENTATION          THRESHOLD / INDICATOR
+----------------------  ----------------------  --------------------------------
+Shannon Entropy (bin)   dd|od|awk               >= 7.2 bits/byte = packed
+Shannon Entropy (script) dd|od|awk              >= 5.5 bits/byte = obfuscated
+Package ownership       dpkg -S / rpm -qf       Owned = suppress flag
+Deleted binary          readlink /proc/PID/exe  Contains "(deleted)" = high
+Reverse shell regex     grep -E on cmdline      Pattern match = critical
+Miner indicators        name/path/port grep     Pattern match = high
+Brute force velocity    grep -c on auth.log     > 100 failures = high
+AI attack velocity      unique user count        > 100 unique users = high
+Rootkit tripwires       File existence check    Any present = critical
+Process hiding          /proc count vs ps -A    Diff > 10 = high
+Webshell patterns       grep -E on web files    Pattern match = critical
+SUID baseline           Known-good list         Not in list + unowned = high
+
+================================================================================
+CHAIN OF CUSTODY FIELDS (embedded in every output JSON)
+================================================================================
+
+  case_number     - DFIR case identifier
+  hostname        - System hostname at collection time
+  collected_at    - ISO 8601 UTC timestamp of collection
+  tool_version    - Toolkit version
+  tool_name       - "Linux DFIR Toolkit"
+  investigator    - Collecting analyst name
+  privilege_level - "root" or "non-root (username)"
+  distro          - Distribution name
+  distro_version  - Distribution version
+  distro_id       - Machine-readable distro ID
+  pkg_manager     - dpkg / rpm / apk / pacman
+  init_system     - systemd / sysvinit / openrc
+  collector       - Name of this collector
+  collector_start - When this collector started
+  findings_hash   - SHA256 of the findings array (integrity verification)
+  note            - "Read-only collection. Do not modify this file."
+
+================================================================================
+KNOWN LIMITATIONS
+================================================================================
+
+1. Memory acquisition: RAM is NOT captured. Use LiME or /proc/kcore for memory.
+2. Network capture: Packet capture is NOT performed. Use tcpdump/Wireshark separately.
+3. Disk imaging: Full disk images are NOT created. Use dd/dcfldd separately.
+4. Anti-forensics: An advanced rootkit that hides processes/files from /proc can
+   defeat process and file-based detections. Kernel-level memory analysis is needed.
+5. Encrypted filesystems: Cannot scan encrypted volumes without decryption key.
+6. Container isolation: Running from inside a container limits host visibility.
+7. Log retention: Log-based detections only cover available log history.
+
+================================================================================
+RUN INSTRUCTIONS
+================================================================================
+
+FULL COLLECTION (recommended):
+  sudo bash collect.sh --case CASE-2026-001 --investigator "Jane Smith" \
+       --output /mnt/evidence
+
+QUICK NETWORK + PROCESS SNAPSHOT:
+  sudo bash collect.sh --collectors 02,03 --case CASE-001 --investigator analyst
+
+PERSISTENCE FOCUS:
+  sudo bash collect.sh --collectors 05,06,07 --case CASE-001 --investigator analyst
+
+THREAT HUNT ONLY:
+  sudo bash collect.sh --collectors 11,12 --case CASE-001 --investigator analyst
+
+SINGLE COLLECTOR TEST:
+  sudo bash Scripts/02_network.sh --case TEST --investigator me --output /tmp/test
+
+VIEW RESULTS (pretty-print JSON):
+  python3 -m json.tool Evidence/network_*.json | less
+
+VERIFY INTEGRITY:
+  sha256sum Evidence/*.json
+
+================================================================================

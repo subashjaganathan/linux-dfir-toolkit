@@ -1,0 +1,315 @@
+#!/usr/bin/env bash
+# =============================================================================
+# 12_ai_detection.sh - AI/LLM Threat Detection Collector
+# Linux DFIR Toolkit v1.0.0
+#
+# Collects: running LLM inference processes (ollama, llama.cpp, localai etc.),
+#           model files (.gguf, .safetensors, .ggml, .pth, .bin),
+#           LLM API proxy listeners, GPU memory usage,
+#           AI-generated script patterns, prompt injection indicators,
+#           AI-assisted credential attack velocity
+#
+# Context-aware classification:
+#   - Dev box vs production server vs cloud instance
+#   - Models in expected ML paths vs unexpected locations (/tmp, /dev/shm)
+#   - Legitimate LLM tools vs covert inference
+#
+# Detects:  Covert LLM processes in /tmp (T1496, T1059),
+#           AI-assisted brute force (>100 unique usernames) (T1110),
+#           Model files outside expected ML directories (T1074),
+#           Prompt injection in configuration files (T1565),
+#           LLM proxies on non-standard ports (T1571)
+#
+# MITRE:    T1496, T1059, T1110, T1071, T1074, T1565, T1571
+# =============================================================================
+
+set -u
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+TOOLKIT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+. "${TOOLKIT_ROOT}/Tools/lib_common.sh"
+. "${TOOLKIT_ROOT}/Tools/lib_detect.sh"
+
+_ARG_CASE=""; _ARG_INV=""; _ARG_OUTPUT=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --case)           _ARG_CASE="$2";       shift 2 ;;
+        --case=*)         _ARG_CASE="${1#*=}";  shift   ;;
+        --investigator)   _ARG_INV="$2";        shift 2 ;;
+        --investigator=*) _ARG_INV="${1#*=}";   shift   ;;
+        --output)         _ARG_OUTPUT="$2";     shift 2 ;;
+        --output=*)       _ARG_OUTPUT="${1#*=}"; shift  ;;
+        --debug)          export DFIR_DEBUG=1;  shift   ;;
+        *) shift ;;
+    esac
+done
+
+export DFIR_SCRIPT_DIR="$TOOLKIT_ROOT"
+DFIR_CASE=$(resolve_case_number "$_ARG_CASE")
+DFIR_INV=$(resolve_investigator "$_ARG_INV")
+DFIR_OUTPUT=$(resolve_output_dir "$_ARG_OUTPUT")
+export DFIR_CASE DFIR_INV DFIR_OUTPUT
+
+detect_distro; check_privilege
+init_output_dir "$DFIR_OUTPUT" || exit 1
+init_collector "ai_detection"
+
+CAT="ai_detection"
+_seq=0
+_id() { _seq=$((_seq+1)); printf 'AI-%03d' "$_seq"; }
+_run() { eval "$*" 2>/dev/null || true; }
+
+# ── Context detection: what kind of system is this? ──────────────────────────
+_system_context="server"
+# Dev box indicators: conda, pip, jupyter, venv
+cmd_available conda || cmd_available jupyter || [ -d ~/.conda ] || \
+    cmd_available pip3 && _system_context="dev"
+# Cloud instance
+[ -f /sys/class/dmi/id/chassis_vendor ] && \
+    grep -qiE '(amazon|google|microsoft|alibaba|openstack)' \
+        /sys/class/dmi/id/chassis_vendor 2>/dev/null && \
+    _system_context="cloud"
+
+add_finding "$(_id)" "$CAT" "system_context" \
+    "System context classification: ${_system_context}" "false" "info" \
+    "$(printf '{"context":"%s"}' "$_system_context")" \
+    "T1082"
+
+# ── SECTION 1: RUNNING LLM PROCESSES ─────────────────────────────────────────
+log_info "Scanning for running LLM inference processes..."
+
+_llm_procs=$(ps aux 2>/dev/null | grep -iE '(ollama|llama[_\.]cpp|llama-server|llama-cpp|localai|koboldcpp|text.generation.webui|oobabooga|lmstudio|vllm|triton-inference|tgi\b|deepspeed|stable.diffusion|comfyui|stable_diffusion|automatic1111|webui\.py)' | grep -v grep)
+
+if [ -n "$_llm_procs" ]; then
+    # Count instances
+    _llm_count=$(printf '%s' "$_llm_procs" | grep -c .)
+
+    # Determine if suspicious based on context and process location
+    _llm_suspicious="false"
+    _llm_severity="info"
+
+    # LLM process running from /tmp or hidden dir = suspicious regardless of context
+    if printf '%s' "$_llm_procs" | grep -qE '(/tmp/|/dev/shm/|/var/tmp/|\./\.|/\.)'; then
+        _llm_suspicious="true"
+        _llm_severity="critical"
+    elif [ "$_system_context" = "server" ]; then
+        # LLM processes on production servers are unusual
+        _llm_suspicious="true"
+        _llm_severity="high"
+    fi
+
+    add_finding "$(_id)" "$CAT" "llm_processes" \
+        "LLM inference process(es) running: ${_llm_count} instance(s) (context=${_system_context})" \
+        "$_llm_suspicious" "$_llm_severity" \
+        "$(printf '{"processes":"%s","count":%d,"system_context":"%s"}' \
+            "$(json_escape "$_llm_procs")" "$_llm_count" "$_system_context")" \
+        "T1496,T1059"
+fi
+
+# ── SECTION 2: LLM MODEL FILES ───────────────────────────────────────────────
+log_info "Searching for LLM model files (.gguf, .safetensors, .ggml)..."
+
+# Standard ML paths (expected locations)
+_ML_PATHS="/root/.ollama /home/*/.ollama /usr/share/ollama /opt/models /var/lib/ollama \
+           /home/*/models /root/models /opt/ml /var/ml /home/*/.local/share/ollama"
+
+# Unexpected locations
+_UNEXPECTED_PATHS="/tmp /var/tmp /dev/shm /var/www /srv /opt/app"
+
+# Scan for model files in unexpected locations first (higher priority)
+for _upath in $_UNEXPECTED_PATHS; do
+    for _upex in $( ls -d $_upath 2>/dev/null ); do
+        [ -d "$_upex" ] || continue
+        _model_files=$(find "$_upex" -type f \( \
+            -name "*.gguf" -o -name "*.ggml" -o -name "*.safetensors" \
+            -o -name "*.pth"  -o -name "*.ot"   -o -name "*.bin" \
+        \) -size +100M 2>/dev/null)
+        if [ -n "$_model_files" ]; then
+            while IFS= read -r _mf; do
+                [ -z "$_mf" ] && continue
+                _msize=$(stat -c%s "$_mf" 2>/dev/null || echo "0")
+                _msize_mb=$(awk -v s="$_msize" 'BEGIN {printf "%.0f", s/1048576}')
+                add_finding "$(_id)" "$CAT" "model_file_unexpected_location" \
+                    "LLM model file in unexpected location: ${_mf} (${_msize_mb}MB)" \
+                    "true" "high" \
+                    "$(printf '{"file":"%s","size_bytes":%s,"size_mb":%s,"location":"%s"}' \
+                        "$(json_escape "$_mf")" "$_msize" "$_msize_mb" "$(json_escape "$_upex")")" \
+                    "T1074,T1496"
+            done <<EOF
+$_model_files
+EOF
+        fi
+    done
+done
+
+# Inventory model files in expected locations (informational)
+_model_inventory=""
+for _mlpath in /root/.ollama /home/*/.ollama /usr/share/ollama /opt/models; do
+    for _mlex in $( ls -d $_mlpath 2>/dev/null ); do
+        [ -d "$_mlex" ] || continue
+        _ml_files=$(find "$_mlex" -type f \( \
+            -name "*.gguf" -o -name "*.ggml" -o -name "*.safetensors" \
+        \) 2>/dev/null | head -20)
+        [ -n "$_ml_files" ] && _model_inventory="${_model_inventory}${_ml_files}"$'\n'
+    done
+done
+
+if [ -n "$_model_inventory" ]; then
+    _model_count=$(printf '%s' "$_model_inventory" | grep -c . || echo 0)
+    add_finding "$(_id)" "$CAT" "model_inventory" \
+        "LLM model files in standard ML locations: ${_model_count} file(s)" \
+        "false" "info" \
+        "$(printf '{"files":"%s","count":%d}' \
+            "$(json_escape "$_model_inventory")" "$_model_count")" \
+        "T1082"
+fi
+
+# ── SECTION 3: LLM API LISTENERS ─────────────────────────────────────────────
+log_info "Checking for LLM API listeners..."
+# Common LLM API ports: 11434 (ollama), 8080, 8000, 1234, 5000, 7860 (gradio), 3000
+_LLM_PORTS="11434 8080 8000 1234 5000 7860 3000 5001 11435"
+
+_llm_listeners=""
+if cmd_available ss; then
+    for _lp in $_LLM_PORTS; do
+        _found=$(ss -tlnp 2>/dev/null | grep ":${_lp}\s")
+        [ -n "$_found" ] && _llm_listeners="${_llm_listeners}port${_lp}:${_found}|"
+    done
+elif cmd_available netstat; then
+    for _lp in $_LLM_PORTS; do
+        _found=$(netstat -tlnp 2>/dev/null | grep ":${_lp}\s")
+        [ -n "$_found" ] && _llm_listeners="${_llm_listeners}port${_lp}:${_found}|"
+    done
+fi
+
+if [ -n "$_llm_listeners" ]; then
+    # Flag non-localhost LLM listeners as potentially exposed
+    _external_listener="false"
+    printf '%s' "$_llm_listeners" | grep -qvE '(127\.0\.0\.1|::1|localhost)' && \
+        _external_listener="true"
+
+    add_finding "$(_id)" "$CAT" "llm_api_listener" \
+        "LLM API port listener detected (external=${_external_listener})" \
+        "$_external_listener" \
+        "$([ "$_external_listener" = "true" ] && echo "high" || echo "medium")" \
+        "$(printf '{"listeners":"%s","externally_exposed":%s}' \
+            "$(json_escape "${_llm_listeners%|}")" "$_external_listener")" \
+        "T1071,T1571"
+fi
+
+# ── SECTION 4: GPU USAGE INDICATORS ──────────────────────────────────────────
+log_info "Checking for GPU activity..."
+_gpu_info=""
+if cmd_available nvidia-smi; then
+    _gpu_info=$(_run 'nvidia-smi --query-gpu=name,memory.used,memory.total,utilization.gpu --format=csv')
+    _gpu_procs=$(_run 'nvidia-smi --query-compute-apps=pid,used_memory,name --format=csv')
+
+    add_finding "$(_id)" "$CAT" "gpu_usage" \
+        "GPU activity detected via nvidia-smi" "false" "info" \
+        "$(printf '{"gpu_info":"%s","compute_processes":"%s"}' \
+            "$(json_escape "$_gpu_info")" "$(json_escape "$_gpu_procs")")" \
+        "T1496"
+
+    # High GPU memory usage
+    _high_mem=$(printf '%s' "$_gpu_info" | awk -F',' 'NR>1 {
+        used=$2; total=$3
+        gsub(/ MiB/, "", used); gsub(/ MiB/, "", total)
+        if (total+0 > 0 && used/total > 0.7) print "HIGH_GPU_MEM: " used "/" total " MiB"
+    }')
+    if [ -n "$_high_mem" ]; then
+        add_finding "$(_id)" "$CAT" "high_gpu_memory" \
+            "High GPU memory utilization (>70%): ${_high_mem}" "true" "medium" \
+            "$(printf '{"usage":"%s"}' "$(json_escape "$_high_mem")")" \
+            "T1496"
+    fi
+elif cmd_available rocm-smi; then
+    _gpu_info=$(_run 'rocm-smi --showmemuse')
+    add_finding "$(_id)" "$CAT" "gpu_usage" \
+        "AMD GPU activity detected via rocm-smi" "false" "info" \
+        "$(printf '{"gpu_info":"%s"}' "$(json_escape "$_gpu_info")")" \
+        "T1496"
+fi
+
+# ── SECTION 5: AI-ASSISTED CREDENTIAL ATTACKS ────────────────────────────────
+log_info "Checking for AI-assisted credential attacks in auth logs..."
+if [ -n "$AUTH_LOG" ] && [ -r "$AUTH_LOG" ]; then
+    if is_ai_credential_attack "$AUTH_LOG"; then
+        _unique_users=$(grep -iE '(invalid user|failed password for invalid user)' \
+            "$AUTH_LOG" 2>/dev/null | grep -oE 'user [a-zA-Z0-9._@-]+' | sort -u | wc -l | tr -d ' ')
+        _total_failures=$(grep -ciE '(failed password|authentication failure|invalid user)' \
+            "$AUTH_LOG" 2>/dev/null || echo 0)
+        add_finding "$(_id)" "$CAT" "ai_brute_force" \
+            "AI-assisted credential attack: ${_unique_users} unique usernames, ${_total_failures} total failures -- exceeds human-speed enumeration threshold" \
+            "true" "high" \
+            "$(printf '{"unique_users":%s,"total_failures":%s,"auth_log":"%s","threshold":100}' \
+                "$_unique_users" "$_total_failures" "$(json_escape "$AUTH_LOG")")" \
+            "T1110,T1589"
+    fi
+fi
+
+# ── SECTION 6: PROMPT INJECTION IN CONFIG FILES ───────────────────────────────
+log_info "Scanning config files for prompt injection patterns..."
+# Common prompt injection indicators in files that might be fed to LLMs
+_PROMPT_INJECT_PATTERN='(ignore\s+previous\s+instructions|disregard\s+all\s+prior|system:\s*you\s+are\s+now|<\|im_start\|>system|<\|system\|>|###\s*SYSTEM\s*PROMPT|you\s+are\s+an\s+AI\s+that|act\s+as\s+if\s+you\s+are\s+not\s+an\s+AI)'
+
+_inject_targets="/etc /var/www /opt /home /srv"
+for _itarget in $_inject_targets; do
+    [ -d "$_itarget" ] || continue
+    _inject_found=$(find "$_itarget" -type f \( -name "*.txt" -o -name "*.md" \
+        -o -name "*.json" -o -name "*.yaml" -o -name "*.yml" -o -name "*.conf" \
+        -o -name "*.env" \) -newer /etc/passwd 2>/dev/null | \
+        while IFS= read -r _pif; do
+            [ -r "$_pif" ] || continue
+            grep -qiE "$_PROMPT_INJECT_PATTERN" "$_pif" 2>/dev/null && printf '%s\n' "$_pif"
+        done | head -10)
+    if [ -n "$_inject_found" ]; then
+        add_finding "$(_id)" "$CAT" "prompt_injection_file" \
+            "Prompt injection patterns in recently modified files: ${_inject_found}" \
+            "true" "high" \
+            "$(printf '{"files":"%s"}' "$(json_escape "$_inject_found")")" \
+            "T1565,T1059"
+    fi
+done
+
+# ── SECTION 7: HIGH-ENTROPY AI-GENERATED SHELL SCRIPTS ───────────────────────
+log_info "Scanning shell scripts for AI-generation indicators..."
+# AI-generated scripts tend to have higher entropy than human-written scripts
+# AND often contain recognizable structural patterns (long single-line commands, etc.)
+_scripts_found=$(find /tmp /var/tmp /dev/shm /home /opt -type f \
+    \( -name "*.sh" -o -name "*.bash" -o -name "*.py" \) \
+    -newer /etc/passwd -size +1k 2>/dev/null | head -30)
+
+while IFS= read -r _sf; do
+    [ -z "$_sf" ] || [ ! -r "$_sf" ] && continue
+    _se_label=$(classify_entropy "$_sf" "script")
+    if [ "$_se_label" = "script-obfuscated" ]; then
+        add_finding "$(_id)" "$CAT" "high_entropy_script" \
+            "High-entropy script (obfuscated/AI-generated): ${_sf} (entropy=${ENTROPY_LAST_VALUE})" \
+            "true" "high" \
+            "$(printf '{"file":"%s","entropy":"%s","label":"%s","sha256":"%s"}' \
+                "$(json_escape "$_sf")" "$ENTROPY_LAST_VALUE" \
+                "$(json_escape "$_se_label")" "$(json_escape "$(sha256_file "$_sf")")")" \
+            "T1027,T1059"
+    fi
+done <<EOF
+$_scripts_found
+EOF
+
+# ── SECTION 8: OLLAMA SPECIFIC CHECKS ────────────────────────────────────────
+log_info "Checking for ollama installation and configuration..."
+if cmd_available ollama || [ -d /usr/local/lib/ollama ] || [ -d /root/.ollama ]; then
+    _ollama_version=$(_run 'ollama version 2>/dev/null || ollama --version 2>/dev/null')
+    _ollama_list=$(_run 'ollama list 2>/dev/null')
+    _ollama_ps=$(_run 'ollama ps 2>/dev/null')
+
+    add_finding "$(_id)" "$CAT" "ollama_inventory" \
+        "Ollama installation detected (version: ${_ollama_version:-unknown})" \
+        "$([ "$_system_context" = "server" ] && echo true || echo false)" \
+        "$([ "$_system_context" = "server" ] && echo "medium" || echo "info")" \
+        "$(printf '{"version":"%s","models":"%s","running":"%s","context":"%s"}' \
+            "$(json_escape "$_ollama_version")" "$(json_escape "$_ollama_list")" \
+            "$(json_escape "$_ollama_ps")" "$_system_context")" \
+        "T1496"
+fi
+
+_output_file=$(emit_json) || { log_error "emit_json failed in $(basename "$0")"; exit 1; }
+printf '%s\n' "$_output_file"
