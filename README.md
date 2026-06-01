@@ -423,6 +423,8 @@ grep -h '"is_suspicious": true' /tmp/evidence/*.json | wc -l
 |---|---|
 | `Scripts/00_memory.sh --full-memory` | Full RAM capture via AVML, LiME, or /proc/kcore with SHA256 |
 | `Tools/disk_acquire.sh` | Forensic disk imaging (dcfldd/dc3dd/dd) with before/after SHA256 verification + acquisition log |
+| `Tools/preserve_artifacts.sh` (or `collect.sh --preserve`) | Copy the actual flagged suspicious files into `Artifacts_<CASE>/` with SHA256 + manifest |
+| `collect.sh --archive` | Master `SHA256SUMS` + hashed `.tar.gz` of all evidence for handover |
 
 Together these cover the three classic forensic pillars alongside live triage:
 **memory** (collector 00 / `--full-memory`), **network capture** (collector 13 / `--with-pcap`), and **disk imaging** (`disk_acquire.sh`).
@@ -982,6 +984,24 @@ nsenter -t $(docker inspect --format '{{.State.Pid}}' <container_id>) \
 ---
 
 ## Changelog
+
+### v1.2.0 — June 2026 (Artifact preservation + evidence packaging)
+
+Merged the high-value capabilities from the earlier standalone toolkit:
+
+- **`Tools/preserve_artifacts.sh`** — reads the JSON findings, then *copies the
+  actual flagged files* (webshells, /tmp executables, unsigned modules, miners,
+  rootkit artifacts, deleted-binary paths) into `Artifacts_<CASE>/` with `cp -p`
+  (timestamps preserved), per-file SHA256, and a preservation manifest with chain
+  of custody. Preserves the malware itself for sandbox/RE/YARA/VT analysis — not
+  just its path. Opt-in via `collect.sh --preserve`. Artifact dir is `chmod go-rwx`
+  and `.gitignore`d (may be live malware).
+- **`collect.sh --archive`** — writes a master `SHA256SUMS_<CASE>.txt` over every
+  evidence file and bundles the whole evidence directory into a hashed `.tar.gz`
+  for court handover.
+- **Package inventory** added to `01_system_info.sh` — full `dpkg`/`rpm`/`apk`/
+  `pacman` package list plus recent-install log (LOLBins / supply-chain / initial
+  access analysis), mapped to T1518.
 
 ### v1.1.0 — June 2026 (Gap-closing + cross-distro hardening)
 

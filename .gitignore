@@ -13,3 +13,8 @@ Thumbs.db
 # Editor directories
 .idea/
 .vscode/
+
+# Preserved suspicious artifacts (may be live malware) -- never commit
+Artifacts_*/
+Artifacts/
+*.tar.gz

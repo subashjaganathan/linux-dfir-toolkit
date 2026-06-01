@@ -16,7 +16,7 @@
 
 set -u
 
-TOOLKIT_VERSION="1.1.0"
+TOOLKIT_VERSION="1.2.0"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TOOLS_DIR="${SCRIPT_DIR}/Tools"
 SCRIPTS_DIR="${SCRIPT_DIR}/Scripts"
@@ -52,6 +52,8 @@ _ARG_NO_REPORT=0
 _ARG_FULL_MEMORY=0
 _ARG_WITH_PCAP=0
 _ARG_PCAP_DURATION=60
+_ARG_PRESERVE=0
+_ARG_ARCHIVE=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -68,6 +70,8 @@ while [ $# -gt 0 ]; do
         --with-pcap)         _ARG_WITH_PCAP=1;       shift   ;;
         --pcap-duration)     _ARG_PCAP_DURATION="$2"; shift 2 ;;
         --pcap-duration=*)   _ARG_PCAP_DURATION="${1#*=}"; shift ;;
+        --preserve)          _ARG_PRESERVE=1;        shift   ;;
+        --archive)           _ARG_ARCHIVE=1;         shift   ;;
         --debug)             export DFIR_DEBUG=1;    shift   ;;
         -h|--help)
             printf 'Usage: %s [options]\n' "$0" >&2
@@ -78,6 +82,8 @@ while [ $# -gt 0 ]; do
             printf '  --full-memory      Capture full RAM image (needs AVML/LiME + root)\n' >&2
             printf '  --with-pcap        Run timed packet capture (blocks; needs root)\n' >&2
             printf '  --pcap-duration N  Packet capture seconds (default 60)\n' >&2
+            printf '  --preserve         Copy flagged suspicious files into Artifacts/ (+SHA256)\n' >&2
+            printf '  --archive          Bundle all evidence into a hashed .tar.gz for handover\n' >&2
             printf '  --no-report        Skip HTML report generation\n' >&2
             printf '  --debug            Verbose debug logging\n' >&2
             exit 0
@@ -283,6 +289,56 @@ if [ "$_ARG_NO_REPORT" = "0" ]; then
         log_info "Report generation complete"
     else
         log_skip "generate_report.sh not found"
+    fi
+fi
+
+# =============================================================================
+# ARTIFACT PRESERVATION (opt-in --preserve): copy flagged files into Artifacts/
+# =============================================================================
+if [ "$_ARG_PRESERVE" = "1" ]; then
+    log_info "Preserving flagged suspicious artifacts..."
+    _preserve_script="${TOOLS_DIR}/preserve_artifacts.sh"
+    if [ -f "$_preserve_script" ]; then
+        bash "$_preserve_script" \
+            --case "$DFIR_CASE" \
+            --investigator "$DFIR_INV" \
+            --output "$DFIR_OUTPUT" \
+            ${DFIR_DEBUG:+--debug} 2>/dev/null
+        log_info "Artifact preservation complete"
+    else
+        log_skip "preserve_artifacts.sh not found"
+    fi
+fi
+
+# =============================================================================
+# EVIDENCE ARCHIVING (opt-in --archive): master SHA256SUMS + tar.gz handover
+# =============================================================================
+if [ "$_ARG_ARCHIVE" = "1" ]; then
+    log_info "Building master hash manifest and evidence archive..."
+    _sha_manifest="${DFIR_OUTPUT}/SHA256SUMS_${DFIR_CASE}.txt"
+    # Hash every evidence file (exclude the manifest being written)
+    ( cd "$DFIR_OUTPUT" 2>/dev/null && \
+      find . -type f ! -name "SHA256SUMS_*" -print 2>/dev/null | while IFS= read -r _ef; do
+          _h=$(sha256_file "$_ef")
+          printf '%s  %s\n' "$_h" "$_ef"
+      done ) > "$_sha_manifest" 2>/dev/null
+    log_info "  Hash manifest: $_sha_manifest"
+
+    # Bundle everything into a tar.gz next to (not inside) the output dir
+    if cmd_available tar; then
+        _archive="${DFIR_OUTPUT%/}_${DFIR_CASE}_$(date -u '+%Y%m%dT%H%M%SZ' 2>/dev/null).tar.gz"
+        _parent=$(dirname "$DFIR_OUTPUT")
+        _base=$(basename "$DFIR_OUTPUT")
+        if tar -czf "$_archive" -C "$_parent" "$_base" 2>/dev/null; then
+            _archive_hash=$(sha256_file "$_archive")
+            log_info "  Archive      : $_archive"
+            log_info "  Archive SHA256: ${_archive_hash}"
+            printf 'ARCHIVE: %s  sha256:%s\n' "$_archive" "$_archive_hash" >> "$_MANIFEST"
+        else
+            log_warn "  tar archiving failed"
+        fi
+    else
+        log_skip "tar not available -- hash manifest written, no archive"
     fi
 fi
 
