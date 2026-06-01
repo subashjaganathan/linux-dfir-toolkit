@@ -146,6 +146,31 @@ EOF
             "T1552,T1611"
     fi
 
+    # Container application logs: capture `docker logs` tail per container.
+    # These live under /var/lib/docker (NOT /var/log) so they are not in the
+    # raw /var/log archive -- collect them explicitly.
+    while IFS= read -r _cid; do
+        [ -z "$_cid" ] && continue
+        _clogs=$(docker logs --tail 500 "$_cid" 2>&1 | head -500)
+        [ -z "$_clogs" ] && continue
+        _cn=$(docker inspect "$_cid" --format '{{.Name}}' 2>/dev/null | tr -d '/')
+        add_finding "$(_id)" "$CAT" "container_logs" \
+            "Container application logs captured: ${_cn} (${_cid:0:12})" \
+            "false" "info" \
+            "$(printf '{"id":"%s","name":"%s","logs":"%s"}' \
+                "$(json_escape "$_cid")" "$(json_escape "$_cn")" "$(json_escape "$_clogs")")" \
+            "T1610,T1005"
+    done <<EOF
+$(docker ps -aq 2>/dev/null)
+EOF
+
+    # Inventory the raw json-file container logs on disk (for preservation)
+    _docker_log_files=$(find /var/lib/docker/containers -name "*-json.log" 2>/dev/null | head -100)
+    [ -n "$_docker_log_files" ] && add_finding "$(_id)" "$CAT" "container_log_files" \
+        "Docker container JSON log files on disk (preserve for full record)" "false" "info" \
+        "$(printf '{"files":"%s"}' "$(json_escape "$_docker_log_files")")" \
+        "T1005"
+
 else
     log_skip "Docker not available"
 fi
@@ -170,6 +195,20 @@ if cmd_available podman; then
         "$(printf '{"rootless":%s,"container_count":%s}' \
             "$([ "$IS_ROOT" = "1" ] && echo false || echo true)" "$_podman_rootful")" \
         "T1610"
+
+    # Podman container application logs
+    while IFS= read -r _pcid; do
+        [ -z "$_pcid" ] && continue
+        _plogs=$(podman logs --tail 500 "$_pcid" 2>&1 | head -500)
+        [ -z "$_plogs" ] && continue
+        add_finding "$(_id)" "$CAT" "podman_container_logs" \
+            "Podman container logs captured: ${_pcid:0:12}" "false" "info" \
+            "$(printf '{"id":"%s","logs":"%s"}' \
+                "$(json_escape "$_pcid")" "$(json_escape "$_plogs")")" \
+            "T1610,T1005"
+    done <<EOF
+$(podman ps -aq 2>/dev/null)
+EOF
 else
     log_skip "Podman not available"
 fi

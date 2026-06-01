@@ -152,6 +152,17 @@ for _p in /var/log/cron /var/log/cron.log; do
 done
 _collect_log "boot_log" "/var/log/boot.log" "T1037" 500
 
+# Cloud-init and cloud-provider agent logs (record provisioning, user-data
+# execution, and instance metadata activity -- key on cloud-hosted Linux).
+log_info "Collecting cloud-init and cloud agent logs..."
+for _p in /var/log/cloud-init.log /var/log/cloud-init-output.log \
+          /var/log/waagent.log \
+          /var/log/amazon/ssm/amazon-ssm-agent.log \
+          /var/log/amazon/ssm/errors.log \
+          /var/log/google-guest-agent.log /var/log/GCEGuestAgent.log; do
+    _collect_log "cloud_log" "$_p" "T1078.004" 2000
+done
+
 # -- SECTION 5: LASTLOG / FAILLOG (binary -> via tools) -----------------------
 log_info "Collecting lastlog and faillog..."
 if cmd_available lastlog; then
