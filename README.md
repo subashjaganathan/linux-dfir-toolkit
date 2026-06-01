@@ -987,6 +987,20 @@ nsenter -t $(docker inspect --format '{{.State.Pid}}' <container_id>) \
 
 ## Changelog
 
+### v1.2.1 — June 2026 (Time-accuracy + collection-impact documentation)
+
+Closes the remaining defensibility gaps for the evidence-collection role:
+
+- **Clock-synchronization capture** — every chain-of-custody block now records
+  `clock_synchronized`, `clock_sync_source` (chrony/timedatectl/ntpd/ntpstat),
+  and `clock_offset`, so timestamps are court-defensible (ISO/IEC 27037 time
+  accuracy). Degrades to `unknown` cleanly where no NTP daemon exists.
+- **Collection-impact statement** — CoC block and `COLLECTION_MANIFEST` now carry
+  an explicit `collection_type: live_response` + a NIST SP 800-86 §3 note stating
+  that live collection necessarily touches volatile state while making no
+  modifications to target files. Turns the live-response caveat into documented,
+  defensible compliance rather than an unstated assumption.
+
 ### v1.2.0 — June 2026 (Artifact preservation + evidence packaging)
 
 Merged the high-value capabilities from the earlier standalone toolkit:

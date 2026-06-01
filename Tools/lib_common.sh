@@ -15,7 +15,7 @@
 [ "${LIB_COMMON_LOADED:-0}" = "1" ] && return 0
 LIB_COMMON_LOADED=1
 
-TOOLKIT_VERSION="1.2.0"
+TOOLKIT_VERSION="1.2.1"
 TOOLKIT_NAME="Linux DFIR Toolkit"
 
 # =============================================================================
@@ -174,6 +174,64 @@ iso_timestamp() {
 
 epoch_seconds() {
     date -u '+%s' 2>/dev/null || echo "0"
+}
+
+# =============================================================================
+# CLOCK SYNCHRONIZATION STATUS (ISO/IEC 27037 time-accuracy documentation)
+# Captures whether the system clock is NTP-synchronized and the offset, so that
+# evidence timestamps are court-defensible. Tries chrony -> timedatectl ->
+# ntpq -> ntpstat. Sets globals: CLOCK_SYNCED CLOCK_SOURCE CLOCK_OFFSET
+# =============================================================================
+detect_clock_sync() {
+    CLOCK_SYNCED="unknown"
+    CLOCK_SOURCE="none"
+    CLOCK_OFFSET="unknown"
+
+    if cmd_available chronyc; then
+        local _tr
+        _tr=$(chronyc tracking 2>/dev/null)
+        if [ -n "$_tr" ]; then
+            CLOCK_SOURCE="chrony"
+            CLOCK_OFFSET=$(printf '%s' "$_tr" | awk -F: '/Last offset/ {gsub(/^[ \t]+/,"",$2); print $2; exit}')
+            # Leap status "Normal" means synchronized
+            printf '%s' "$_tr" | grep -qi 'Leap status.*Normal' && CLOCK_SYNCED="yes" || CLOCK_SYNCED="no"
+        fi
+    fi
+
+    if [ "$CLOCK_SOURCE" = "none" ] && cmd_available timedatectl; then
+        local _td
+        _td=$(timedatectl show 2>/dev/null)
+        if [ -n "$_td" ]; then
+            CLOCK_SOURCE="timedatectl"
+            printf '%s' "$_td" | grep -qi 'NTPSynchronized=yes' && CLOCK_SYNCED="yes" || CLOCK_SYNCED="no"
+        else
+            # Older timedatectl without show: parse status text
+            _td=$(timedatectl status 2>/dev/null)
+            if [ -n "$_td" ]; then
+                CLOCK_SOURCE="timedatectl"
+                printf '%s' "$_td" | grep -qiE '(NTP synchronized: yes|System clock synchronized: yes)' \
+                    && CLOCK_SYNCED="yes" || CLOCK_SYNCED="no"
+            fi
+        fi
+    fi
+
+    if [ "$CLOCK_SOURCE" = "none" ] && cmd_available ntpq; then
+        local _nq
+        _nq=$(ntpq -pn 2>/dev/null)
+        if [ -n "$_nq" ]; then
+            CLOCK_SOURCE="ntpd"
+            # A peer prefixed with '*' is the selected sync source
+            printf '%s' "$_nq" | grep -q '^\*' && CLOCK_SYNCED="yes" || CLOCK_SYNCED="no"
+            CLOCK_OFFSET=$(printf '%s' "$_nq" | awk '/^\*/ {print $9" ms"; exit}')
+        fi
+    fi
+
+    if [ "$CLOCK_SOURCE" = "none" ] && cmd_available ntpstat; then
+        CLOCK_SOURCE="ntpstat"
+        ntpstat >/dev/null 2>&1 && CLOCK_SYNCED="yes" || CLOCK_SYNCED="no"
+    fi
+
+    log_debug "Clock: synced=$CLOCK_SYNCED source=$CLOCK_SOURCE offset=$CLOCK_OFFSET"
 }
 
 # =============================================================================
@@ -482,11 +540,16 @@ calc_risk_score() {
 _build_coc_block() {
     local findings_hash="${1:-}"
     local collected_at; collected_at=$(iso_timestamp)
+    # Capture clock-sync status once per collector run (ISO/IEC 27037 time accuracy)
+    if [ -z "${CLOCK_SYNCED:-}" ]; then detect_clock_sync; fi
     printf \
-        '{"case_number":"%s","hostname":"%s","collected_at":"%s","tool_version":"%s","tool_name":"%s","investigator":"%s","privilege_level":"%s","distro":"%s","distro_version":"%s","distro_id":"%s","pkg_manager":"%s","init_system":"%s","collector":"%s","collector_start":"%s","findings_hash":"sha256:%s","note":"Read-only collection. Do not modify this file."}' \
+        '{"case_number":"%s","hostname":"%s","collected_at":"%s","time_zone":"UTC","clock_synchronized":"%s","clock_sync_source":"%s","clock_offset":"%s","tool_version":"%s","tool_name":"%s","investigator":"%s","privilege_level":"%s","distro":"%s","distro_version":"%s","distro_id":"%s","pkg_manager":"%s","init_system":"%s","collector":"%s","collector_start":"%s","findings_hash":"sha256:%s","collection_type":"live_response","collection_impact":"Live collection per NIST SP 800-86 sec 3: volatile state (page cache, atimes, process table) is necessarily touched. No target files modified by this tool.","note":"Read-only collection. Do not modify this file."}' \
         "$(json_escape "${DFIR_CASE:-CASE-UNKNOWN}")" \
         "$(json_escape "$(hostname 2>/dev/null || echo unknown)")" \
         "$collected_at" \
+        "$(json_escape "${CLOCK_SYNCED:-unknown}")" \
+        "$(json_escape "${CLOCK_SOURCE:-none}")" \
+        "$(json_escape "${CLOCK_OFFSET:-unknown}")" \
         "$TOOLKIT_VERSION" \
         "$TOOLKIT_NAME" \
         "$(json_escape "${DFIR_INV:-unknown}")" \
