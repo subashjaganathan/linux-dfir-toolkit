@@ -56,7 +56,7 @@ _run() { eval "$*" 2>/dev/null || true; }
 
 _AUDIT_LOG="/var/log/audit/audit.log"
 
-# ── SECTION 1: AUDITD PRESENCE / STATUS ──────────────────────────────────────
+# -- SECTION 1: AUDITD PRESENCE / STATUS --------------------------------------
 log_info "Checking audit framework availability..."
 
 _has_auditd="no"
@@ -96,7 +96,7 @@ add_finding "$(_id)" "$CAT" "auditd_status" \
         "$_has_auditd" "$_auditd_running" "$_has_ausearch" "$(json_escape "$_audit_status")")" \
     "T1562.001"
 
-# ── SECTION 2: LOADED AUDIT RULES ────────────────────────────────────────────
+# -- SECTION 2: LOADED AUDIT RULES --------------------------------------------
 if [ "$_has_auditd" = "yes" ] && [ "$IS_ROOT" = "1" ]; then
     log_info "Collecting loaded audit rules..."
     _rules=$(_run 'auditctl -l')
@@ -131,7 +131,7 @@ if [ -n "$_audit_conf" ] || [ -n "$_rules_files" ]; then
         "T1562.001"
 fi
 
-# ── SECTION 3: AUDIT LOG PRESENCE / INTEGRITY ────────────────────────────────
+# -- SECTION 3: AUDIT LOG PRESENCE / INTEGRITY --------------------------------
 if [ -f "$_AUDIT_LOG" ]; then
     if [ -r "$_AUDIT_LOG" ]; then
         _alog_size=$(stat_size "$_AUDIT_LOG")
@@ -151,7 +151,7 @@ if [ -f "$_AUDIT_LOG" ]; then
     fi
 fi
 
-# ── SECTION 4: AUSEARCH EVENT EXTRACTION (root) ──────────────────────────────
+# -- SECTION 4: AUSEARCH EVENT EXTRACTION (root) ------------------------------
 if [ "$_has_ausearch" = "yes" ] && [ "$IS_ROOT" = "1" ]; then
     log_info "Extracting audit events via ausearch..."
 
@@ -203,7 +203,7 @@ if [ "$_has_ausearch" = "yes" ] && [ "$IS_ROOT" = "1" ]; then
     fi
 fi
 
-# ── SECTION 5: AUREPORT SUMMARIES (root) ─────────────────────────────────────
+# -- SECTION 5: AUREPORT SUMMARIES (root) -------------------------------------
 if cmd_available aureport && [ "$IS_ROOT" = "1" ]; then
     log_info "Generating aureport summaries..."
     _rep_auth=$(_run 'aureport -au -i --summary')
@@ -220,7 +220,7 @@ if cmd_available aureport && [ "$IS_ROOT" = "1" ]; then
         "T1059,T1078"
 fi
 
-# ── SECTION 6: RAW AUDIT LOG TAIL (preserved excerpt) ────────────────────────
+# -- SECTION 6: RAW AUDIT LOG TAIL (preserved excerpt) ------------------------
 if [ -r "$_AUDIT_LOG" ]; then
     log_info "Capturing raw audit.log tail..."
     _raw_tail=$(tail -2000 "$_AUDIT_LOG" 2>/dev/null)

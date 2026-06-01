@@ -48,7 +48,7 @@ done
 
 detect_distro; check_privilege
 
-# ── LIST MODE ────────────────────────────────────────────────────────────────
+# -- LIST MODE ----------------------------------------------------------------
 if [ "$_LIST" = "1" ]; then
     printf '\nAvailable block devices:\n' >&2
     printf '========================\n' >&2
@@ -62,7 +62,7 @@ if [ "$_LIST" = "1" ]; then
     exit 0
 fi
 
-# ── VALIDATION ───────────────────────────────────────────────────────────────
+# -- VALIDATION ---------------------------------------------------------------
 if [ -z "$_SOURCE" ]; then
     log_error "No --source device specified. Use --list to see devices."
     exit 1
@@ -104,7 +104,7 @@ log_info "Method : selecting best available imager..."
 _start_ts=$(iso_timestamp)
 _method="none"
 
-# ── ACQUISITION (dcfldd -> dc3dd -> dd) ──────────────────────────────────────
+# -- ACQUISITION (dcfldd -> dc3dd -> dd) --------------------------------------
 if cmd_available dcfldd; then
     _method="dcfldd"
     log_info "Imaging with dcfldd (inline hashing)..."
@@ -128,7 +128,7 @@ if [ ! -s "$_img_file" ]; then
     exit 1
 fi
 
-# ── INTEGRITY VERIFICATION ───────────────────────────────────────────────────
+# -- INTEGRITY VERIFICATION ---------------------------------------------------
 log_info "Computing SHA256 of acquired image (verification)..."
 _img_hash=$(sha256_file "$_img_file")
 _img_size=$(stat_size "$_img_file")
@@ -145,7 +145,7 @@ if [ -n "$_src_hash" ] && [ -n "$_img_hash" ]; then
     [ "$_src_hash" = "$_img_hash" ] && _verified="true" || _verified="false"
 fi
 
-# ── ACQUISITION LOG (chain of custody) ───────────────────────────────────────
+# -- ACQUISITION LOG (chain of custody) ---------------------------------------
 {
     printf '{\n'
     printf '  "acquisition_type": "disk_image",\n'

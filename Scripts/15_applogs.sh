@@ -73,7 +73,7 @@ _collect_log() {
     return 0
 }
 
-# ── SECTION 1: WEB SERVER LOGS ───────────────────────────────────────────────
+# -- SECTION 1: WEB SERVER LOGS -----------------------------------------------
 log_info "Collecting web server logs..."
 _web_access_logs=""
 for _p in /var/log/apache2/access.log /var/log/apache2/*access*.log \
@@ -126,7 +126,7 @@ done <<EOF
 $_web_access_logs
 EOF
 
-# ── SECTION 2: DATABASE LOGS ─────────────────────────────────────────────────
+# -- SECTION 2: DATABASE LOGS -------------------------------------------------
 log_info "Collecting database logs..."
 for _p in /var/log/mysql/error.log /var/log/mysql.err /var/log/mariadb/mariadb.log \
           /var/log/mysqld.log; do
@@ -139,20 +139,20 @@ for _pgdir in /var/log/postgresql /var/lib/pgsql/data/log /var/lib/pgsql/*/data/
     [ -n "$_pglog" ] && _collect_log "postgresql_log" "$_pglog" "T1190" 1500
 done
 
-# ── SECTION 3: MAIL LOGS ─────────────────────────────────────────────────────
+# -- SECTION 3: MAIL LOGS -----------------------------------------------------
 log_info "Collecting mail logs..."
 for _p in /var/log/mail.log /var/log/maillog /var/log/mail.err; do
     _collect_log "mail_log" "$_p" "T1071" 1000
 done
 
-# ── SECTION 4: REMAINING SYSTEM LOGS ─────────────────────────────────────────
+# -- SECTION 4: REMAINING SYSTEM LOGS -----------------------------------------
 log_info "Collecting cron and boot logs..."
 for _p in /var/log/cron /var/log/cron.log; do
     _collect_log "cron_log" "$_p" "T1053" 1500
 done
 _collect_log "boot_log" "/var/log/boot.log" "T1037" 500
 
-# ── SECTION 5: LASTLOG / FAILLOG (binary -> via tools) ───────────────────────
+# -- SECTION 5: LASTLOG / FAILLOG (binary -> via tools) -----------------------
 log_info "Collecting lastlog and faillog..."
 if cmd_available lastlog; then
     _lastlog=$(lastlog 2>/dev/null | grep -vE 'Never logged in' | head -200)
@@ -171,7 +171,7 @@ if cmd_available faillog && [ "$IS_ROOT" = "1" ]; then
     fi
 fi
 
-# ── SECTION 6: PACKAGE INSTALL HISTORY ───────────────────────────────────────
+# -- SECTION 6: PACKAGE INSTALL HISTORY ---------------------------------------
 log_info "Collecting package install history..."
 case "$PKG_MGR" in
     dpkg)
@@ -209,7 +209,7 @@ if [ "$PKG_MGR" = "dpkg" ] && [ -r /var/log/dpkg.log ]; then
     fi
 fi
 
-# ── SECTION 7: ROTATED / COMPRESSED LOG INVENTORY ────────────────────────────
+# -- SECTION 7: ROTATED / COMPRESSED LOG INVENTORY ----------------------------
 log_info "Inventorying rotated/compressed logs..."
 _rotated=$(find /var/log -type f \( -name "*.gz" -o -name "*.1" -o -name "*.xz" \
     -o -name "*.old" \) 2>/dev/null | head -200)

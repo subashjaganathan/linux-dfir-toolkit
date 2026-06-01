@@ -51,7 +51,7 @@ _seq=0
 _id() { _seq=$((_seq+1)); printf 'CRED-%03d' "$_seq"; }
 _run() { eval "$*" 2>/dev/null || true; }
 
-# ── SECTION 1: SSH KEYS ───────────────────────────────────────────────────────
+# -- SECTION 1: SSH KEYS -------------------------------------------------------
 log_info "Collecting SSH key inventory..."
 while IFS=: read -r _uname _ _uid _ _ _home _; do
     [ -z "$_home" ] || [ ! -d "$_home" ] && continue
@@ -125,7 +125,7 @@ while IFS=: read -r _uname _ _uid _ _ _home _; do
 
 done < /etc/passwd 2>/dev/null
 
-# ── SECTION 2: AWS CREDENTIALS ────────────────────────────────────────────────
+# -- SECTION 2: AWS CREDENTIALS ------------------------------------------------
 log_info "Checking for AWS credentials..."
 while IFS=: read -r _uname _ _ _ _ _home _; do
     [ -z "$_home" ] || [ ! -d "$_home" ] && continue
@@ -155,7 +155,7 @@ while IFS=: read -r _uname _ _ _ _ _home _; do
     done
 done < /etc/passwd 2>/dev/null
 
-# ── SECTION 3: GCP / AZURE / OTHER CLOUD CREDENTIALS ─────────────────────────
+# -- SECTION 3: GCP / AZURE / OTHER CLOUD CREDENTIALS -------------------------
 log_info "Checking for GCP/Azure credentials..."
 while IFS=: read -r _uname _ _ _ _ _home _; do
     [ -z "$_home" ] || [ ! -d "$_home" ] && continue
@@ -216,7 +216,7 @@ while IFS=: read -r _uname _ _ _ _ _home _; do
     fi
 done < /etc/passwd 2>/dev/null
 
-# ── SECTION 4: GLOBAL CREDENTIAL FILES ───────────────────────────────────────
+# -- SECTION 4: GLOBAL CREDENTIAL FILES ---------------------------------------
 log_info "Checking system-wide credential exposure..."
 # Environment file patterns with secrets
 for _envf in /etc/environment /etc/default/docker /etc/profile \
@@ -233,7 +233,7 @@ for _envf in /etc/environment /etc/default/docker /etc/profile \
     fi
 done
 
-# ── SECTION 5: CLOUD METADATA SERVICE ACCESS ─────────────────────────────────
+# -- SECTION 5: CLOUD METADATA SERVICE ACCESS ---------------------------------
 log_info "Checking for cloud metadata access..."
 # Check history files for IMDSv1 access (unprotected)
 while IFS=: read -r _uname _ _ _ _ _home _; do

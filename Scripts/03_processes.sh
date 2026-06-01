@@ -50,7 +50,7 @@ _seq=0
 _id() { _seq=$((_seq+1)); printf 'PROC-%03d' "$_seq"; }
 _run() { eval "$*" 2>/dev/null || true; }
 
-# ── SECTION 1: FULL PROCESS TREE ─────────────────────────────────────────────
+# -- SECTION 1: FULL PROCESS TREE ---------------------------------------------
 log_info "Collecting full process tree..."
 
 # Try rich procps output; fall back through to ps_all (busybox/toybox safe)
@@ -79,7 +79,7 @@ add_finding "$(_id)" "$CAT" "process_tree" \
         "$(json_escape "$_ps_tree")")" \
     "T1057"
 
-# ── SECTION 2: PER-PROCESS /proc ANALYSIS ────────────────────────────────────
+# -- SECTION 2: PER-PROCESS /proc ANALYSIS ------------------------------------
 log_info "Analysing /proc/<pid> entries for anomalies..."
 
 _deleted_count=0
@@ -106,7 +106,7 @@ for _pid_dir in /proc/[0-9]*/; do
 
     [ -z "$_cmdline_raw" ] && [ -z "$_exe_target" ] && continue
 
-    # ── DETECT: Deleted binary running ───────────────────────────────────────
+    # -- DETECT: Deleted binary running ---------------------------------------
     if printf '%s' "$_exe_target" | grep -q '(deleted)'; then
         _deleted_count=$((_deleted_count + 1))
         add_finding "$(_id)" "$CAT" "deleted_binary" \
@@ -118,7 +118,7 @@ for _pid_dir in /proc/[0-9]*/; do
             "T1036,T1564"
     fi
 
-    # ── DETECT: Execution from suspicious paths ───────────────────────────────
+    # -- DETECT: Execution from suspicious paths -------------------------------
     if is_tmp_execution "$_exe_target" || is_tmp_execution "$_cmdline_raw"; then
         _tmp_exec_count=$((_tmp_exec_count + 1))
         add_finding "$(_id)" "$CAT" "tmp_execution" \
@@ -130,7 +130,7 @@ for _pid_dir in /proc/[0-9]*/; do
             "T1059,T1564"
     fi
 
-    # ── DETECT: Reverse shell patterns in cmdline ─────────────────────────────
+    # -- DETECT: Reverse shell patterns in cmdline -----------------------------
     if is_reverse_shell_cmdline "$_cmdline_raw"; then
         _revshell_count=$((_revshell_count + 1))
         add_finding "$(_id)" "$CAT" "reverse_shell" \
@@ -142,7 +142,7 @@ for _pid_dir in /proc/[0-9]*/; do
             "T1059,T1071"
     fi
 
-    # ── DETECT: Crypto miner indicators ──────────────────────────────────────
+    # -- DETECT: Crypto miner indicators --------------------------------------
     if is_miner_indicator "$_comm" || is_miner_indicator "$_cmdline_raw" || is_miner_indicator "$_exe_target"; then
         _miner_count=$((_miner_count + 1))
         add_finding "$(_id)" "$CAT" "crypto_miner" \
@@ -154,7 +154,7 @@ for _pid_dir in /proc/[0-9]*/; do
             "T1496"
     fi
 
-    # ── DETECT: Comm/exe name mismatch (process masquerading) ────────────────
+    # -- DETECT: Comm/exe name mismatch (process masquerading) ----------------
     if [ -n "$_comm" ] && [ -n "$_exe_target" ]; then
         _exe_basename=$(basename "$_exe_target" 2>/dev/null | sed 's/ (deleted)//')
         # If process claims to be a kernel worker but has a readable exe, suspicious
@@ -179,7 +179,7 @@ add_finding "$(_id)" "$CAT" "anomaly_summary" \
         "$_deleted_count" "$_tmp_exec_count" "$_revshell_count" "$_miner_count")" \
     "T1057"
 
-# ── SECTION 3: OPEN NETWORK SOCKETS BY PROCESS ───────────────────────────────
+# -- SECTION 3: OPEN NETWORK SOCKETS BY PROCESS -------------------------------
 log_info "Collecting open sockets by process (lsof)..."
 _lsof_net=""
 if cmd_available lsof && [ "$IS_ROOT" = "1" ]; then
@@ -194,7 +194,7 @@ if [ -n "$_lsof_net" ]; then
         "$(printf '{"lsof_output":"%s"}' "$(json_escape "$_lsof_net")")" "T1049"
 fi
 
-# ── SECTION 4: HIGH CPU/MEMORY PROCESSES ─────────────────────────────────────
+# -- SECTION 4: HIGH CPU/MEMORY PROCESSES -------------------------------------
 log_info "Collecting top processes by resource usage..."
 # --sort is procps-only; fall back to unsorted ps_all on busybox/toybox
 if ps aux --sort=-%cpu >/dev/null 2>&1; then
@@ -211,7 +211,7 @@ add_finding "$(_id)" "$CAT" "resource_usage" \
         "$(json_escape "$_top_cpu")" "$(json_escape "$_top_mem")")" \
     "T1496"
 
-# ── SECTION 5: PROCESS ENVIRONMENT ANOMALIES ─────────────────────────────────
+# -- SECTION 5: PROCESS ENVIRONMENT ANOMALIES ---------------------------------
 log_info "Checking process environments for LD_PRELOAD injection..."
 if [ "$IS_ROOT" = "1" ]; then
     for _pid_dir in /proc/[0-9]*/; do

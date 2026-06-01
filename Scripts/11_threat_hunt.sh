@@ -51,7 +51,7 @@ _seq=0
 _id() { _seq=$((_seq+1)); printf 'HUNT-%03d' "$_seq"; }
 _run() { eval "$*" 2>/dev/null || true; }
 
-# ── SECTION 1: WEBSHELL DETECTION ────────────────────────────────────────────
+# -- SECTION 1: WEBSHELL DETECTION --------------------------------------------
 log_info "Scanning web roots for webshells..."
 _WEB_ROOTS="/var/www /srv/www /srv/http /opt/www /var/html /usr/share/nginx /var/www/html /home/*/public_html /usr/local/apache2/htdocs"
 _WEB_EXTENSIONS="php phtml php3 php4 php5 php7 php8 phar jsp jspx asp aspx cfm cgi pl rb py"
@@ -109,7 +109,7 @@ for _wroot in $_WEB_ROOTS; do
     done
 done
 
-# ── SECTION 2: CRYPTO MINER DETECTION ────────────────────────────────────────
+# -- SECTION 2: CRYPTO MINER DETECTION ----------------------------------------
 log_info "Hunting for crypto miners..."
 
 # Check running processes
@@ -160,7 +160,7 @@ if [ -n "$_high_cpu" ]; then
         "T1496"
 fi
 
-# ── SECTION 3: ROOTKIT FILE TRIPWIRES ────────────────────────────────────────
+# -- SECTION 3: ROOTKIT FILE TRIPWIRES ----------------------------------------
 log_info "Checking rootkit file tripwires..."
 _rk_found=$(check_rootkit_tripwires)
 if [ -n "$_rk_found" ]; then
@@ -179,7 +179,7 @@ if [ -n "$_diamond_check" ]; then
         "T1014"
 fi
 
-# ── SECTION 4: REVERSE SHELL BINARIES ────────────────────────────────────────
+# -- SECTION 4: REVERSE SHELL BINARIES ----------------------------------------
 log_info "Scanning for reverse shell tools..."
 
 # Check for common reverse shell facilitating tools in staging dirs
@@ -205,7 +205,7 @@ if [ -n "$_named_pipes" ]; then
         "T1059"
 fi
 
-# ── SECTION 5: SUPPLY CHAIN / PACKAGE TAMPERING ──────────────────────────────
+# -- SECTION 5: SUPPLY CHAIN / PACKAGE TAMPERING ------------------------------
 log_info "Checking package integrity..."
 if [ "$PKG_MGR" = "dpkg" ] && cmd_available debsums; then
     _failed_pkg=$(debsums -c 2>/dev/null | head -20)
@@ -225,7 +225,7 @@ elif [ "$PKG_MGR" = "rpm" ] && cmd_available rpm; then
     fi
 fi
 
-# ── SECTION 6: SUSPICIOUS CRON/SYSTEMD NETWORK CALLERS ───────────────────────
+# -- SECTION 6: SUSPICIOUS CRON/SYSTEMD NETWORK CALLERS -----------------------
 log_info "Hunting network-calling scheduled tasks..."
 _cron_network=$(grep -r -iE '(wget|curl|nc[[:space:]]|ncat[[:space:]]|/dev/tcp)' \
     /etc/cron* /var/spool/cron* 2>/dev/null | grep -v '^#' | head -20)
@@ -236,7 +236,7 @@ if [ -n "$_cron_network" ]; then
         "T1053,T1071"
 fi
 
-# ── SECTION 7: RECENTLY COMPILED BINARIES ────────────────────────────────────
+# -- SECTION 7: RECENTLY COMPILED BINARIES ------------------------------------
 log_info "Checking for recently compiled binaries..."
 if cmd_available find; then
     _recent_elf=$(find /tmp /var/tmp /dev/shm /home -type f -newer /etc/passwd 2>/dev/null | \

@@ -49,7 +49,7 @@ _seq=0
 _id() { _seq=$((_seq+1)); printf 'USR-%03d' "$_seq"; }
 _run() { eval "$*" 2>/dev/null || true; }
 
-# ── SECTION 1: /etc/passwd ───────────────────────────────────────────────────
+# -- SECTION 1: /etc/passwd ---------------------------------------------------
 log_info "Collecting /etc/passwd..."
 _passwd=""
 [ -r /etc/passwd ] && _passwd=$(cat /etc/passwd 2>/dev/null)
@@ -85,7 +85,7 @@ if [ -n "$_empty_pass" ]; then
         "T1078"
 fi
 
-# ── SECTION 2: /etc/shadow METADATA (no content) ─────────────────────────────
+# -- SECTION 2: /etc/shadow METADATA (no content) -----------------------------
 log_info "Collecting /etc/shadow metadata..."
 if [ -r /etc/shadow ]; then
     _shadow_meta=$(ls -la /etc/shadow 2>/dev/null)
@@ -103,7 +103,7 @@ else
     log_skip "/etc/shadow not readable (need root)"
 fi
 
-# ── SECTION 3: /etc/group ────────────────────────────────────────────────────
+# -- SECTION 3: /etc/group ----------------------------------------------------
 log_info "Collecting /etc/group..."
 _group=""
 [ -r /etc/group ] && _group=$(cat /etc/group 2>/dev/null)
@@ -122,7 +122,7 @@ for _priv_grp in sudo wheel adm docker lxd disk shadow; do
         "T1078"
 done
 
-# ── SECTION 4: SUDOERS ───────────────────────────────────────────────────────
+# -- SECTION 4: SUDOERS -------------------------------------------------------
 log_info "Collecting sudoers configuration..."
 _sudoers=""
 [ -r /etc/sudoers ] && _sudoers=$(grep -v '^#' /etc/sudoers 2>/dev/null | grep -v '^$')
@@ -144,7 +144,7 @@ if [ -n "$_nopasswd" ]; then
         "T1078.003,T1548"
 fi
 
-# ── SECTION 5: LOGIN HISTORY ─────────────────────────────────────────────────
+# -- SECTION 5: LOGIN HISTORY -------------------------------------------------
 log_info "Collecting login history..."
 _last=""
 if cmd_available last; then
@@ -177,7 +177,7 @@ if [ -n "$_lastb" ]; then
     fi
 fi
 
-# ── SECTION 6: CURRENTLY LOGGED IN USERS ─────────────────────────────────────
+# -- SECTION 6: CURRENTLY LOGGED IN USERS -------------------------------------
 log_info "Collecting currently logged-in users..."
 _who=$(_run 'who -a')
 _w=$(_run 'w')
@@ -186,7 +186,7 @@ add_finding "$(_id)" "$CAT" "logged_in_users" \
     "$(printf '{"who":"%s","w":"%s"}' \
         "$(json_escape "$_who")" "$(json_escape "$_w")")" "T1078"
 
-# ── SECTION 7: USER HOME DIRECTORY METADATA ──────────────────────────────────
+# -- SECTION 7: USER HOME DIRECTORY METADATA ----------------------------------
 log_info "Collecting user home directory metadata..."
 _home_dirs=$(ls -la /home/ 2>/dev/null)
 add_finding "$(_id)" "$CAT" "home_directories" \
@@ -211,7 +211,7 @@ while IFS=: read -r _uname _ _uid _ _ _home _shell; do
     fi
 done < /etc/passwd 2>/dev/null || true
 
-# ── SECTION 8: RECENTLY CREATED ACCOUNTS ─────────────────────────────────────
+# -- SECTION 8: RECENTLY CREATED ACCOUNTS -------------------------------------
 log_info "Checking for recently created accounts..."
 if [ -r /etc/passwd ] && cmd_available find; then
     # Check passwd modification time as proxy for account creation

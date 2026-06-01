@@ -59,7 +59,7 @@ _cron_suspicious() {
         '(base64[[:space:]]+-d|base64[[:space:]]+--decode|wget[[:space:]]+.*(|sh|bash|python)|curl[[:space:]]+.*(|sh|bash)|/tmp/[a-zA-Z]|/dev/shm/|bash[[:space:]]+-[ic][[:space:]]+|python[23]?[[:space:]]+-c|perl[[:space:]]+-e|eval[[:space:]]+\$|echo[[:space:]]+.*\|[[:space:]]*bash|\|[[:space:]]*sh[[:space:]]*$)'
 }
 
-# ── SECTION 1: SYSTEM CRONTABS ───────────────────────────────────────────────
+# -- SECTION 1: SYSTEM CRONTABS -----------------------------------------------
 log_info "Collecting system crontabs..."
 
 _cron_locations="/etc/crontab /etc/cron.d /etc/cron.daily /etc/cron.hourly /etc/cron.weekly /etc/cron.monthly"
@@ -96,7 +96,7 @@ done <<CRONEOF
 $(printf '%b' "$_all_cron_content")
 CRONEOF
 
-# ── SECTION 2: USER CRONTABS ──────────────────────────────────────────────────
+# -- SECTION 2: USER CRONTABS --------------------------------------------------
 log_info "Collecting user crontabs..."
 _user_cron_dir="/var/spool/cron"
 [ -d /var/spool/cron/crontabs ] && _user_cron_dir="/var/spool/cron/crontabs"
@@ -129,7 +129,7 @@ else
     [ "$IS_ROOT" != "1" ] && log_skip "User crontab directory requires root"
 fi
 
-# ── SECTION 3: SYSTEMD SERVICES AND TIMERS ───────────────────────────────────
+# -- SECTION 3: SYSTEMD SERVICES AND TIMERS -----------------------------------
 log_info "Collecting systemd units..."
 if [ "$IS_SYSTEMD" = "1" ]; then
     _services=$(_run 'systemctl list-units --type=service --all --no-pager')
@@ -177,7 +177,7 @@ else
         "$(printf '{"listing":"%s"}' "$(json_escape "$_initd")")" "T1037"
 fi
 
-# ── SECTION 4: RC.LOCAL ───────────────────────────────────────────────────────
+# -- SECTION 4: RC.LOCAL -------------------------------------------------------
 log_info "Checking rc.local..."
 for _rc in /etc/rc.local /etc/rc.d/rc.local; do
     [ -f "$_rc" ] || continue
@@ -194,7 +194,7 @@ for _rc in /etc/rc.local /etc/rc.d/rc.local; do
         "T1037.004"
 done
 
-# ── SECTION 5: SHELL RC FILE BACKDOORS ───────────────────────────────────────
+# -- SECTION 5: SHELL RC FILE BACKDOORS ---------------------------------------
 log_info "Scanning shell RC files for backdoors..."
 _rc_files=""
 # System-wide
@@ -238,7 +238,7 @@ for _rcf in $_rc_files; do
     fi
 done
 
-# ── SECTION 6: LD_PRELOAD / ld.so.preload HIJACKING ──────────────────────────
+# -- SECTION 6: LD_PRELOAD / ld.so.preload HIJACKING --------------------------
 log_info "Checking ld.so.preload for library injection..."
 _ldso_preload=""
 if [ -f /etc/ld.so.preload ]; then
@@ -253,7 +253,7 @@ if [ -f /etc/ld.so.preload ]; then
         "T1574.006"
 fi
 
-# ── SECTION 7: SSH AUTHORIZED KEYS ───────────────────────────────────────────
+# -- SECTION 7: SSH AUTHORIZED KEYS -------------------------------------------
 log_info "Collecting SSH authorized_keys..."
 while IFS=: read -r _uname _ _uid _ _ _home _; do
     for _auth_file in "${_home}/.ssh/authorized_keys" "${_home}/.ssh/authorized_keys2"; do
@@ -287,7 +287,7 @@ EOF
     done
 done < /etc/passwd 2>/dev/null
 
-# ── SECTION 8: AT JOBS ───────────────────────────────────────────────────────
+# -- SECTION 8: AT JOBS -------------------------------------------------------
 log_info "Collecting at jobs..."
 _at_jobs=""
 if [ "$IS_ROOT" = "1" ] && { [ -d /var/spool/cron/atjobs ] || [ -d /var/spool/at ]; }; then
@@ -304,7 +304,7 @@ if cmd_available atq; then
         "T1053.002"
 fi
 
-# ── SECTION 9: /etc/motd AND UPDATE-MOTD.D ───────────────────────────────────
+# -- SECTION 9: /etc/motd AND UPDATE-MOTD.D -----------------------------------
 log_info "Checking motd for backdoors..."
 _motd=""
 [ -f /etc/motd ] && _motd=$(cat /etc/motd 2>/dev/null)
