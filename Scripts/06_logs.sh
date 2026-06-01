@@ -166,17 +166,22 @@ if [ "$IS_SYSTEMD" = "1" ] && cmd_available journalctl; then
         "$(printf '{"boot_count":%s,"boots":"%s"}' \
             "$_boot_count" "$(json_escape "$_journal_boots")")" \
         "T1070.002"
-else
-    # Non-systemd: collect syslog
-    if [ -n "$SYSLOG_FILE" ] && [ -r "$SYSLOG_FILE" ]; then
-        _syslog=$(tail -5000 "$SYSLOG_FILE" 2>/dev/null)
-        add_finding "$(_id)" "$CAT" "syslog" \
-            "Syslog captured from ${SYSLOG_FILE} (last 5000 lines)" "false" "info" \
-            "$(printf '{"source":"%s","lines":"%s"}' \
-                "$(json_escape "$SYSLOG_FILE")" "$(json_escape "$_syslog")")" \
-            "T1070.002"
-    fi
 fi
+
+# Syslog-family text logs are collected on EVERY host (not only non-systemd).
+# Debian/Kali keep /var/log/syslog, kern.log, daemon.log, auth.log etc.
+# alongside journald, and they hold high-value events, so always capture them.
+for _slog in /var/log/syslog /var/log/messages /var/log/kern.log \
+             /var/log/daemon.log /var/log/user.log /var/log/debug; do
+    [ -r "$_slog" ] || continue
+    _slog_tail=$(tail -5000 "$_slog" 2>/dev/null)
+    [ -z "$_slog_tail" ] && continue
+    add_finding "$(_id)" "$CAT" "syslog" \
+        "Syslog-family log captured: ${_slog} (last 5000 lines)" "false" "info" \
+        "$(printf '{"source":"%s","lines":"%s"}' \
+            "$(json_escape "$_slog")" "$(json_escape "$_slog_tail")")" \
+        "T1070.002"
+done
 
 # -- SECTION 3: BASH HISTORY (ALL USERS) --------------------------------------
 log_info "Collecting bash history for all users..."

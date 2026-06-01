@@ -16,7 +16,7 @@
 
 set -u
 
-TOOLKIT_VERSION="1.3.2"
+TOOLKIT_VERSION="1.4.0"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TOOLS_DIR="${SCRIPT_DIR}/Tools"
 SCRIPTS_DIR="${SCRIPT_DIR}/Scripts"
@@ -156,6 +156,7 @@ ALL_COLLECTORS="
 06:06_logs.sh:Auth logs journald bash history wtmp btmp brute force
 14:14_auditd.sh:Audit framework execve account login events rule tamper
 15:15_applogs.sh:Web db mail logs lastlog faillog cron boot package history
+16:16_logcollect.sh:Complete raw /var/log preservation inventory hashes tamper
 07:07_files.sh:SUID SGID world-writable recently modified orphaned files
 08:08_kernel.sh:Kernel modules sysctl proc inconsistencies rootkit check
 09:09_credentials.sh:SSH keys cloud credentials secrets in history
