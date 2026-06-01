@@ -1,8 +1,10 @@
 <div align="center">
 
-# Linux DFIR Toolkit v1.0.0
+# Linux DFIR Toolkit v1.2.0
 
-### Professional Linux Incident Response Evidence Collection Platform
+### Professional Linux IR Evidence Collection Toolkit
+
+*Sibling of the [Windows DFIR Toolkit](https://github.com/DFIR-Hawk/windows-dfir-toolkit) — same philosophy, same output format, same standards.*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Shell: Bash](https://img.shields.io/badge/Shell-Bash%205%2B-green.svg)](https://www.gnu.org/software/bash/)
