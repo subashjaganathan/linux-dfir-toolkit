@@ -183,12 +183,27 @@ else
     done
 fi
 
+# Deleted-but-open files are extremely common and usually benign: memfd
+# allocations, SysV shared memory, browser/app cache, and files under temp/cache
+# dirs that apps delete while keeping open. Filter those out; only the remainder
+# (deleted files held open from persistent/system locations) is worth review.
+_deleted_susp=$(printf '%s' "$_deleted_open" | \
+    grep -vE '(memfd:|/SYSV[0-9a-f]+|/dev/zero|/dev/shm/|/\.cache/|/\.config/|/\.mozilla/|/\.org\.chromium|/\.com\.google|/tmp/|/var/tmp/|/run/|/var/cache/|/var/lib/|\.gnupg/|aio$|/dev/dri/|anon_inode)' | grep -v '^$')
+
 if [ -n "$_deleted_open" ]; then
-    add_finding "$(_id)" "$CAT" "deleted_open_files" \
-        "Deleted-but-open files (recoverable only from memory) detected" \
-        "true" "high" \
-        "$(printf '{"files":"%s"}' "$(json_escape "$_deleted_open")")" \
-        "T1070.004,T1055"
+    if [ -n "$_deleted_susp" ]; then
+        add_finding "$(_id)" "$CAT" "deleted_open_files" \
+            "Deleted-but-open file(s) held from persistent locations -- review (recoverable from memory)" \
+            "true" "medium" \
+            "$(printf '{"files":"%s"}' "$(json_escape "$_deleted_susp")")" \
+            "T1070.004,T1055"
+    else
+        add_finding "$(_id)" "$CAT" "deleted_open_files" \
+            "Deleted-but-open files present (all in common temp/cache/memfd locations -- expected)" \
+            "false" "info" \
+            "$(printf '{"files":"%s"}' "$(json_escape "$_deleted_open")")" \
+            "T1070.004"
+    fi
 fi
 
 # -- SECTION 6: KERNEL MEMORY LAYOUT (root) -----------------------------------

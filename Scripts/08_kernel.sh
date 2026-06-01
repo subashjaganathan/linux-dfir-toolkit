@@ -177,13 +177,17 @@ if [ -r /proc/kallsyms ]; then
             "$_kallsyms_lines" "$_addr_exposed")" \
         "T1082"
 
-    # Look for unknown/suspicious symbol names
+    # Look for rootkit-specific symbol names. The symbol is the 3rd field of a
+    # kallsyms line; match it specifically (not anywhere on the line) and use
+    # rootkit-distinctive names to avoid matching benign symbols that merely
+    # contain a substring like "hide". This is a REVIEW item (medium), since a
+    # loose match should not auto-escalate to critical.
     if [ "$IS_ROOT" = "1" ]; then
-        _susp_syms=$(grep -iE '(rootkit|backdoor|hide_pid|hide_file|intercept_syscall)' \
-            /proc/kallsyms 2>/dev/null | head -10)
+        _susp_syms=$(awk '{print $3}' /proc/kallsyms 2>/dev/null | \
+            grep -iE '(diamorphine|reptile_|^azazel|rootkit_|backdoor_|hide_pid|hide_tcp|hide_file|hacked_|h4x|give_root|module_hide)' | head -10)
         if [ -n "$_susp_syms" ]; then
             add_finding "$(_id)" "$CAT" "suspicious_kallsyms" \
-                "Suspicious symbol names in /proc/kallsyms" "true" "critical" \
+                "Rootkit-pattern symbol name(s) in /proc/kallsyms -- review" "true" "medium" \
                 "$(printf '{"symbols":"%s"}' "$(json_escape "$_susp_syms")")" \
                 "T1014"
         fi
@@ -201,8 +205,11 @@ if cmd_available sysctl; then
         [ -z "$_sv" ] && continue
         _sysctl_results="${_sysctl_results}${_sk}=${_sv};"
         if check_suspicious_sysctl "$_sk" "$_sv"; then
+            # Hardening-posture observation (e.g., ip_forward=1 is normal on
+            # routers/VMs/containers; ASLR/kptr settings are config choices).
+            # Low severity -- a review item, not an active-compromise indicator.
             add_finding "$(_id)" "$CAT" "insecure_sysctl" \
-                "Insecure kernel parameter: ${_sk}=${_sv}" "true" "medium" \
+                "Weak kernel parameter (hardening review): ${_sk}=${_sv}" "true" "low" \
                 "$(printf '{"key":"%s","value":"%s"}' \
                     "$(json_escape "$_sk")" "$(json_escape "$_sv")")" \
                 "T1082,T1562"

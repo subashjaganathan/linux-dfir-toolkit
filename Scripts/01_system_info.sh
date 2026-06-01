@@ -475,24 +475,11 @@ if cmd_available sysctl; then
         "$(printf '{"sysctl_dump":"%s"}' "$(json_escape "$_sysctl_all")")" \
         "T1082"
 
-    # Check security-relevant parameters
-    _sysctl_issues=""
-    while IFS= read -r _line; do
-        [ -z "$_line" ] && continue
-        _skey=$(printf '%s' "$_line" | cut -d= -f1 | tr -d ' ')
-        _sval=$(printf '%s' "$_line" | cut -d= -f2 | tr -d ' ')
-        if check_suspicious_sysctl "$_skey" "$_sval"; then
-            _sysctl_issues="${_sysctl_issues}${_skey}=${_sval};"
-            add_finding "$(_next_id)" "$COLLECTOR_CAT" "sysctl" \
-                "Insecure sysctl value: ${_skey}=${_sval}" \
-                "true" "medium" \
-                "$(printf '{"key":"%s","value":"%s"}' \
-                    "$(json_escape "$_skey")" "$(json_escape "$_sval")")" \
-                "T1082,T1562"
-        fi
-    done <<EOF
-$_sysctl_all
-EOF
+    # NOTE: per-value security analysis of sysctl is performed by 08_kernel.sh
+    # (collector "kernel"). It is intentionally NOT duplicated here -- this
+    # collector only preserves the full sysctl dump above. This avoids the same
+    # finding being reported twice and double-counting in the risk score.
+    :
 else
     log_skip "sysctl not available"
 fi

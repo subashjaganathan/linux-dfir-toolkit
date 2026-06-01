@@ -15,7 +15,7 @@
 [ "${LIB_COMMON_LOADED:-0}" = "1" ] && return 0
 LIB_COMMON_LOADED=1
 
-TOOLKIT_VERSION="1.3.1"
+TOOLKIT_VERSION="1.3.2"
 TOOLKIT_NAME="Linux DFIR Toolkit"
 
 # =============================================================================
