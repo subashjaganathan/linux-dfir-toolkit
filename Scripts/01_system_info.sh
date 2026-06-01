@@ -414,6 +414,53 @@ if [ -n "$_suspicious_mounts" ]; then
 fi
 
 # =============================================================================
+# SECTION 6b: INSTALLED PACKAGE INVENTORY
+# Full package list for LOLBins / initial-access / supply-chain analysis.
+# (merged from the standalone InstalledPackages collector)
+# =============================================================================
+log_info "Collecting installed package inventory..."
+_pkg_list=""
+_pkg_count=0
+case "$PKG_MGR" in
+    dpkg)
+        if cmd_available dpkg-query; then
+            _pkg_list=$(dpkg-query -W -f='${Package} ${Version} ${Status}\n' 2>/dev/null)
+        elif cmd_available dpkg; then
+            _pkg_list=$(dpkg -l 2>/dev/null)
+        fi
+        ;;
+    rpm)
+        cmd_available rpm && _pkg_list=$(rpm -qa --qf '%{NAME} %{VERSION}-%{RELEASE}\n' 2>/dev/null | sort)
+        ;;
+    apk)
+        cmd_available apk && _pkg_list=$(apk info -v 2>/dev/null | sort)
+        ;;
+    pacman)
+        cmd_available pacman && _pkg_list=$(pacman -Q 2>/dev/null)
+        ;;
+esac
+[ -n "$_pkg_list" ] && _pkg_count=$(printf '%s\n' "$_pkg_list" | grep -c . )
+
+add_finding "$(_next_id)" "$COLLECTOR_CAT" "packages" \
+    "Installed package inventory captured (${_pkg_count} packages via ${PKG_MGR})" \
+    "false" "info" \
+    "$(printf '{"pkg_manager":"%s","package_count":%s,"packages":"%s"}' \
+        "$(json_escape "$PKG_MGR")" "${_pkg_count:-0}" "$(json_escape "$_pkg_list")")" \
+    "T1518"
+
+# Recently installed packages (last 5 on dpkg) -- possible attacker tooling
+if [ "$PKG_MGR" = "dpkg" ] && [ -r /var/log/dpkg.log ]; then
+    _recent_pkgs=$(grep ' install ' /var/log/dpkg.log 2>/dev/null | tail -15)
+    if [ -n "$_recent_pkgs" ]; then
+        add_finding "$(_next_id)" "$COLLECTOR_CAT" "packages" \
+            "Recently installed packages (dpkg.log) captured" \
+            "false" "low" \
+            "$(printf '{"recent_installs":"%s"}' "$(json_escape "$_recent_pkgs")")" \
+            "T1518"
+    fi
+fi
+
+# =============================================================================
 # SECTION 7: SYSCTL (KERNEL PARAMETERS)
 # Focus on security-relevant parameters; check for attacker-friendly values
 # =============================================================================
