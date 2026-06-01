@@ -417,6 +417,8 @@ grep -h '"is_suspicious": true' /tmp/evidence/*.json | wc -l
 | 10 | `10_containers.sh` | Containers | Docker/Podman containers, images, networks, namespaces | Privileged containers, host mounts, dangerous caps, unnamed images |
 | 11 | `11_threat_hunt.sh` | Threat Hunt | Web roots, miner processes/binaries, rootkit paths, named pipes, ELF binaries | Webshells, miners, Diamorphine GID, reverse shell tools, package tampering |
 | 12 | `12_ai_detection.sh` | AI/LLM | LLM processes, model files, API listeners, GPU usage, AI-gen scripts | Covert LLM on servers, models in /tmp, AI brute force, prompt injection |
+| 14 | `14_auditd.sh` | Audit framework | auditd status, rules, `ausearch` execve/account/login/denied events, `aureport`, raw audit.log | auditd disabled, no rules, cleared audit log, suspicious execve |
+| 15 | `15_applogs.sh` | App/service logs | Apache/Nginx, MySQL/Postgres, mail, lastlog, faillog, cron/boot log, apt/dnf history | Webshell hits, traversal/LFI/SQLi/XSS/log4shell, scanner UAs |
 | 13 | `13_packet_capture.sh` | Network capture | **Opt-in** (`--with-pcap`): timed PCAP via tcpdump/dumpcap/tshark + live connection snapshot | Live C2/backdoor ports in active connections |
 
 ### Standalone Acquisition Tools (deliberate, never auto-run)
@@ -986,6 +988,26 @@ nsenter -t $(docker inspect --format '{{.State.Pid}}' <container_id>) \
 ---
 
 ## Changelog
+
+### v1.3.0 — June 2026 (Complete log-source coverage)
+
+Closes the remaining log-collection gaps for full Linux investigation coverage:
+
+- **`14_auditd.sh`** — Linux Audit framework collector (the highest-fidelity
+  on-host record): daemon status, loaded rules, `ausearch` execve / account /
+  login / denied events, `aureport` summaries, raw `audit.log` tail. Detects
+  auditd absent/disabled, no rules loaded, cleared audit log, and suspicious
+  execve (tmp execution / interpreter shells). Records a visibility-gap finding
+  when auditd is not installed.
+- **`15_applogs.sh`** — application & service logs: Apache/Nginx access+error,
+  MySQL/MariaDB/PostgreSQL, mail logs, plus `lastlog`, `faillog`, cron log,
+  boot log, and apt/dnf/yum install history. Analyses access logs for webshell
+  interaction, path-traversal/LFI/SQLi/XSS/log4shell, and offensive-tool
+  user-agents. Inventories rotated/compressed logs for full-timeline preservation.
+
+This brings the toolkit to **all 10 core Linux log categories** an investigation
+needs: auth, system/service, shell history, **audit framework**, **web/app/db/mail**,
+persistence, package/integrity, memory, network, and disk.
 
 ### v1.2.1 — June 2026 (Time-accuracy + collection-impact documentation)
 
