@@ -195,20 +195,32 @@ add_finding "$(_id)" "$CAT" "home_directories" \
     "Home directory listing captured" "false" "info" \
     "$(printf '{"listing":"%s"}' "$(json_escape "$_home_dirs")")" "T1087"
 
-# Detect home dirs for system accounts (shell=/nologin but have home content)
+# Detect INTERACTIVE-USE artifacts in service-account home dirs.
+# Service accounts legitimately store data in /var/lib, /run, /var/spool etc.,
+# so merely "having files" is NOT suspicious (that was a major false positive).
+# Only flag when a no-login system account's home contains artifacts of
+# interactive use: a shell history, an .ssh directory/keys, or shell rc files.
 while IFS=: read -r _uname _ _uid _ _ _home _shell; do
     # Only examine system accounts: UID 1-999 (not root=0, not regular users>=1000)
     [ "$_uid" -ge 1 ] 2>/dev/null || continue
     [ "$_uid" -lt 1000 ] 2>/dev/null || continue
     printf '%s' "$_shell" | grep -qE '(nologin|false|sync|halt|shutdown)' || continue
     [ -d "$_home" ] || continue
-    _home_files=$(ls -la "$_home" 2>/dev/null | grep -v '^total' | grep -v '^d\.' | head -5)
-    if [ -n "$_home_files" ]; then
+    # Skip well-known service data homes (normal to contain files)
+    case "$_home" in
+        /|/nonexistent|/dev/null|/var/lib/*|/var/run/*|/run/*|/var/spool/*|/var/cache/*|/usr/sbin|/bin|/sbin|/usr/games|/var/empty|/proc/*) continue ;;
+    esac
+    # Look ONLY for interactive-use artifacts, not arbitrary data files
+    _interactive=""
+    for _art in .bash_history .zsh_history .ssh .bashrc .profile .bash_profile .mysql_history .python_history .wget-hsts .viminfo; do
+        [ -e "${_home}/${_art}" ] && _interactive="${_interactive}${_art} "
+    done
+    if [ -n "$_interactive" ]; then
         add_finding "$(_id)" "$CAT" "system_account_home_files" \
-            "System account '${_uname}' (uid=${_uid}) has files in home dir: ${_home}" \
+            "No-login system account '${_uname}' (uid=${_uid}) has interactive-use artifacts in ${_home}: ${_interactive}" \
             "true" "medium" \
-            "$(printf '{"username":"%s","uid":%s,"home":"%s","files":"%s"}' \
-                "$_uname" "$_uid" "$(json_escape "$_home")" "$(json_escape "$_home_files")")" \
+            "$(printf '{"username":"%s","uid":%s,"home":"%s","artifacts":"%s"}' \
+                "$_uname" "$_uid" "$(json_escape "$_home")" "$(json_escape "$_interactive")")" \
             "T1078,T1136"
     fi
 done < /etc/passwd 2>/dev/null || true

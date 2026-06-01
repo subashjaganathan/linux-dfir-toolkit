@@ -221,13 +221,38 @@ if [ "$IS_ROOT" = "1" ]; then
         _proc_env=$(tr '\0' '\n' < "$_env_file" 2>/dev/null)
         if printf '%s' "$_proc_env" | grep -qE '^LD_PRELOAD='; then
             _ldp_val=$(printf '%s' "$_proc_env" | grep '^LD_PRELOAD=' | head -1 | cut -d= -f2-)
+            [ -z "$_ldp_val" ] && continue
             _comm=$(cat "${_pid_dir}comm" 2>/dev/null | tr -d '\0')
-            add_finding "$(_id)" "$CAT" "ld_preload_injection" \
-                "LD_PRELOAD set in PID=${_pid} (${_comm}): ${_ldp_val}" \
-                "true" "critical" \
-                "$(printf '{"pid":"%s","comm":"%s","ld_preload":"%s"}' \
-                    "$_pid" "$(json_escape "$_comm")" "$(json_escape "$_ldp_val")")" \
-                "T1574.006"
+            # LD_PRELOAD is used legitimately by many libraries (snap, fakeroot,
+            # libgtk3-nocsd, libeatmydata, profilers, accessibility, AV shims).
+            # Only flag as CRITICAL when the preloaded library lives in a
+            # suspicious/writable path; a standard system-lib path is INFO.
+            _ldp_susp="false"
+            for _lib in $_ldp_val; do
+                case "$_lib" in
+                    /tmp/*|/dev/shm/*|/var/tmp/*|/run/shm/*|/home/*|./*|../*|[!/]*)
+                        _ldp_susp="true" ;;
+                    /lib/*|/lib64/*|/usr/lib/*|/usr/lib64/*|/usr/local/lib/*|/snap/*|/usr/libexec/*)
+                        : ;;  # standard library locations - expected
+                    /*)
+                        _ldp_susp="true" ;;  # absolute path outside standard libs
+                esac
+            done
+            if [ "$_ldp_susp" = "true" ]; then
+                add_finding "$(_id)" "$CAT" "ld_preload_injection" \
+                    "LD_PRELOAD points to a non-standard/writable path in PID=${_pid} (${_comm}): ${_ldp_val}" \
+                    "true" "critical" \
+                    "$(printf '{"pid":"%s","comm":"%s","ld_preload":"%s"}' \
+                        "$_pid" "$(json_escape "$_comm")" "$(json_escape "$_ldp_val")")" \
+                    "T1574.006"
+            else
+                add_finding "$(_id)" "$CAT" "ld_preload_present" \
+                    "LD_PRELOAD set to standard library path in PID=${_pid} (${_comm}) -- expected for some libs" \
+                    "false" "info" \
+                    "$(printf '{"pid":"%s","comm":"%s","ld_preload":"%s"}' \
+                        "$_pid" "$(json_escape "$_comm")" "$(json_escape "$_ldp_val")")" \
+                    "T1574.006"
+            fi
         fi
     done
 else

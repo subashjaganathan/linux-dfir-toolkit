@@ -160,15 +160,17 @@ fi
 
 # -- SECTION 5: HIDDEN FILES IN SUSPICIOUS LOCATIONS --------------------------
 log_info "Scanning for hidden files in suspicious locations..."
-_hidden_tmp=$(find /tmp /var/tmp /dev/shm -name ".*" -type f 2>/dev/null)
-_hidden_root=$(find /root -name ".*" -not -name ".bashrc" -not -name ".bash_profile" \
-    -not -name ".bash_history" -not -name ".profile" -not -name ".ssh" \
-    -maxdepth 2 2>/dev/null)
+# Exclude well-known benign hidden entries (X11/ICE/font lock files, desktop
+# session/cache markers) that routinely appear in /tmp on workstations.
+_hidden_tmp=$(find /tmp /var/tmp /dev/shm -name ".*" -type f 2>/dev/null | \
+    grep -vE '(/\.X[0-9]+-lock|/\.ICE-unix|/\.X11-unix|/\.font-unix|/\.Test-unix|/\.XIM-unix|\.lock$|/\.flatpak|/\.goutputstream|/\.com\.google|/\.mutter|/\.org\.chromium)')
 
 if [ -n "$_hidden_tmp" ]; then
+    _ht_count=$(printf '%s' "$_hidden_tmp" | grep -c . || echo 0)
     add_finding "$(_id)" "$CAT" "hidden_files_tmp" \
-        "Hidden files in /tmp /var/tmp /dev/shm" "true" "high" \
-        "$(printf '{"files":"%s"}' "$(json_escape "$_hidden_tmp")")" \
+        "Hidden file(s) in /tmp /var/tmp /dev/shm: ${_ht_count} (review; excludes known X11/session markers)" \
+        "true" "medium" \
+        "$(printf '{"files":"%s","count":%s}' "$(json_escape "$_hidden_tmp")" "${_ht_count:-0}")" \
         "T1564.001"
 fi
 
@@ -227,14 +229,19 @@ if cmd_available lsattr; then
 fi
 
 # -- SECTION 9: /dev ENTRIES THAT ARE FILES (not devices) ---------------------
+# Rootkits sometimes drop config/data as regular files in /dev. But several
+# /dev subtrees legitimately contain regular files (tmpfs at /dev/shm, POSIX
+# message queues at /dev/mqueue, hugepages), so prune those and known markers.
 log_info "Checking /dev for file anomalies..."
-_dev_files=$(find /dev -not -type b -not -type c -not -type d \
-    -not -type l -not -type p -not -type s \
-    -name "*" 2>/dev/null | grep -vE '(/dev/fd$|/dev/stdin|/dev/stdout|/dev/stderr|/dev/full|/dev/null|/dev/zero|/dev/random|/dev/urandom|/dev/tty$|/dev/console)' | head -20)
+_dev_files=$(find /dev -xdev -type f \
+    -not -path '/dev/shm/*' -not -path '/dev/mqueue/*' -not -path '/dev/hugepages/*' \
+    2>/dev/null | grep -vE '(/dev/fd$|/dev/core$|/\.udev|/\.initramfs)' | head -20)
 if [ -n "$_dev_files" ]; then
+    # Review-level: a regular file directly under /dev is unusual and worth a
+    # look, but not auto-critical (some installers/containers leave markers).
     add_finding "$(_id)" "$CAT" "dev_file_anomaly" \
-        "Regular files found in /dev -- common rootkit artifact" \
-        "true" "critical" \
+        "Regular file(s) under /dev (excluding shm/mqueue/hugepages) -- review for rootkit artifact" \
+        "true" "medium" \
         "$(printf '{"files":"%s"}' "$(json_escape "$_dev_files")")" \
         "T1014,T1564"
 fi
