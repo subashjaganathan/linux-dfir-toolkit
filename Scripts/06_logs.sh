@@ -51,7 +51,7 @@ _seq=0
 _id() { _seq=$((_seq+1)); printf 'LOG-%03d' "$_seq"; }
 _run() { eval "$*" 2>/dev/null || true; }
 
-# ── SECTION 1: AUTH LOG ───────────────────────────────────────────────────────
+# -- SECTION 1: AUTH LOG -------------------------------------------------------
 log_info "Collecting auth log..."
 _auth_content=""
 _auth_source="none"
@@ -75,7 +75,7 @@ else
     log_skip "No auth log found and systemd not available"
 fi
 
-# ── Brute force velocity analysis ────────────────────────────────────────────
+# -- Brute force velocity analysis --------------------------------------------
 if [ -n "$_auth_content" ]; then
     _fail_total=$(printf '%s' "$_auth_content" | \
         grep -ciE '(failed password|authentication failure|invalid user|Failed publickey)' || echo 0)
@@ -127,7 +127,7 @@ if [ -n "$_auth_content" ]; then
     fi
 fi
 
-# ── SECTION 2: JOURNALD (system logs) ────────────────────────────────────────
+# -- SECTION 2: JOURNALD (system logs) ----------------------------------------
 log_info "Collecting journald logs..."
 if [ "$IS_SYSTEMD" = "1" ] && cmd_available journalctl; then
     _journal_last=$(_run 'journalctl -n 5000 --no-pager')
@@ -160,7 +160,7 @@ else
     fi
 fi
 
-# ── SECTION 3: BASH HISTORY (ALL USERS) ──────────────────────────────────────
+# -- SECTION 3: BASH HISTORY (ALL USERS) --------------------------------------
 log_info "Collecting bash history for all users..."
 while IFS=: read -r _uname _ _ _ _ _home _shell; do
     [ -z "$_home" ] || [ ! -d "$_home" ] && continue
@@ -221,7 +221,7 @@ while IFS=: read -r _uname _ _ _ _ _home _shell; do
     done
 done < /etc/passwd 2>/dev/null
 
-# ── SECTION 4: WTMP / BTMP / UTMP ────────────────────────────────────────────
+# -- SECTION 4: WTMP / BTMP / UTMP --------------------------------------------
 log_info "Collecting wtmp/btmp/utmp..."
 # util-linux flags -F -w; busybox 'last' lacks them -- fall back to bare last
 _last_full=""
@@ -241,7 +241,7 @@ add_finding "$(_id)" "$CAT" "wtmp_btmp" \
         "$(json_escape "$_last_full")" "$(json_escape "$_lastb_full")")" \
     "T1078"
 
-# ── SECTION 5: SUDO USAGE ─────────────────────────────────────────────────────
+# -- SECTION 5: SUDO USAGE -----------------------------------------------------
 log_info "Collecting sudo usage..."
 _sudo_log=""
 if [ -n "$AUTH_LOG" ] && [ -r "$AUTH_LOG" ]; then

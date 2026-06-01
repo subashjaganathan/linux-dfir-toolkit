@@ -62,7 +62,7 @@ _cap_dangerous() {
     return 1
 }
 
-# ── SECTION 1: DOCKER ────────────────────────────────────────────────────────
+# -- SECTION 1: DOCKER --------------------------------------------------------
 log_info "Collecting Docker container state..."
 if cmd_available docker; then
     _docker_ps=$(_run 'docker ps -a --format "{{.ID}}\t{{.Image}}\t{{.Status}}\t{{.Names}}\t{{.Ports}}"')
@@ -150,7 +150,7 @@ else
     log_skip "Docker not available"
 fi
 
-# ── SECTION 2: PODMAN ────────────────────────────────────────────────────────
+# -- SECTION 2: PODMAN --------------------------------------------------------
 log_info "Collecting Podman container state..."
 if cmd_available podman; then
     _podman_ps=$(_run 'podman ps -a --format "{{.ID}}\t{{.Image}}\t{{.Status}}\t{{.Names}}"')
@@ -174,7 +174,7 @@ else
     log_skip "Podman not available"
 fi
 
-# ── SECTION 3: CONTAINERD / CRI-O ────────────────────────────────────────────
+# -- SECTION 3: CONTAINERD / CRI-O --------------------------------------------
 log_info "Checking containerd/CRI-O..."
 if cmd_available crictl; then
     _crictl_pods=$(_run 'crictl pods 2>/dev/null')
@@ -186,7 +186,7 @@ if cmd_available crictl; then
         "T1610"
 fi
 
-# ── SECTION 4: KUBERNETES (kubectl) ──────────────────────────────────────────
+# -- SECTION 4: KUBERNETES (kubectl) ------------------------------------------
 log_info "Checking kubectl access..."
 if cmd_available kubectl; then
     _k8s_pods=$(_run 'kubectl get pods --all-namespaces 2>/dev/null | head -50')
@@ -200,7 +200,7 @@ if cmd_available kubectl; then
     fi
 fi
 
-# ── SECTION 5: NAMESPACE MAPPING ─────────────────────────────────────────────
+# -- SECTION 5: NAMESPACE MAPPING ---------------------------------------------
 log_info "Collecting namespace information..."
 if [ "$IS_ROOT" = "1" ] && cmd_available lsns; then
     _namespaces=$(_run 'lsns -n')

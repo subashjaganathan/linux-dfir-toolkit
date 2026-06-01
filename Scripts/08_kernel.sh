@@ -53,7 +53,7 @@ _run() { eval "$*" 2>/dev/null || true; }
 # Known rootkit module names
 _ROOTKIT_MODULES="diamorphine reptile adore azazel necurs umbreon rkbreeder enyelkm kbeast suterusu modhide modhide_hide_module"
 
-# ── SECTION 1: LOADED MODULES (lsmod) ────────────────────────────────────────
+# -- SECTION 1: LOADED MODULES (lsmod) ----------------------------------------
 log_info "Collecting loaded kernel modules..."
 _lsmod=""
 cmd_available lsmod && _lsmod=$(_run 'lsmod')
@@ -63,7 +63,7 @@ add_finding "$(_id)" "$CAT" "loaded_modules" \
     "$(printf '{"lsmod":"%s"}' "$(json_escape "$_lsmod")")" \
     "T1082"
 
-# ── SECTION 2: /proc/modules (raw kernel data) ───────────────────────────────
+# -- SECTION 2: /proc/modules (raw kernel data) -------------------------------
 log_info "Collecting /proc/modules..."
 _proc_modules=""
 [ -r /proc/modules ] && _proc_modules=$(cat /proc/modules 2>/dev/null)
@@ -73,7 +73,7 @@ add_finding "$(_id)" "$CAT" "proc_modules" \
     "$(printf '{"raw":"%s"}' "$(json_escape "$_proc_modules")")" \
     "T1082"
 
-# ── SECTION 3: ROOTKIT MODULE DETECTION ──────────────────────────────────────
+# -- SECTION 3: ROOTKIT MODULE DETECTION --------------------------------------
 log_info "Checking for known rootkit module names..."
 
 # Check lsmod output for known rootkit names
@@ -95,7 +95,7 @@ for _rk_mod in $_ROOTKIT_MODULES; do
     fi
 done
 
-# ── SECTION 4: HIDDEN MODULE DETECTION (lsmod vs /proc/modules mismatch) ─────
+# -- SECTION 4: HIDDEN MODULE DETECTION (lsmod vs /proc/modules mismatch) -----
 log_info "Checking for hidden modules (lsmod vs /proc/modules mismatch)..."
 if [ -n "$_lsmod" ] && [ -n "$_proc_modules" ]; then
     # Extract module names from lsmod (col 1, skip header)
@@ -122,7 +122,7 @@ if [ -n "$_lsmod" ] && [ -n "$_proc_modules" ]; then
     fi
 fi
 
-# ── SECTION 5: MODULE DETAILS (modinfo) ──────────────────────────────────────
+# -- SECTION 5: MODULE DETAILS (modinfo) --------------------------------------
 log_info "Collecting module metadata..."
 if cmd_available modinfo && [ -n "$_lsmod" ]; then
     _unsigned_mods=""
@@ -154,7 +154,7 @@ if cmd_available modinfo && [ -n "$_lsmod" ]; then
     fi
 fi
 
-# ── SECTION 6: /proc/kallsyms (kernel symbol table) ──────────────────────────
+# -- SECTION 6: /proc/kallsyms (kernel symbol table) --------------------------
 log_info "Checking /proc/kallsyms (requires root for addresses)..."
 if [ -r /proc/kallsyms ]; then
     _kallsyms_lines=$(wc -l < /proc/kallsyms 2>/dev/null)
@@ -185,7 +185,7 @@ if [ -r /proc/kallsyms ]; then
     fi
 fi
 
-# ── SECTION 7: SYSCTL SECURITY VALUES ────────────────────────────────────────
+# -- SECTION 7: SYSCTL SECURITY VALUES ----------------------------------------
 log_info "Collecting security-relevant sysctl values..."
 if cmd_available sysctl; then
     _sec_sysctl_keys="kernel.randomize_va_space kernel.kptr_restrict kernel.dmesg_restrict kernel.perf_event_paranoid kernel.yama.ptrace_scope kernel.sysrq net.core.bpf_jit_harden net.ipv4.ip_forward net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.send_redirects net.ipv4.conf.all.rp_filter kernel.unprivileged_bpf_disabled kernel.unprivileged_userns_clone"
@@ -210,7 +210,7 @@ if cmd_available sysctl; then
         "T1082"
 fi
 
-# ── SECTION 8: KERNEL TAINT STATUS ───────────────────────────────────────────
+# -- SECTION 8: KERNEL TAINT STATUS -------------------------------------------
 log_info "Checking kernel taint status..."
 _taint=0
 [ -r /proc/sys/kernel/tainted ] && _taint=$(cat /proc/sys/kernel/tainted 2>/dev/null)
@@ -225,7 +225,7 @@ add_finding "$(_id)" "$CAT" "kernel_taint" \
         "$_taint" "$([ "$_taint" = "0" ] && echo true || echo false)")" \
     "T1014"
 
-# ── SECTION 9: ROOTKIT FILE TRIPWIRES ────────────────────────────────────────
+# -- SECTION 9: ROOTKIT FILE TRIPWIRES ----------------------------------------
 log_info "Checking known rootkit file tripwires..."
 _rk_present=$(check_rootkit_tripwires)
 if [ -n "$_rk_present" ]; then
@@ -236,7 +236,7 @@ if [ -n "$_rk_present" ]; then
         "T1014"
 fi
 
-# ── SECTION 10: /proc INTEGRITY ───────────────────────────────────────────────
+# -- SECTION 10: /proc INTEGRITY -----------------------------------------------
 log_info "Checking /proc integrity..."
 # Count PIDs visible in /proc vs ps output (discrepancy = hidden processes)
 # Count /proc numeric entries portably (no GNU-only grep -c assumptions)

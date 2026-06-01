@@ -1,10 +1,10 @@
 <div align="center">
 
-# Linux DFIR Toolkit v1.2.0
+# Linux DFIR Toolkit v1.3.0
 
 ### Professional Linux IR Evidence Collection Toolkit
 
-*Sibling of the [Windows DFIR Toolkit](https://github.com/DFIR-Hawk/windows-dfir-toolkit) — same philosophy, same output format, same standards.*
+*Sibling of the [Windows DFIR Toolkit](https://github.com/DFIR-Hawk/windows-dfir-toolkit) -- same philosophy, same output format, same standards.*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Shell: Bash](https://img.shields.io/badge/Shell-Bash%205%2B-green.svg)](https://www.gnu.org/software/bash/)
@@ -12,12 +12,12 @@
 [![Standards: RFC3227](https://img.shields.io/badge/Standard-RFC%203227-orange.svg)](https://www.rfc-editor.org/rfc/rfc3227)
 [![MITRE ATT&CK](https://img.shields.io/badge/MITRE-ATT%26CK%20v15-red.svg)](https://attack.mitre.org/)
 [![NIST SP 800-61](https://img.shields.io/badge/NIST-SP%20800--61-blue.svg)](https://csrc.nist.gov/publications/detail/sp/800-61/rev-2/final)
-[![Version](https://img.shields.io/badge/Version-1.0.0-brightgreen.svg)](https://github.com/DFIR-Hawk/linux-dfir-toolkit/releases)
+[![Version](https://img.shields.io/badge/Version-1.3.0-brightgreen.svg)](https://github.com/DFIR-Hawk/linux-dfir-toolkit/releases)
 
 **Forensically sound, read-only evidence collection for Linux systems.**  
 **Collects AND detects in a single pass. Court-ready JSON with chain of custody on every file.**
 
-[Quick Start](#quick-start) • [Script Reference](#complete-script-reference) • [Standards](#standards-compliance) • [MITRE ATT&CK](#mitre-attck-coverage) • [Output](#output-structure) • [Comparison](#why-this-tool)
+[Quick Start](#quick-start) * [Script Reference](#complete-script-reference) * [Standards](#standards-compliance) * [MITRE ATT&CK](#mitre-attck-coverage) * [Output](#output-structure) * [Comparison](#why-this-tool)
 
 </div>
 
@@ -25,7 +25,7 @@
 
 ## What It Does in Plain English
 
-You're called at 2 AM. A Linux server is compromised. You need evidence — fast, read-only, and court-admissible.
+You're called at 2 AM. A Linux server is compromised. You need evidence -- fast, read-only, and court-admissible.
 
 ```bash
 sudo bash collect.sh --case IR-2026-001 --investigator "J.Smith" --output /mnt/usb/evidence
@@ -35,7 +35,7 @@ sudo bash collect.sh --case IR-2026-001 --investigator "J.Smith" --output /mnt/u
 - 12 JSON evidence files, each SHA256-hashed with embedded chain of custody
 - A self-contained HTML incident response report with risk score and MITRE heatmap
 - A unified forensic timeline of every event across all collectors
-- An IOC extraction file with IPs, hashes, domains, and suspicious paths — ready for Splunk or SIEM
+- An IOC extraction file with IPs, hashes, domains, and suspicious paths -- ready for Splunk or SIEM
 
 **Zero packages installed. Zero network needed. Works on Ubuntu, RHEL, Kali, Amazon Linux, Rocky, Debian.**
 
@@ -85,49 +85,49 @@ sudo bash collect.sh --case IR-2026-001 --investigator "J.Smith" --output /mnt/u
 | GRR Rapid Response | Infrastructure cost | Complex server setup, agent-based |
 | OSQuery | Free | Query-based, not forensic collection |
 | LiMAR / AVML | Free | Memory only, not full collection |
-| Manual `ps`/`ss`/`find` | Free | 2–3 days, no chain of custody, not repeatable |
-| **This Toolkit** | **Free / MIT** | **None — zero dependency, zero agent** |
+| Manual `ps`/`ss`/`find` | Free | 2-3 days, no chain of custody, not repeatable |
+| **This Toolkit** | **Free / MIT** | **None -- zero dependency, zero agent** |
 
 ### Three Reasons This Toolkit Exists
 
-1. **Zero Dependency** — Pure bash using only tools already on any Linux install (`ps`, `ss`, `find`, `awk`, `od`). No `apt install`, no Python packages, no agents. Run from a read-only USB.
+1. **Zero Dependency** -- Pure bash using only tools already on any Linux install (`ps`, `ss`, `find`, `awk`, `od`). No `apt install`, no Python packages, no agents. Run from a read-only USB.
 
-2. **Court-Ready Evidence** — SHA256 hash on every output file. Chain of custody block embedded in every JSON: case number, investigator, hostname, UTC timestamp, privilege level, distro, findings hash.
+2. **Court-Ready Evidence** -- SHA256 hash on every output file. Chain of custody block embedded in every JSON: case number, investigator, hostname, UTC timestamp, privilege level, distro, findings hash.
 
-3. **Collect AND Detect** — Every collector analyses data as it collects. Each finding carries `is_suspicious`, `severity`, and `mitre_techniques[]`. You get a risk score in 18 minutes, not 3 days.
+3. **Collect AND Detect** -- Every collector analyses data as it collects. Each finding carries `is_suspicious`, `severity`, and `mitre_techniques[]`. You get a risk score in 18 minutes, not 3 days.
 
 ---
 
 ## Technical Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                        collect.sh (Master Runner)                   │
-│              RFC 3227 order · error-isolated · manifest SHA256      │
-└─────────────────────────────────────────────────────────────────────┘
-                                │
-          ┌─────────────────────┼─────────────────────┐
-          ▼                     ▼                     ▼
-   ┌─────────────┐      ┌─────────────┐      ┌─────────────┐
-   │lib_common.sh│      │lib_detect.sh│      │  Each .sh   │
-   │             │      │             │      │  Collector  │
-   │ • Logging   │      │ • Entropy   │      │             │
-   │ • Distro    │      │   (2-tier)  │      │  Sources    │
-   │   detect    │      │ • Pkg owner │      │  both libs  │
-   │ • JSON emit │      │ • Patterns  │      │  add_finding│
-   │ • CoC block │      │ • Behaviors │      │  emit_json  │
-   │ • SHA256    │      │ • AI/LLM    │      │             │
-   │ • Arg parse │      │   detect    │      │             │
-   └─────────────┘      └─────────────┘      └─────────────┘
-                                │
-          ┌─────────────────────┼─────────────────────┐
-          ▼                     ▼                     ▼
-   ┌────────────┐       ┌────────────┐       ┌────────────┐
-   │Evidence/   │       │IOC_*.json  │       │IR_Report   │
-   │*.json      │       │TIMELINE_   │       │_*.html     │
-   │(per        │       │*.json      │       │(air-gap    │
-   │collector)  │       │            │       │ safe)      │
-   └────────────┘       └────────────┘       └────────────┘
++---------------------------------------------------------------------+
+|                        collect.sh (Master Runner)                   |
+|              RFC 3227 order - error-isolated - manifest SHA256      |
++---------------------------------------------------------------------+
+                                |
+          +---------------------+---------------------+
+          v                     v                     v
+   +-------------+      +-------------+      +-------------+
+   |lib_common.sh|      |lib_detect.sh|      |  Each .sh   |
+   |             |      |             |      |  Collector  |
+   | * Logging   |      | * Entropy   |      |             |
+   | * Distro    |      |   (2-tier)  |      |  Sources    |
+   |   detect    |      | * Pkg owner |      |  both libs  |
+   | * JSON emit |      | * Patterns  |      |  add_finding|
+   | * CoC block |      | * Behaviors |      |  emit_json  |
+   | * SHA256    |      | * AI/LLM    |      |             |
+   | * Arg parse |      |   detect    |      |             |
+   +-------------+      +-------------+      +-------------+
+                                |
+          +---------------------+---------------------+
+          v                     v                     v
+   +------------+       +------------+       +------------+
+   |Evidence/   |       |IOC_*.json  |       |IR_Report   |
+   |*.json      |       |TIMELINE_   |       |_*.html     |
+   |(per        |       |*.json      |       |(air-gap    |
+   |collector)  |       |            |       | safe)      |
+   +------------+       +------------+       +------------+
 ```
 
 ### Design Principles
@@ -145,12 +145,12 @@ sudo bash collect.sh --case IR-2026-001 --investigator "J.Smith" --output /mnt/u
 ### Entropy Analysis (Two-Tier)
 
 ```
-Binaries  >= 7.2 bits/byte  →  "binary-packed"    (packed/encrypted binary)
-Scripts   >= 5.5 bits/byte  →  "script-obfuscated" (base64 blob, AI-gen payload)
+Binaries  >= 7.2 bits/byte  ->  "binary-packed"    (packed/encrypted binary)
+Scripts   >= 5.5 bits/byte  ->  "script-obfuscated" (base64 blob, AI-gen payload)
 
 Before flagging: check package ownership (dpkg -S / rpm -qf)
-  → Package-owned high-entropy binary = labelled "package-owned (likely benign)"
-  → Unowned high-entropy binary       = flagged as suspicious
+  -> Package-owned high-entropy binary = labelled "package-owned (likely benign)"
+  -> Unowned high-entropy binary       = flagged as suspicious
 ```
 
 ---
@@ -250,7 +250,7 @@ chmod +x collect.sh Scripts/*.sh Tools/*.sh Reports/*.sh
 ### Method 4: Run from USB (Air-Gapped / Read-Only Media)
 
 ```bash
-# Mount USB (read-only media is fine — scripts only READ from source)
+# Mount USB (read-only media is fine -- scripts only READ from source)
 # Always specify a WRITABLE output path when running from read-only media
 bash /mnt/usb/linux-dfir-toolkit/collect.sh \
     --case IR-2026-001 \
@@ -264,21 +264,21 @@ bash /mnt/usb/linux-dfir-toolkit/collect.sh \
 
 ## Quick Start
 
-### Step 1 — Open terminal (SSH or console)
+### Step 1 -- Open terminal (SSH or console)
 
-### Step 2 — Navigate to toolkit
+### Step 2 -- Navigate to toolkit
 
 ```bash
 cd /path/to/linux-dfir-toolkit
 ```
 
-### Step 3 — Set execution permissions
+### Step 3 -- Set execution permissions
 
 ```bash
 chmod +x collect.sh Scripts/*.sh Tools/*.sh Reports/*.sh
 ```
 
-### Step 4 — Set case metadata (optional — will prompt if not set)
+### Step 4 -- Set case metadata (optional -- will prompt if not set)
 
 ```bash
 export DFIR_CASE="IR-2026-001"
@@ -286,13 +286,13 @@ export DFIR_INV="Jane Smith"
 export DFIR_OUTPUT="/tmp/evidence"
 ```
 
-### Step 5 — Run full collection
+### Step 5 -- Run full collection
 
 ```bash
 sudo bash collect.sh
 ```
 
-### Step 6 — View results
+### Step 6 -- View results
 
 ```bash
 # List evidence files
@@ -307,7 +307,7 @@ sha256sum /tmp/evidence/*.json
 # Open HTML report (copy to workstation and open in browser)
 ```
 
-**Expected runtime:** 5–25 minutes depending on system size and number of files
+**Expected runtime:** 5-25 minutes depending on system size and number of files
 
 ---
 
@@ -400,7 +400,7 @@ grep -h '"is_suspicious": true' /tmp/evidence/*.json | wc -l
 
 ## Complete Script Reference
 
-### Execution Order (RFC 3227 Volatility — Most Volatile First)
+### Execution Order (RFC 3227 Volatility -- Most Volatile First)
 
 | Order | Script | Category | What It Collects | What It Detects |
 |---|---|---|---|---|
@@ -437,7 +437,7 @@ Together these cover the three classic forensic pillars alongside live triage:
 
 ## Volatile Data Coverage
 
-Following RFC 3227 order of volatility — most ephemeral first:
+Following RFC 3227 order of volatility -- most ephemeral first:
 
 | # | Volatile Artifact | Collector | Coverage |
 |---|---|---|---|
@@ -505,25 +505,25 @@ LLM inference processes, model files inventory, API port listeners, GPU usage, a
 Collectors execute in this order in `collect.sh`:
 
 ```
-TIER 1 — Registers / Routing Tables / ARP / Network State  (most volatile)
-  01 → System state baseline (kernel, uptime, mounts)
-  02 → Network connections, ARP, DNS, interfaces
-  03 → Running processes, /proc/* data
+TIER 1 -- Registers / Routing Tables / ARP / Network State  (most volatile)
+  01 -> System state baseline (kernel, uptime, mounts)
+  02 -> Network connections, ARP, DNS, interfaces
+  03 -> Running processes, /proc/* data
 
-TIER 2 — Temporary File System / Login Data
-  04 → Users, login history, currently active sessions
-  05 → Persistence mechanisms (change as attacker reacts)
-  06 → Log files (may be cleared or rotated)
+TIER 2 -- Temporary File System / Login Data
+  04 -> Users, login history, currently active sessions
+  05 -> Persistence mechanisms (change as attacker reacts)
+  06 -> Log files (may be cleared or rotated)
 
-TIER 3 — Disk / File System Artifacts
-  07 → File system (SUID, world-writable, recent mods)
-  08 → Kernel modules and /proc integrity
+TIER 3 -- Disk / File System Artifacts
+  07 -> File system (SUID, world-writable, recent mods)
+  08 -> Kernel modules and /proc integrity
 
-TIER 4 — Remote Logging / Physical Configuration
-  09 → Credential files (SSH keys, cloud creds)
-  10 → Container state
-  11 → Threat hunting (web roots, binary analysis)
-  12 → AI/LLM indicators                             (least volatile)
+TIER 4 -- Remote Logging / Physical Configuration
+  09 -> Credential files (SSH keys, cloud creds)
+  10 -> Container state
+  11 -> Threat hunting (web roots, binary analysis)
+  12 -> AI/LLM indicators                             (least volatile)
 ```
 
 ---
@@ -588,20 +588,20 @@ TIER 4 — Remote Logging / Physical Configuration
 
 ```
 DEVELOPER MACHINE (conda/jupyter/pip3 detected):
-  Ollama installed         → INFO  (expected dev tool)
-  Model files in ~/models  → INFO  (expected location)
-  LLM API on localhost     → LOW   (local dev)
+  Ollama installed         -> INFO  (expected dev tool)
+  Model files in ~/models  -> INFO  (expected location)
+  LLM API on localhost     -> LOW   (local dev)
 
 PRODUCTION SERVER (no dev tools):
-  Ollama process running   → HIGH  (investigate)
-  Model files anywhere     → HIGH  (investigate)
-  LLM API externally bound → HIGH  (data exfil risk)
+  Ollama process running   -> HIGH  (investigate)
+  Model files anywhere     -> HIGH  (investigate)
+  LLM API externally bound -> HIGH  (data exfil risk)
 
 ANY MACHINE:
-  LLM process from /tmp    → CRITICAL (covert inference)
-  > 100 unique auth users  → HIGH     (AI-assisted attack)
-  Prompt injection in cfg  → HIGH     (supply chain)
-  High-entropy scripts     → HIGH     (obfuscated payload)
+  LLM process from /tmp    -> CRITICAL (covert inference)
+  > 100 unique auth users  -> HIGH     (AI-assisted attack)
+  Prompt injection in cfg  -> HIGH     (supply chain)
+  High-entropy scripts     -> HIGH     (obfuscated payload)
 ```
 
 ### MITRE ATT&CK Mapping for AI Attacks
@@ -642,24 +642,24 @@ ANY MACHINE:
 
 ```
 Evidence/
-├── system_info_<CASE>_<TIMESTAMP>.json       # Kernel, distro, sysctl, env
-├── network_<CASE>_<TIMESTAMP>.json           # Ports, connections, ARP, DNS
-├── processes_<CASE>_<TIMESTAMP>.json         # Process tree, /proc analysis
-├── users_<CASE>_<TIMESTAMP>.json             # Accounts, sudoers, logins
-├── persistence_<CASE>_<TIMESTAMP>.json       # Cron, systemd, shell RCs
-├── logs_<CASE>_<TIMESTAMP>.json              # Auth, journald, bash history
-├── files_<CASE>_<TIMESTAMP>.json             # SUID, world-writable, recent
-├── kernel_<CASE>_<TIMESTAMP>.json            # Modules, rootkit check
-├── credentials_<CASE>_<TIMESTAMP>.json       # SSH keys, cloud creds
-├── containers_<CASE>_<TIMESTAMP>.json        # Docker, Podman, k8s
-├── threat_hunt_<CASE>_<TIMESTAMP>.json       # Webshells, miners, rootkits
-├── ai_detection_<CASE>_<TIMESTAMP>.json      # LLM/AI indicators
-│
-├── IOC_<CASE>_<TIMESTAMP>.json               # Extracted IOCs (IPs, hashes, etc.)
-├── TIMELINE_<CASE>_<TIMESTAMP>.json          # Unified forensic timeline
-├── IR_Report_<CASE>_<TIMESTAMP>.html         # Self-contained HTML report
-│
-└── COLLECTION_MANIFEST_<CASE>.txt            # Per-file SHA256, collector status
++-- system_info_<CASE>_<TIMESTAMP>.json       # Kernel, distro, sysctl, env
++-- network_<CASE>_<TIMESTAMP>.json           # Ports, connections, ARP, DNS
++-- processes_<CASE>_<TIMESTAMP>.json         # Process tree, /proc analysis
++-- users_<CASE>_<TIMESTAMP>.json             # Accounts, sudoers, logins
++-- persistence_<CASE>_<TIMESTAMP>.json       # Cron, systemd, shell RCs
++-- logs_<CASE>_<TIMESTAMP>.json              # Auth, journald, bash history
++-- files_<CASE>_<TIMESTAMP>.json             # SUID, world-writable, recent
++-- kernel_<CASE>_<TIMESTAMP>.json            # Modules, rootkit check
++-- credentials_<CASE>_<TIMESTAMP>.json       # SSH keys, cloud creds
++-- containers_<CASE>_<TIMESTAMP>.json        # Docker, Podman, k8s
++-- threat_hunt_<CASE>_<TIMESTAMP>.json       # Webshells, miners, rootkits
++-- ai_detection_<CASE>_<TIMESTAMP>.json      # LLM/AI indicators
+|
++-- IOC_<CASE>_<TIMESTAMP>.json               # Extracted IOCs (IPs, hashes, etc.)
++-- TIMELINE_<CASE>_<TIMESTAMP>.json          # Unified forensic timeline
++-- IR_Report_<CASE>_<TIMESTAMP>.html         # Self-contained HTML report
+|
++-- COLLECTION_MANIFEST_<CASE>.txt            # Per-file SHA256, collector status
 ```
 
 ### JSON Evidence File Structure
@@ -723,8 +723,8 @@ Every collector output follows this schema:
 ## Evidence Integrity
 
 ```
-Collection → SHA256(findings array) → embedded in chain_of_custody →
-write to disk → SHA256(output file) → logged to manifest
+Collection -> SHA256(findings array) -> embedded in chain_of_custody ->
+write to disk -> SHA256(output file) -> logged to manifest
 ```
 
 ### Integrity Verification
@@ -775,8 +775,8 @@ python3 -m json.tool Evidence/network_*.json > /dev/null && echo "Valid JSON"
 | AI detection | Full | Full | Full | Full | Full |
 | HTML report | Full | Full | Full | Full | Full |
 
-*Alpine uses OpenRC, not systemd — systemd collector sections skipped gracefully  
-**Alpine has no journald — falls back to syslog
+*Alpine uses OpenRC, not systemd -- systemd collector sections skipped gracefully  
+**Alpine has no journald -- falls back to syslog
 
 ---
 
@@ -989,17 +989,17 @@ nsenter -t $(docker inspect --format '{{.State.Pid}}' <container_id>) \
 
 ## Changelog
 
-### v1.3.0 — June 2026 (Complete log-source coverage)
+### v1.3.0 -- June 2026 (Complete log-source coverage)
 
 Closes the remaining log-collection gaps for full Linux investigation coverage:
 
-- **`14_auditd.sh`** — Linux Audit framework collector (the highest-fidelity
+- **`14_auditd.sh`** -- Linux Audit framework collector (the highest-fidelity
   on-host record): daemon status, loaded rules, `ausearch` execve / account /
   login / denied events, `aureport` summaries, raw `audit.log` tail. Detects
   auditd absent/disabled, no rules loaded, cleared audit log, and suspicious
   execve (tmp execution / interpreter shells). Records a visibility-gap finding
   when auditd is not installed.
-- **`15_applogs.sh`** — application & service logs: Apache/Nginx access+error,
+- **`15_applogs.sh`** -- application & service logs: Apache/Nginx access+error,
   MySQL/MariaDB/PostgreSQL, mail logs, plus `lastlog`, `faillog`, cron log,
   boot log, and apt/dnf/yum install history. Analyses access logs for webshell
   interaction, path-traversal/LFI/SQLi/XSS/log4shell, and offensive-tool
@@ -1009,49 +1009,49 @@ This brings the toolkit to **all 10 core Linux log categories** an investigation
 needs: auth, system/service, shell history, **audit framework**, **web/app/db/mail**,
 persistence, package/integrity, memory, network, and disk.
 
-### v1.2.1 — June 2026 (Time-accuracy + collection-impact documentation)
+### v1.2.1 -- June 2026 (Time-accuracy + collection-impact documentation)
 
 Closes the remaining defensibility gaps for the evidence-collection role:
 
-- **Clock-synchronization capture** — every chain-of-custody block now records
+- **Clock-synchronization capture** -- every chain-of-custody block now records
   `clock_synchronized`, `clock_sync_source` (chrony/timedatectl/ntpd/ntpstat),
   and `clock_offset`, so timestamps are court-defensible (ISO/IEC 27037 time
   accuracy). Degrades to `unknown` cleanly where no NTP daemon exists.
-- **Collection-impact statement** — CoC block and `COLLECTION_MANIFEST` now carry
-  an explicit `collection_type: live_response` + a NIST SP 800-86 §3 note stating
+- **Collection-impact statement** -- CoC block and `COLLECTION_MANIFEST` now carry
+  an explicit `collection_type: live_response` + a NIST SP 800-86 sec3 note stating
   that live collection necessarily touches volatile state while making no
   modifications to target files. Turns the live-response caveat into documented,
   defensible compliance rather than an unstated assumption.
 
-### v1.2.0 — June 2026 (Artifact preservation + evidence packaging)
+### v1.2.0 -- June 2026 (Artifact preservation + evidence packaging)
 
 Merged the high-value capabilities from the earlier standalone toolkit:
 
-- **`Tools/preserve_artifacts.sh`** — reads the JSON findings, then *copies the
+- **`Tools/preserve_artifacts.sh`** -- reads the JSON findings, then *copies the
   actual flagged files* (webshells, /tmp executables, unsigned modules, miners,
   rootkit artifacts, deleted-binary paths) into `Artifacts_<CASE>/` with `cp -p`
   (timestamps preserved), per-file SHA256, and a preservation manifest with chain
-  of custody. Preserves the malware itself for sandbox/RE/YARA/VT analysis — not
+  of custody. Preserves the malware itself for sandbox/RE/YARA/VT analysis -- not
   just its path. Opt-in via `collect.sh --preserve`. Artifact dir is `chmod go-rwx`
   and `.gitignore`d (may be live malware).
-- **`collect.sh --archive`** — writes a master `SHA256SUMS_<CASE>.txt` over every
+- **`collect.sh --archive`** -- writes a master `SHA256SUMS_<CASE>.txt` over every
   evidence file and bundles the whole evidence directory into a hashed `.tar.gz`
   for court handover.
-- **Package inventory** added to `01_system_info.sh` — full `dpkg`/`rpm`/`apk`/
+- **Package inventory** added to `01_system_info.sh` -- full `dpkg`/`rpm`/`apk`/
   `pacman` package list plus recent-install log (LOLBins / supply-chain / initial
   access analysis), mapped to T1518.
 
-### v1.1.0 — June 2026 (Gap-closing + cross-distro hardening)
+### v1.1.0 -- June 2026 (Gap-closing + cross-distro hardening)
 
 **New collectors (closing the memory / network / disk gaps):**
-- `00_memory.sh` — runs FIRST (RFC 3227): memory stats, RWX/anonymous-exec memory maps (injection), `/dev/shm`+tmpfs inventory, deleted-but-open files, plus optional full RAM image via AVML/LiME/`/proc/kcore` (`--full-memory`)
-- `13_packet_capture.sh` — opt-in (`--with-pcap`) timed PCAP via tcpdump/dumpcap/tshark, with a live connection snapshot fallback
-- `Tools/disk_acquire.sh` — forensic disk imaging (dcfldd → dc3dd → dd) with before/after SHA256 verification and a chain-of-custody acquisition log
+- `00_memory.sh` -- runs FIRST (RFC 3227): memory stats, RWX/anonymous-exec memory maps (injection), `/dev/shm`+tmpfs inventory, deleted-but-open files, plus optional full RAM image via AVML/LiME/`/proc/kcore` (`--full-memory`)
+- `13_packet_capture.sh` -- opt-in (`--with-pcap`) timed PCAP via tcpdump/dumpcap/tshark, with a live connection snapshot fallback
+- `Tools/disk_acquire.sh` -- forensic disk imaging (dcfldd -> dc3dd -> dd) with before/after SHA256 verification and a chain-of-custody acquisition log
 
-**Cross-distro compatibility hardening (old RHEL → Alpine/BusyBox → latest):**
-- Added portable helpers: `stat_size`, `stat_perms`, `stat_owner`, `is_elf_file`, `ps_all`, `python_cmd` (GNU → BSD → BusyBox → /proc fallbacks)
-- Fixed gawk-only `and()` promiscuous-interface check → bash arithmetic
-- Fixed `comm <(...)` process substitution (no `/dev/fd` on minimal containers) → temp-file diff
+**Cross-distro compatibility hardening (old RHEL -> Alpine/BusyBox -> latest):**
+- Added portable helpers: `stat_size`, `stat_perms`, `stat_owner`, `is_elf_file`, `ps_all`, `python_cmd` (GNU -> BSD -> BusyBox -> /proc fallbacks)
+- Fixed gawk-only `and()` promiscuous-interface check -> bash arithmetic
+- Fixed `comm <(...)` process substitution (no `/dev/fd` on minimal containers) -> temp-file diff
 - Replaced GNU-only `\b` / `\s` regex (matched literally on BusyBox) with `[[:space:]]` / explicit boundaries across all detection patterns
 - Replaced GNU-only `find -perm /MODE` and `-executable` with BusyBox-safe `-perm -MODE`
 - Guarded `ps aux --sort` / `ps -elf` (procps-only) with `ps_all` fallback for BusyBox/toybox
@@ -1059,9 +1059,9 @@ Merged the high-value capabilities from the earlier standalone toolkit:
 - Report + IOC tools now accept `python` as well as `python3`
 
 **Critical bug fix:**
-- `json_escape` perl fallback used `s/\b/\\b/g` — `\b` is a regex *word boundary*, not a backspace, so it injected `\x08` bytes throughout every string and corrupted all evidence text on any system without python3. Now correctly matches `\x08`. Verified clean on both python and perl paths.
+- `json_escape` perl fallback used `s/\b/\\b/g` -- `\b` is a regex *word boundary*, not a backspace, so it injected `\x08` bytes throughout every string and corrupted all evidence text on any system without python3. Now correctly matches `\x08`. Verified clean on both python and perl paths.
 
-### v1.0.0 — May 2026 (Initial Release)
+### v1.0.0 -- May 2026 (Initial Release)
 
 **Core Features:**
 - 12 collectors across complete Linux attack surface
@@ -1082,7 +1082,7 @@ Merged the high-value capabilities from the earlier standalone toolkit:
 - `05_persistence.sh`: Fixed pipe subshell causing suspicious cron findings to be lost
 - `05_persistence.sh`: Fixed `||` precedence in at-jobs root check
 - `07_files.sh`: Fixed `continue` operator precedence in entropy scan loop
-- `09_credentials.sh`: Fixed severity downgrade from high→medium for unencrypted SSH keys
+- `09_credentials.sh`: Fixed severity downgrade from high->medium for unencrypted SSH keys
 - `11_threat_hunt.sh`: Fixed ungrouped `-o` in `find` miner scan including directories
 - `generate_report.sh`: Fixed `str.replace(".","/",[1])` Python `TypeError` crashing report
 - `generate_report.sh`: Removed dead code re-executing shell script as Python
@@ -1136,10 +1136,10 @@ Contributions welcome. Please:
 
 <div align="center">
 
-**If this toolkit helped your investigation, please ⭐ star the repository**
+**If this toolkit helped your investigation, please  star the repository**
 
-[Report a Bug](https://github.com/DFIR-Hawk/linux-dfir-toolkit/issues) •
-[Request a Feature](https://github.com/DFIR-Hawk/linux-dfir-toolkit/issues) •
+[Report a Bug](https://github.com/DFIR-Hawk/linux-dfir-toolkit/issues) *
+[Request a Feature](https://github.com/DFIR-Hawk/linux-dfir-toolkit/issues) *
 [Windows Version](https://github.com/DFIR-Hawk/windows-dfir-toolkit)
 
 </div>

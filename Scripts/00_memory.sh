@@ -61,7 +61,7 @@ _seq=0
 _id() { _seq=$((_seq+1)); printf 'MEM-%03d' "$_seq"; }
 _run() { eval "$*" 2>/dev/null || true; }
 
-# ── SECTION 1: MEMORY STATISTICS (always available) ──────────────────────────
+# -- SECTION 1: MEMORY STATISTICS (always available) --------------------------
 log_info "Collecting memory statistics..."
 _meminfo=""
 [ -r /proc/meminfo ] && _meminfo=$(cat /proc/meminfo 2>/dev/null)
@@ -76,7 +76,7 @@ add_finding "$(_id)" "$CAT" "memory_stats" \
         "$(json_escape "$_meminfo")" "$(json_escape "$_vmstat")" "$(json_escape "$_swaps")")" \
     "T1082"
 
-# ── SECTION 2: TOP MEMORY CONSUMERS (portable) ───────────────────────────────
+# -- SECTION 2: TOP MEMORY CONSUMERS (portable) -------------------------------
 log_info "Collecting top memory consumers..."
 if ps aux --sort=-%mem >/dev/null 2>&1; then
     _top_mem=$(ps aux --sort=-%mem 2>/dev/null | head -20)
@@ -88,7 +88,7 @@ add_finding "$(_id)" "$CAT" "top_memory" \
     "$(printf '{"top_mem":"%s"}' "$(json_escape "$_top_mem")")" \
     "T1082"
 
-# ── SECTION 3: EXECUTABLE+WRITABLE MEMORY MAPPINGS (injection indicator) ──────
+# -- SECTION 3: EXECUTABLE+WRITABLE MEMORY MAPPINGS (injection indicator) ------
 # RWX or anonymous executable regions in /proc/*/maps suggest code injection.
 log_info "Scanning process memory maps for RWX regions (injection indicator)..."
 _rwx_hits=""
@@ -115,7 +115,7 @@ if [ "$_rwx_count" -gt 0 ]; then
         "T1055,T1620"
 fi
 
-# ── SECTION 4: /dev/shm AND tmpfs CONTENTS (in-memory filesystems) ───────────
+# -- SECTION 4: /dev/shm AND tmpfs CONTENTS (in-memory filesystems) -----------
 log_info "Inventorying in-memory filesystems (/dev/shm, tmpfs)..."
 _shm_contents=""
 [ -d /dev/shm ] && _shm_contents=$(ls -la /dev/shm 2>/dev/null)
@@ -140,7 +140,7 @@ add_finding "$(_id)" "$CAT" "in_memory_fs" \
         "$(json_escape "$_shm_contents")" "$(json_escape "$_tmpfs_files")")" \
     "T1055,T1564"
 
-# ── SECTION 5: DELETED-BUT-OPEN FILES (live only in memory) ──────────────────
+# -- SECTION 5: DELETED-BUT-OPEN FILES (live only in memory) ------------------
 log_info "Finding deleted-but-still-open files (memory-resident)..."
 _deleted_open=""
 if cmd_available lsof; then
@@ -168,7 +168,7 @@ if [ -n "$_deleted_open" ]; then
         "T1070.004,T1055"
 fi
 
-# ── SECTION 6: KERNEL MEMORY LAYOUT (root) ───────────────────────────────────
+# -- SECTION 6: KERNEL MEMORY LAYOUT (root) -----------------------------------
 if [ "$IS_ROOT" = "1" ]; then
     log_info "Collecting kernel memory layout..."
     _iomem=""
@@ -182,7 +182,7 @@ if [ "$IS_ROOT" = "1" ]; then
         "T1082"
 fi
 
-# ── SECTION 7: FULL RAM ACQUISITION (opt-in, requires tool + root) ───────────
+# -- SECTION 7: FULL RAM ACQUISITION (opt-in, requires tool + root) -----------
 # Memory imaging is heavy. Only attempt with --full-memory AND root AND a tool.
 _mem_image=""
 _mem_method="none"

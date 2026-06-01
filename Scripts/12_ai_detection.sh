@@ -58,7 +58,7 @@ _seq=0
 _id() { _seq=$((_seq+1)); printf 'AI-%03d' "$_seq"; }
 _run() { eval "$*" 2>/dev/null || true; }
 
-# ── Context detection: what kind of system is this? ──────────────────────────
+# -- Context detection: what kind of system is this? --------------------------
 _system_context="server"
 # Dev box indicators: conda, pip, jupyter, venv (explicit if-block avoids
 # &&/|| precedence pitfalls that mis-set the context).
@@ -78,7 +78,7 @@ add_finding "$(_id)" "$CAT" "system_context" \
     "$(printf '{"context":"%s"}' "$_system_context")" \
     "T1082"
 
-# ── SECTION 1: RUNNING LLM PROCESSES ─────────────────────────────────────────
+# -- SECTION 1: RUNNING LLM PROCESSES -----------------------------------------
 log_info "Scanning for running LLM inference processes..."
 
 # portable ps via ps_all; tgi(space|/|$) instead of GNU-only \b
@@ -110,7 +110,7 @@ if [ -n "$_llm_procs" ]; then
         "T1496,T1059"
 fi
 
-# ── SECTION 2: LLM MODEL FILES ───────────────────────────────────────────────
+# -- SECTION 2: LLM MODEL FILES -----------------------------------------------
 log_info "Searching for LLM model files (.gguf, .safetensors, .ggml)..."
 
 # Standard ML paths (expected locations)
@@ -168,7 +168,7 @@ if [ -n "$_model_inventory" ]; then
         "T1082"
 fi
 
-# ── SECTION 3: LLM API LISTENERS ─────────────────────────────────────────────
+# -- SECTION 3: LLM API LISTENERS ---------------------------------------------
 log_info "Checking for LLM API listeners..."
 # Common LLM API ports: 11434 (ollama), 8080, 8000, 1234, 5000, 7860 (gradio), 3000
 _LLM_PORTS="11434 8080 8000 1234 5000 7860 3000 5001 11435"
@@ -201,7 +201,7 @@ if [ -n "$_llm_listeners" ]; then
         "T1071,T1571"
 fi
 
-# ── SECTION 4: GPU USAGE INDICATORS ──────────────────────────────────────────
+# -- SECTION 4: GPU USAGE INDICATORS ------------------------------------------
 log_info "Checking for GPU activity..."
 _gpu_info=""
 if cmd_available nvidia-smi; then
@@ -234,7 +234,7 @@ elif cmd_available rocm-smi; then
         "T1496"
 fi
 
-# ── SECTION 5: AI-ASSISTED CREDENTIAL ATTACKS ────────────────────────────────
+# -- SECTION 5: AI-ASSISTED CREDENTIAL ATTACKS --------------------------------
 log_info "Checking for AI-assisted credential attacks in auth logs..."
 if [ -n "$AUTH_LOG" ] && [ -r "$AUTH_LOG" ]; then
     if is_ai_credential_attack "$AUTH_LOG"; then
@@ -251,7 +251,7 @@ if [ -n "$AUTH_LOG" ] && [ -r "$AUTH_LOG" ]; then
     fi
 fi
 
-# ── SECTION 6: PROMPT INJECTION IN CONFIG FILES ───────────────────────────────
+# -- SECTION 6: PROMPT INJECTION IN CONFIG FILES -------------------------------
 log_info "Scanning config files for prompt injection patterns..."
 # Common prompt injection indicators in files that might be fed to LLMs
 _PROMPT_INJECT_PATTERN='(ignore[[:space:]]+previous[[:space:]]+instructions|disregard[[:space:]]+all[[:space:]]+prior|system:[[:space:]]*you[[:space:]]+are[[:space:]]+now|<\|im_start\|>system|<\|system\|>|###[[:space:]]*SYSTEM[[:space:]]*PROMPT|you[[:space:]]+are[[:space:]]+an[[:space:]]+AI[[:space:]]+that|act[[:space:]]+as[[:space:]]+if[[:space:]]+you[[:space:]]+are[[:space:]]+not[[:space:]]+an[[:space:]]+AI)'
@@ -275,7 +275,7 @@ for _itarget in $_inject_targets; do
     fi
 done
 
-# ── SECTION 7: HIGH-ENTROPY AI-GENERATED SHELL SCRIPTS ───────────────────────
+# -- SECTION 7: HIGH-ENTROPY AI-GENERATED SHELL SCRIPTS -----------------------
 log_info "Scanning shell scripts for AI-generation indicators..."
 # AI-generated scripts tend to have higher entropy than human-written scripts
 # AND often contain recognizable structural patterns (long single-line commands, etc.)
@@ -299,7 +299,7 @@ done <<EOF
 $_scripts_found
 EOF
 
-# ── SECTION 8: OLLAMA SPECIFIC CHECKS ────────────────────────────────────────
+# -- SECTION 8: OLLAMA SPECIFIC CHECKS ----------------------------------------
 log_info "Checking for ollama installation and configuration..."
 if cmd_available ollama || [ -d /usr/local/lib/ollama ] || [ -d /root/.ollama ]; then
     _ollama_version=$(_run 'ollama version 2>/dev/null || ollama --version 2>/dev/null')

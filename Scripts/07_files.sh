@@ -51,7 +51,7 @@ CAT="files"
 _seq=0
 _id() { _seq=$((_seq+1)); printf 'FILE-%03d' "$_seq"; }
 
-# ── SECTION 1: SUID/SGID BINARIES ────────────────────────────────────────────
+# -- SECTION 1: SUID/SGID BINARIES --------------------------------------------
 log_info "Scanning for SUID/SGID binaries..."
 # Use -perm -4000 ("all of these bits set") which is what we want AND is
 # supported by busybox find (busybox does NOT support -perm /4000 any-bits form)
@@ -91,7 +91,7 @@ done <<EOF
 $_suid_list
 EOF
 
-# ── SECTION 2: WORLD-WRITABLE FILES IN SENSITIVE DIRS ────────────────────────
+# -- SECTION 2: WORLD-WRITABLE FILES IN SENSITIVE DIRS ------------------------
 log_info "Scanning for world-writable files in sensitive directories..."
 _ww_files=$(find /etc /bin /sbin /usr/bin /usr/sbin /lib /usr/lib \
     -xdev -perm -o+w -not -type l 2>/dev/null | head -100)
@@ -106,7 +106,7 @@ if [ -n "$_ww_files" ]; then
         "T1222"
 fi
 
-# ── SECTION 3: RECENTLY MODIFIED SYSTEM BINARIES (72h) ───────────────────────
+# -- SECTION 3: RECENTLY MODIFIED SYSTEM BINARIES (72h) -----------------------
 log_info "Scanning for recently modified system binaries..."
 _recent_bins=$(find /bin /sbin /usr/bin /usr/sbin /usr/local/bin /usr/local/sbin \
     -xdev -type f -newer /etc/passwd -mtime -3 2>/dev/null)
@@ -141,7 +141,7 @@ $_recent_bins
 EOF
 fi
 
-# ── SECTION 4: FILES WITH NO OWNER ───────────────────────────────────────────
+# -- SECTION 4: FILES WITH NO OWNER -------------------------------------------
 log_info "Scanning for orphaned files (no valid owner)..."
 _noowner=$(find / -xdev -nouser -not -path "*/proc/*" -not -path "*/sys/*" \
     2>/dev/null | head -100)
@@ -155,7 +155,7 @@ if [ -n "$_noowner" ]; then
         "T1070"
 fi
 
-# ── SECTION 5: HIDDEN FILES IN SUSPICIOUS LOCATIONS ──────────────────────────
+# -- SECTION 5: HIDDEN FILES IN SUSPICIOUS LOCATIONS --------------------------
 log_info "Scanning for hidden files in suspicious locations..."
 _hidden_tmp=$(find /tmp /var/tmp /dev/shm -name ".*" -type f 2>/dev/null)
 _hidden_root=$(find /root -name ".*" -not -name ".bashrc" -not -name ".bash_profile" \
@@ -169,7 +169,7 @@ if [ -n "$_hidden_tmp" ]; then
         "T1564.001"
 fi
 
-# ── SECTION 6: RECENTLY MODIFIED FILES IN /etc (24h) ─────────────────────────
+# -- SECTION 6: RECENTLY MODIFIED FILES IN /etc (24h) -------------------------
 log_info "Checking for recently modified /etc files..."
 _recent_etc=$(find /etc -xdev -type f -newer /etc/hostname -mtime -1 2>/dev/null | \
     grep -vE '(\.dpkg-old|\.rpmnew|\.swp)' | head -50)
@@ -180,7 +180,7 @@ if [ -n "$_recent_etc" ]; then
         "T1565.001"
 fi
 
-# ── SECTION 7: EXECUTABLES IN /tmp, /dev/shm, /var/tmp ───────────────────────
+# -- SECTION 7: EXECUTABLES IN /tmp, /dev/shm, /var/tmp -----------------------
 log_info "Scanning staging directories for executables..."
 # Use -perm -111 (any execute bit) instead of GNU-only -executable (absent in busybox)
 _exec_tmp=$(find /tmp /var/tmp /dev/shm -type f -perm -100 2>/dev/null)
@@ -208,7 +208,7 @@ $_exec_tmp
 EOF
 fi
 
-# ── SECTION 8: IMMUTABLE FILES (chattr +i) ───────────────────────────────────
+# -- SECTION 8: IMMUTABLE FILES (chattr +i) -----------------------------------
 log_info "Checking for immutable files in key directories..."
 if cmd_available lsattr; then
     _immutable=$(lsattr /etc/ 2>/dev/null | grep '^....i' | awk '{print $2}')
@@ -221,7 +221,7 @@ if cmd_available lsattr; then
     fi
 fi
 
-# ── SECTION 9: /dev ENTRIES THAT ARE FILES (not devices) ─────────────────────
+# -- SECTION 9: /dev ENTRIES THAT ARE FILES (not devices) ---------------------
 log_info "Checking /dev for file anomalies..."
 _dev_files=$(find /dev -not -type b -not -type c -not -type d \
     -not -type l -not -type p -not -type s \

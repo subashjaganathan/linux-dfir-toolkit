@@ -65,7 +65,7 @@ case "$_DURATION" in
 esac
 [ "$_DURATION" -gt 3600 ] 2>/dev/null && _DURATION=3600
 
-# ── SECTION 1: POINT-IN-TIME SNAPSHOT (always, even with no capture tool) ────
+# -- SECTION 1: POINT-IN-TIME SNAPSHOT (always, even with no capture tool) ----
 log_info "Capturing point-in-time network snapshot..."
 _snap=""
 if cmd_available ss; then
@@ -88,7 +88,7 @@ if [ -n "$_c2_hits" ]; then
         "T1071,T1095"
 fi
 
-# ── SECTION 2: REQUIRE ROOT FOR CAPTURE ──────────────────────────────────────
+# -- SECTION 2: REQUIRE ROOT FOR CAPTURE --------------------------------------
 if [ "$IS_ROOT" != "1" ]; then
     log_warn "Packet capture requires root -- only the connection snapshot was collected"
     add_finding "$(_id)" "$CAT" "capture_skipped" \
@@ -99,7 +99,7 @@ if [ "$IS_ROOT" != "1" ]; then
     exit 0
 fi
 
-# ── SECTION 3: TIMED PACKET CAPTURE ──────────────────────────────────────────
+# -- SECTION 3: TIMED PACKET CAPTURE ------------------------------------------
 _pcap_dir="${DFIR_OUTPUT}/PCAP_$(hostname 2>/dev/null)_$(date -u '+%Y%m%dT%H%M%SZ' 2>/dev/null)"
 mkdir -p "$_pcap_dir" 2>/dev/null
 _pcap_file="${_pcap_dir}/capture.pcap"

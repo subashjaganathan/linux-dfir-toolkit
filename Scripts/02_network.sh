@@ -59,7 +59,7 @@ _is_suspicious_port() {
     return 1
 }
 
-# ── SECTION 1: LISTENING PORTS ───────────────────────────────────────────────
+# -- SECTION 1: LISTENING PORTS -----------------------------------------------
 log_info "Collecting listening ports..."
 
 _listen_raw=""
@@ -90,7 +90,7 @@ done <<EOF
 $_listen_raw
 EOF
 
-# ── SECTION 2: ESTABLISHED CONNECTIONS ───────────────────────────────────────
+# -- SECTION 2: ESTABLISHED CONNECTIONS ---------------------------------------
 log_info "Collecting established connections..."
 
 _estab_raw=""
@@ -122,7 +122,7 @@ done <<EOF
 $_estab_raw
 EOF
 
-# ── SECTION 3: ALL CONNECTIONS WITH PIDS ─────────────────────────────────────
+# -- SECTION 3: ALL CONNECTIONS WITH PIDS -------------------------------------
 _all_conns=""
 if cmd_available ss; then
     _all_conns=$(_run 'ss -tnup')
@@ -133,7 +133,7 @@ add_finding "$(_id)" "$CAT" "all_connections" \
     "All TCP/UDP connections with PIDs captured" "false" "info" \
     "$(printf '{"raw":"%s"}' "$(json_escape "$_all_conns")")" "T1049"
 
-# ── SECTION 4: ARP CACHE ─────────────────────────────────────────────────────
+# -- SECTION 4: ARP CACHE -----------------------------------------------------
 log_info "Collecting ARP cache..."
 _arp_raw=""
 if cmd_available arp; then
@@ -158,7 +158,7 @@ if [ -n "$_arp_dupes" ]; then
         "T1557"
 fi
 
-# ── SECTION 5: DNS CONFIGURATION ─────────────────────────────────────────────
+# -- SECTION 5: DNS CONFIGURATION ---------------------------------------------
 log_info "Collecting DNS configuration..."
 _resolv=""
 [ -r /etc/resolv.conf ] && _resolv=$(cat /etc/resolv.conf 2>/dev/null)
@@ -189,7 +189,7 @@ done <<EOF
 $_dns_servers
 EOF
 
-# ── SECTION 6: /etc/hosts TAMPERING ──────────────────────────────────────────
+# -- SECTION 6: /etc/hosts TAMPERING ------------------------------------------
 log_info "Checking /etc/hosts for tampering..."
 _hosts_raw=""
 [ -r /etc/hosts ] && _hosts_raw=$(cat /etc/hosts 2>/dev/null)
@@ -230,7 +230,7 @@ if [ -n "$_hosts_suspicious" ]; then
         "T1565.001,T1557"
 fi
 
-# ── SECTION 7: ROUTING TABLE ──────────────────────────────────────────────────
+# -- SECTION 7: ROUTING TABLE --------------------------------------------------
 log_info "Collecting routing table..."
 _routes=""
 if cmd_available ip; then
@@ -242,7 +242,7 @@ add_finding "$(_id)" "$CAT" "routing_table" \
     "Routing table captured" "false" "info" \
     "$(printf '{"raw":"%s"}' "$(json_escape "$_routes")")" "T1090"
 
-# ── SECTION 8: NETWORK INTERFACES ────────────────────────────────────────────
+# -- SECTION 8: NETWORK INTERFACES --------------------------------------------
 log_info "Collecting network interfaces..."
 _ifaces=""
 if cmd_available ip; then
@@ -293,7 +293,7 @@ if [ -n "$_promisc" ]; then
         "T1040"
 fi
 
-# ── SECTION 9: ACTIVE NETWORK NAMESPACES ─────────────────────────────────────
+# -- SECTION 9: ACTIVE NETWORK NAMESPACES -------------------------------------
 log_info "Checking network namespaces..."
 _netns=""
 if cmd_available ip && [ "$IS_ROOT" = "1" ]; then
@@ -311,7 +311,7 @@ if [ -n "$_netns" ]; then
         "T1599"
 fi
 
-# ── SECTION 10: /proc/net STATS ───────────────────────────────────────────────
+# -- SECTION 10: /proc/net STATS -----------------------------------------------
 _tcp_stats=""
 [ -r /proc/net/tcp  ] && _tcp_stats=$(wc -l < /proc/net/tcp 2>/dev/null)
 _tcp6_stats=""
