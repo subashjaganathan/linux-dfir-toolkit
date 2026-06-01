@@ -16,7 +16,7 @@
 
 set -u
 
-TOOLKIT_VERSION="1.4.0"
+TOOLKIT_VERSION="1.4.1"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TOOLS_DIR="${SCRIPT_DIR}/Tools"
 SCRIPTS_DIR="${SCRIPT_DIR}/Scripts"
