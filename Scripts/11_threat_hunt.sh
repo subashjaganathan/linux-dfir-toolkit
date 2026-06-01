@@ -154,8 +154,11 @@ else
     _high_cpu=""
 fi
 if [ -n "$_high_cpu" ]; then
+    # High CPU alone is a weak indicator (builds, DBs, app servers all peg CPU).
+    # Informational unless the process name also matched a miner indicator above.
     add_finding "$(_id)" "$CAT" "high_cpu_process" \
-        "Process using >80% CPU (possible miner)" "true" "medium" \
+        "Process(es) using >80% CPU (informational; correlate with miner indicators)" \
+        "false" "info" \
         "$(printf '{"processes":"%s"}' "$(json_escape "$_high_cpu")")" \
         "T1496"
 fi

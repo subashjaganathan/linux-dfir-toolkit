@@ -134,12 +134,14 @@ add_finding "$(_id)" "$CAT" "sudoers" \
     "$(printf '{"sudoers":"%s","sudoers_d":"%s"}' \
         "$(json_escape "$_sudoers")" "$(json_escape "$_sudoers_d")")" "T1078.003"
 
-# NOPASSWD entries are interesting
+# NOPASSWD entries. Cloud images (AWS/GCP/Azure), Kali, CI runners and many
+# distros ship NOPASSWD for the default user or specific service commands by
+# default, so this is a review item (medium), not an automatic high.
 _nopasswd=$(printf '%s\n%s' "$_sudoers" "$_sudoers_d" | grep -i NOPASSWD | grep -v '^#')
 if [ -n "$_nopasswd" ]; then
     add_finding "$(_id)" "$CAT" "sudoers_nopasswd" \
-        "NOPASSWD sudo entries found (passwordless privilege escalation path)" \
-        "true" "high" \
+        "NOPASSWD sudo entries present (review; common default on cloud/Kali/CI images)" \
+        "true" "medium" \
         "$(printf '{"entries":"%s"}' "$(json_escape "$_nopasswd")")" \
         "T1078.003,T1548"
 fi
