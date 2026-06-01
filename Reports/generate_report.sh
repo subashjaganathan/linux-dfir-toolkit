@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
 # =============================================================================
-# generate_report.sh - HTML IR Report Generator
-# Linux DFIR Toolkit v1.0.0
+# generate_report.sh - Professional HTML IR Report Generator
+# Linux DFIR Toolkit
 #
-# Reads all JSON collector output from the Evidence/ directory and generates
-# a fully self-contained HTML report with:
-#   - Executive summary with risk score gauge
-#   - Per-collector findings with severity badges
+# Reads all JSON collector output + the collection manifest and generates a
+# fully self-contained (air-gapped) HTML report with:
+#   - Executive summary + risk gauge
+#   - Collection status table (collected / failed / skipped, per collector)
+#   - Host & system information
+#   - Chain of custody (incl. clock-sync + collection-impact)
 #   - MITRE ATT&CK technique heatmap
-#   - Chain of custody block
-#   - Suspicious findings highlighted
-#   - Forensic timeline
+#   - Suspicious findings (severity-sorted)
+#   - Per-collector detail
+#   - Evidence file inventory with SHA256
 #
 # Output: Evidence/IR_Report_<CASE>_<TIMESTAMP>.html
-# Requires: python3 (used for JSON parsing + HTML generation)
-# Zero CDN: all CSS/JS is inline for air-gapped operation
+# Requires: python3 or python.  Zero CDN / inline CSS for air-gapped use.
 # =============================================================================
 
 set -u
@@ -41,6 +42,7 @@ DFIR_CASE=$(resolve_case_number "$_ARG_CASE")
 DFIR_INV=$(resolve_investigator "$_ARG_INV")
 DFIR_OUTPUT=$(resolve_output_dir "$_ARG_OUTPUT")
 export DFIR_CASE DFIR_INV DFIR_OUTPUT
+export DFIR_TOOL_VERSION="$TOOLKIT_VERSION"
 
 detect_distro
 
@@ -50,247 +52,300 @@ if [ -z "$_PY" ]; then
     exit 1
 fi
 
-_TS=$(date -u '+%Y%m%dT%H%M%SZ' 2>/dev/null)
-_REPORT_FILE="${DFIR_OUTPUT}/IR_Report_${DFIR_CASE}_${_TS}.html"
-
 log_info "Generating HTML report from Evidence in: $DFIR_OUTPUT"
-log_info "Report output: $_REPORT_FILE"
 
 "$_PY" << 'PYEOF'
-import os, sys, json, glob, html, datetime
+import os, sys, json, glob, html, datetime, hashlib
 
 evidence_dir = os.environ.get('DFIR_OUTPUT', './Evidence')
 case_num     = os.environ.get('DFIR_CASE', 'UNKNOWN')
 investigator = os.environ.get('DFIR_INV', 'Unknown')
-report_file  = os.environ.get('REPORT_FILE', os.path.join(evidence_dir, 'IR_Report.html'))
+tool_version = os.environ.get('DFIR_TOOL_VERSION', '1.0.0')
 
-# Load all JSON collector files
+# Canonical collector roster (friendly names) for the status table
+ROSTER = [
+    ('memory',        'Volatile Memory'),
+    ('system_info',   'System Information'),
+    ('network',       'Network State'),
+    ('processes',     'Processes'),
+    ('users',         'Users & Authentication'),
+    ('persistence',   'Persistence Mechanisms'),
+    ('logs',          'Logs (auth/journal/history)'),
+    ('auditd',        'Audit Framework'),
+    ('applogs',       'Application & Service Logs'),
+    ('files',         'File System Artifacts'),
+    ('kernel',        'Kernel & Modules'),
+    ('credentials',   'Credentials'),
+    ('containers',    'Containers'),
+    ('threat_hunt',   'Threat Hunting'),
+    ('ai_detection',  'AI / LLM Detection'),
+    ('packet_capture','Packet Capture (opt-in)'),
+]
+
+# ---- Load collector JSON files (skip IOC/TIMELINE/preservation) ----
 json_files = sorted(glob.glob(os.path.join(evidence_dir, '*.json')))
-collectors = []
+collectors = {}            # collector name -> data
 all_findings = []
-total_risk = 0
 total_suspicious = 0
 total_items = 0
 mitre_map = {}
+risk_values = []
 
 for jf in json_files:
+    base = os.path.basename(jf)
+    if base.startswith(('IOC_', 'TIMELINE_', 'preservation_')):
+        continue
     try:
         with open(jf, 'r', errors='replace') as f:
             data = json.load(f)
-        collectors.append(data)
-        findings = data.get('findings', [])
-        summary  = data.get('summary', {})
-        total_risk      += summary.get('risk_score', 0)
-        total_suspicious += summary.get('suspicious_count', 0)
-        total_items      += summary.get('total_items', 0)
-        for finding in findings:
-            all_findings.append(finding)
-            for t in finding.get('mitre_techniques', []):
-                mitre_map[t] = mitre_map.get(t, 0) + 1
-    except Exception as e:
-        pass  # Skip unparseable files
+    except Exception:
+        continue
+    name = data.get('collector', base)
+    collectors[name] = data
+    summary = data.get('summary', {})
+    risk_values.append(summary.get('risk_score', 0))
+    total_suspicious += summary.get('suspicious_count', 0)
+    total_items += summary.get('total_items', 0)
+    for finding in data.get('findings', []):
+        all_findings.append(finding)
+        for t in finding.get('mitre_techniques', []):
+            mitre_map[t] = mitre_map.get(t, 0) + 1
 
-# Cap risk at 100
-overall_risk = min(100, total_risk // max(1, len(collectors)))
+# ---- Parse collection manifest for OK/FAIL status ----
+manifest_status = {}   # collector number -> OK/FAIL
+manifest_text = ''
+for mf in glob.glob(os.path.join(evidence_dir, 'COLLECTION_MANIFEST_*.txt')):
+    try:
+        manifest_text = open(mf, errors='replace').read()
+    except Exception:
+        continue
+    for line in manifest_text.splitlines():
+        ls = line.strip()
+        if ls.startswith('COLLECTOR '):
+            parts = ls.split()
+            if len(parts) >= 3:
+                num = parts[1].rstrip(':')
+                manifest_status[num] = 'OK' if 'OK' in ls else 'FAIL'
 
-# Severity colour mapping
-SEV_COLORS = {
-    'critical': '#dc2626',
-    'high':     '#ea580c',
-    'medium':   '#d97706',
-    'low':      '#65a30d',
-    'info':     '#0ea5e9',
-}
+# Overall risk = highest single-collector risk (worst-case), capped 0-100
+overall_risk = min(100, max(risk_values) if risk_values else 0)
 
+SEV_COLORS = {'critical':'#dc2626','high':'#ea580c','medium':'#d97706','low':'#65a30d','info':'#0ea5e9'}
 def sev_badge(sev):
-    color = SEV_COLORS.get(sev, '#6b7280')
-    return f'<span style="background:{color};color:#fff;padding:2px 8px;border-radius:12px;font-size:0.75em;font-weight:700;text-transform:uppercase">{html.escape(sev)}</span>'
-
-def risk_color(score):
-    if score >= 70: return '#dc2626'
-    if score >= 40: return '#ea580c'
-    if score >= 20: return '#d97706'
-    return '#16a34a'
+    c = SEV_COLORS.get(sev, '#6b7280')
+    return f'<span style="background:{c};color:#fff;padding:2px 8px;border-radius:12px;font-size:0.75em;font-weight:700;text-transform:uppercase">{html.escape(sev)}</span>'
+def risk_color(s):
+    return '#dc2626' if s>=70 else '#ea580c' if s>=40 else '#d97706' if s>=20 else '#16a34a'
+def risk_label(s):
+    return 'CRITICAL' if s>=70 else 'HIGH' if s>=40 else 'MEDIUM' if s>=20 else 'LOW'
 
 now_str = datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ')
+coc = next(iter(collectors.values()), {}).get('chain_of_custody', {}) if collectors else {}
 
-# Collect chain of custody from first collector
-coc = {}
-if collectors:
-    coc = collectors[0].get('chain_of_custody', {})
+# ---- Host/system info extracted from the system_info collector ----
+host_info = {}
+si = collectors.get('system_info')
+if si:
+    for f in si.get('findings', []):
+        sub = f.get('subcategory'); d = f.get('data', {})
+        if sub == 'kernel':   host_info['Kernel'] = d.get('kernel_release','')
+        if sub == 'distro':   host_info['Distribution'] = d.get('distro_pretty','')
+        if sub == 'uptime':   host_info['Uptime'] = d.get('uptime_string','')
+        if sub == 'hostname': host_info['Hostname'] = d.get('hostname','')
+        if sub == 'hardware': host_info['Hardware'] = f.get('description','').replace('Hardware: ','')
 
-# ── HTML TEMPLATE ────────────────────────────────────────────────────────────
-html_parts = []
-html_parts.append(f'''<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
+# ---- Collection status table data ----
+ran_names = set(collectors.keys())
+status_rows = []
+collected = failed = skipped = 0
+for name, friendly in ROSTER:
+    if name in collectors:
+        s = collectors[name].get('summary', {})
+        status_rows.append((friendly, 'COLLECTED', s.get('total_items',0),
+                            s.get('suspicious_count',0), s.get('risk_score',0)))
+        collected += 1
+    else:
+        # Distinguish FAIL (in manifest) vs not-run/skipped
+        status_rows.append((friendly, 'NOT COLLECTED', '-', '-', '-'))
+        skipped += 1
+# Failures explicitly recorded in the manifest
+failed = sum(1 for v in manifest_status.values() if v == 'FAIL')
+
+# =============================================================================
+# BUILD HTML
+# =============================================================================
+H = []
+H.append(f'''<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>IR Report - {html.escape(case_num)}</title>
+<title>Incident Response Report - {html.escape(case_num)}</title>
 <style>
 *{{box-sizing:border-box;margin:0;padding:0}}
-body{{font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;background:#0f172a;color:#e2e8f0;line-height:1.6}}
-a{{color:#38bdf8}}
-.container{{max-width:1400px;margin:0 auto;padding:0 24px}}
-header{{background:linear-gradient(135deg,#1e293b,#0f172a);border-bottom:2px solid #334155;padding:24px 0}}
-header h1{{font-size:1.8em;font-weight:800;color:#f8fafc}}
-header p{{color:#94a3b8;font-size:0.9em}}
-.banner{{background:#dc2626;color:#fff;padding:8px 24px;font-weight:700;text-align:center;font-size:0.85em;letter-spacing:.05em}}
-.grid2{{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:20px 0}}
-.grid3{{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px;margin:20px 0}}
-.card{{background:#1e293b;border:1px solid #334155;border-radius:10px;padding:20px}}
-.card h3{{font-size:0.9em;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px}}
-.card .big{{font-size:2.5em;font-weight:800}}
-.risk-gauge{{text-align:center}}
-.risk-gauge .score{{font-size:4em;font-weight:900}}
-.section{{margin:24px 0}}
-.section h2{{font-size:1.2em;font-weight:700;color:#f1f5f9;border-bottom:1px solid #334155;padding-bottom:8px;margin-bottom:16px}}
-table{{width:100%;border-collapse:collapse;font-size:0.875em}}
-th{{background:#334155;color:#cbd5e1;font-weight:600;padding:10px 12px;text-align:left}}
-td{{padding:8px 12px;border-bottom:1px solid #1e293b;vertical-align:top}}
-tr:hover td{{background:#1e293b}}
-.suspicious{{background:#450a0a !important}}
-.suspicious td{{border-bottom:1px solid #7f1d1d}}
-.code{{font-family:'Courier New',monospace;font-size:0.8em;background:#0f172a;padding:8px;border-radius:4px;word-break:break-all;max-height:120px;overflow-y:auto;white-space:pre-wrap}}
+body{{font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;background:#0f172a;color:#e2e8f0;line-height:1.55}}
+a{{color:#38bdf8;text-decoration:none}}
+.container{{max-width:1380px;margin:0 auto;padding:0 24px}}
+.banner{{background:#dc2626;color:#fff;padding:7px 24px;font-weight:700;text-align:center;font-size:0.8em;letter-spacing:.06em}}
+header{{background:linear-gradient(135deg,#15233b,#0f172a);border-bottom:2px solid #334155;padding:26px 0}}
+header h1{{font-size:1.7em;font-weight:800;color:#f8fafc;letter-spacing:.01em}}
+header .sub{{color:#94a3b8;font-size:0.9em;margin-top:6px}}
+.section{{margin:26px 0}}
+.section h2{{font-size:1.15em;font-weight:700;color:#f1f5f9;border-bottom:1px solid #334155;padding-bottom:8px;margin-bottom:16px}}
+.grid3{{display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px;margin:18px 0}}
+.grid2{{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:18px 0}}
+.card{{background:#1e293b;border:1px solid #334155;border-radius:10px;padding:18px}}
+.card h3{{font-size:0.8em;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px}}
+.card .big{{font-size:2.3em;font-weight:800}}
+.gauge{{text-align:center}} .gauge .score{{font-size:3.6em;font-weight:900;line-height:1}}
+.gauge .label{{font-weight:700;letter-spacing:.08em;margin-top:4px}}
+table{{width:100%;border-collapse:collapse;font-size:0.85em}}
+th{{background:#334155;color:#cbd5e1;font-weight:600;padding:9px 12px;text-align:left}}
+td{{padding:7px 12px;border-bottom:1px solid #1e293b;vertical-align:top}}
+tr:hover td{{background:#243049}}
+.suspicious{{background:#3f0a0a !important}} .suspicious td{{border-bottom:1px solid #7f1d1d}}
+.pill{{display:inline-block;padding:2px 9px;border-radius:12px;font-size:0.72em;font-weight:700}}
+.ok{{background:#16a34a;color:#fff}} .miss{{background:#475569;color:#cbd5e1}} .failp{{background:#dc2626;color:#fff}}
 .mitre-tag{{display:inline-block;background:#1d4ed8;color:#bfdbfe;padding:1px 6px;border-radius:4px;font-size:0.7em;margin:1px}}
-.coc-block{{font-family:monospace;font-size:0.8em;background:#0f172a;padding:16px;border-radius:6px;border:1px solid #334155}}
-.toc a{{display:block;padding:4px 0;color:#94a3b8;text-decoration:none}}
-.toc a:hover{{color:#38bdf8}}
-footer{{background:#1e293b;border-top:1px solid #334155;padding:16px 0;margin-top:40px;text-align:center;color:#475569;font-size:0.8em}}
-@media print{{body{{background:#fff;color:#000}} .card{{background:#f8fafc;border:1px solid #ccc}}}}
-</style>
-</head>
-<body>
-<div class="banner">RESTRICTED - FORENSIC EVIDENCE - HANDLE PER CASE PROTOCOL - NOT FOR DISTRIBUTION</div>
-<header>
-<div class="container">
+.coc{{font-family:'Courier New',monospace;font-size:0.8em;background:#0b1120;padding:16px;border-radius:8px;border:1px solid #334155;white-space:pre-wrap}}
+.kv{{display:grid;grid-template-columns:180px 1fr;gap:4px 16px;font-size:0.88em}}
+.kv div:nth-child(odd){{color:#94a3b8}}
+footer{{background:#15233b;border-top:1px solid #334155;padding:20px 0;margin-top:40px;text-align:center;color:#64748b;font-size:0.8em}}
+footer strong{{color:#94a3b8}}
+@media print{{body{{background:#fff;color:#000}} .card,.coc{{background:#f8fafc;border:1px solid #ccc}} th{{background:#e2e8f0;color:#000}}}}
+</style></head><body>
+<div class="banner">RESTRICTED &middot; FORENSIC EVIDENCE &middot; HANDLE PER CASE PROTOCOL &middot; NOT FOR DISTRIBUTION</div>
+<header><div class="container">
   <h1>Incident Response Report</h1>
-  <p>Case: <strong>{html.escape(case_num)}</strong> &nbsp;|&nbsp;
-     Investigator: <strong>{html.escape(investigator)}</strong> &nbsp;|&nbsp;
-     Generated: <strong>{now_str}</strong> &nbsp;|&nbsp;
-     Host: <strong>{html.escape(coc.get('hostname','?'))}</strong></p>
-</div>
-</header>
-<div class="container">
-''')
+  <div class="sub">Case <strong>{html.escape(case_num)}</strong> &nbsp;|&nbsp; Investigator <strong>{html.escape(investigator)}</strong>
+  &nbsp;|&nbsp; Host <strong>{html.escape(coc.get('hostname','?'))}</strong> &nbsp;|&nbsp; Generated <strong>{now_str}</strong></div>
+</div></header>
+<div class="container">''')
 
-# ── Executive Summary ─────────────────────────────────────────────────────────
+# ---- Executive Summary ----
 rc = risk_color(overall_risk)
-suspicious_findings = [f for f in all_findings if f.get('is_suspicious')]
-critical_count = sum(1 for f in all_findings if f.get('severity') == 'critical')
-high_count     = sum(1 for f in all_findings if f.get('severity') == 'high')
-medium_count   = sum(1 for f in all_findings if f.get('severity') == 'medium')
-
-html_parts.append(f'''
-<div class="section" id="summary">
-<h2>Executive Summary</h2>
+critical_count = sum(1 for f in all_findings if f.get('severity')=='critical')
+high_count     = sum(1 for f in all_findings if f.get('severity')=='high')
+medium_count   = sum(1 for f in all_findings if f.get('severity')=='medium')
+H.append(f'''<div class="section" id="summary"><h2>Executive Summary</h2>
 <div class="grid3">
-  <div class="card risk-gauge">
-    <h3>Overall Risk Score</h3>
-    <div class="score" style="color:{rc}">{overall_risk}<span style="font-size:0.4em">/100</span></div>
-  </div>
-  <div class="card">
-    <h3>Total Findings</h3>
-    <div class="big">{total_items}</div>
-    <p style="color:#94a3b8;font-size:0.85em">{total_suspicious} suspicious</p>
-  </div>
-  <div class="card">
-    <h3>Severity Breakdown</h3>
+  <div class="card gauge"><h3>Overall Risk</h3>
+    <div class="score" style="color:{rc}">{overall_risk}<span style="font-size:0.35em">/100</span></div>
+    <div class="label" style="color:{rc}">{risk_label(overall_risk)}</div></div>
+  <div class="card"><h3>Findings</h3><div class="big">{total_items}</div>
+    <p style="color:#94a3b8;font-size:0.85em">{total_suspicious} flagged suspicious</p></div>
+  <div class="card"><h3>Severity</h3>
     <p>Critical: <strong style="color:#dc2626">{critical_count}</strong></p>
     <p>High: <strong style="color:#ea580c">{high_count}</strong></p>
-    <p>Medium: <strong style="color:#d97706">{medium_count}</strong></p>
-  </div>
+    <p>Medium: <strong style="color:#d97706">{medium_count}</strong></p></div>
 </div>
-<div class="grid2">
-  <div class="card">
-    <h3>Collectors Run</h3>
-    <p style="font-size:1.5em;font-weight:700">{len(collectors)}</p>
-  </div>
-  <div class="card">
-    <h3>MITRE Techniques Observed</h3>
-    <p style="font-size:1.5em;font-weight:700">{len(mitre_map)}</p>
-  </div>
-</div>
-</div>
-''')
+<div class="grid3">
+  <div class="card"><h3>Collectors Succeeded</h3><div class="big" style="color:#16a34a">{collected}</div></div>
+  <div class="card"><h3>Collectors Failed</h3><div class="big" style="color:{'#dc2626' if failed else '#475569'}">{failed}</div></div>
+  <div class="card"><h3>MITRE Techniques</h3><div class="big">{len(mitre_map)}</div></div>
+</div></div>''')
 
-# ── Chain of Custody ──────────────────────────────────────────────────────────
-html_parts.append('''<div class="section" id="coc"><h2>Chain of Custody</h2><div class="coc-block">''')
+# ---- Collection Status ----
+H.append('<div class="section" id="status"><h2>Collection Status</h2>')
+H.append('<table><tr><th>Collector</th><th>Status</th><th>Items</th><th>Suspicious</th><th>Risk</th></tr>')
+for friendly, st, items, susp, risk in status_rows:
+    if st == 'COLLECTED':
+        pill = '<span class="pill ok">COLLECTED</span>'
+    else:
+        pill = '<span class="pill miss">NOT COLLECTED</span>'
+    rk = f'<span style="color:{risk_color(risk)}">{risk}</span>' if isinstance(risk,int) else risk
+    H.append(f'<tr><td>{html.escape(friendly)}</td><td>{pill}</td><td>{items}</td><td>{susp}</td><td>{rk}</td></tr>')
+H.append('</table>')
+if failed:
+    H.append(f'<p style="color:#fca5a5;margin-top:10px">{failed} collector(s) reported a failure in the collection manifest. '
+             'Review the COLLECTION_MANIFEST and re-run failed collectors (often a privilege or missing-tool issue).</p>')
+H.append('<p style="color:#94a3b8;font-size:0.82em;margin-top:8px">'
+         '&quot;NOT COLLECTED&quot; means the collector was not selected, the subsystem is absent on this host, '
+         'or it requires options/privileges not provided. This is expected, not necessarily an error.</p></div>')
+
+# ---- Host & System Information ----
+if host_info:
+    H.append('<div class="section" id="host"><h2>Host &amp; System Information</h2><div class="card"><div class="kv">')
+    for k in ['Hostname','Distribution','Kernel','Hardware','Uptime']:
+        if host_info.get(k):
+            H.append(f'<div>{html.escape(k)}</div><div>{html.escape(str(host_info[k]))}</div>')
+    H.append('</div></div></div>')
+
+# ---- Chain of Custody ----
+H.append('<div class="section" id="coc"><h2>Chain of Custody</h2><div class="coc">')
 for k, v in coc.items():
-    html_parts.append(f'{html.escape(str(k)):<30}: {html.escape(str(v))}\n')
-html_parts.append('</div></div>')
+    H.append(f'{html.escape(str(k)):<24}: {html.escape(str(v))}\n')
+H.append('</div></div>')
 
-# ── MITRE ATT&CK Heatmap ──────────────────────────────────────────────────────
+# ---- MITRE ATT&CK Heatmap ----
 if mitre_map:
-    html_parts.append('<div class="section" id="mitre"><h2>MITRE ATT&CK Technique Heatmap</h2><div style="display:flex;flex-wrap:wrap;gap:8px;padding:12px">')
-    for technique, count in sorted(mitre_map.items(), key=lambda x: -x[1]):
-        intensity = min(255, 50 + count * 40)
-        color = f'rgb({intensity}, {max(0,100-count*20)}, 20)'
-        html_parts.append(f'<div style="background:{color};color:#fff;padding:6px 12px;border-radius:6px;font-size:0.8em;font-weight:700">'
-                          f'<a href="https://attack.mitre.org/techniques/{html.escape(technique.replace(".","/",1)[:20])}/" '
-                          f'style="color:#fff;text-decoration:none">{html.escape(technique)}</a>'
-                          f' <span style="opacity:0.8">x{count}</span></div>')
-    html_parts.append('</div></div>')
+    H.append('<div class="section" id="mitre"><h2>MITRE ATT&amp;CK Technique Heatmap</h2><div style="display:flex;flex-wrap:wrap;gap:8px;padding:8px 0">')
+    for tech, cnt in sorted(mitre_map.items(), key=lambda x:-x[1]):
+        inten = min(220, 60+cnt*35)
+        H.append(f'<div style="background:rgb({inten},{max(20,90-cnt*15)},30);color:#fff;padding:6px 11px;border-radius:6px;font-size:0.8em;font-weight:700">'
+                 f'{html.escape(tech)} <span style="opacity:.8">x{cnt}</span></div>')
+    H.append('</div></div>')
 
-# ── Suspicious Findings ───────────────────────────────────────────────────────
-if suspicious_findings:
-    html_parts.append('<div class="section" id="suspicious"><h2>Suspicious Findings</h2>')
-    html_parts.append('<table><tr><th>ID</th><th>Severity</th><th>Category</th><th>Description</th><th>MITRE</th></tr>')
-    for f in sorted(suspicious_findings, key=lambda x: ['critical','high','medium','low','info'].index(x.get('severity','info')) if x.get('severity','info') in ['critical','high','medium','low','info'] else 5):
-        mitre_tags = ''.join(f'<span class="mitre-tag">{html.escape(t)}</span>' for t in f.get('mitre_techniques',[]))
-        html_parts.append(
-            f'<tr class="suspicious"><td>{html.escape(f.get("id","?"))}</td>'
-            f'<td>{sev_badge(f.get("severity","info"))}</td>'
-            f'<td>{html.escape(f.get("category","?"))}/{html.escape(f.get("subcategory","?"))}</td>'
-            f'<td>{html.escape(f.get("description",""))}</td>'
-            f'<td>{mitre_tags}</td></tr>'
-        )
-    html_parts.append('</table></div>')
+# ---- Suspicious Findings ----
+order = ['critical','high','medium','low','info']
+susp = [f for f in all_findings if f.get('is_suspicious')]
+if susp:
+    H.append('<div class="section" id="suspicious"><h2>Suspicious Findings</h2><table>'
+             '<tr><th>ID</th><th>Severity</th><th>Category</th><th>Description</th><th>MITRE</th></tr>')
+    for f in sorted(susp, key=lambda x: order.index(x.get('severity','info')) if x.get('severity','info') in order else 5):
+        tags = ''.join(f'<span class="mitre-tag">{html.escape(t)}</span>' for t in f.get('mitre_techniques',[]))
+        H.append(f'<tr class="suspicious"><td>{html.escape(f.get("id","?"))}</td><td>{sev_badge(f.get("severity","info"))}</td>'
+                 f'<td>{html.escape(f.get("category","?"))}/{html.escape(f.get("subcategory","?"))}</td>'
+                 f'<td>{html.escape(f.get("description",""))}</td><td>{tags}</td></tr>')
+    H.append('</table></div>')
+else:
+    H.append('<div class="section"><h2>Suspicious Findings</h2><div class="card">'
+             'No suspicious indicators were flagged in this collection.</div></div>')
 
-# ── Per-Collector Detail ──────────────────────────────────────────────────────
-html_parts.append('<div class="section" id="detail"><h2>Collector Detail</h2>')
-for cdata in collectors:
-    cname = cdata.get('collector','?')
-    csum  = cdata.get('summary', {})
-    cfindings = cdata.get('findings', [])
-    c_risk = csum.get('risk_score', 0)
-    c_susp = csum.get('suspicious_count', 0)
+# ---- Per-Collector Detail ----
+H.append('<div class="section" id="detail"><h2>Collector Detail</h2>')
+for name, friendly in ROSTER:
+    if name not in collectors: continue
+    cdata = collectors[name]; s = cdata.get('summary', {})
+    H.append(f'<div class="card" style="margin-bottom:16px"><h3 style="color:#f1f5f9;font-size:0.95em">'
+             f'{html.escape(friendly)} &nbsp;&middot;&nbsp; Risk <span style="color:{risk_color(s.get("risk_score",0))}">{s.get("risk_score",0)}</span>'
+             f' &nbsp;&middot;&nbsp; {s.get("total_items",0)} items &nbsp;&middot;&nbsp; {s.get("suspicious_count",0)} suspicious</h3>')
+    H.append('<table><tr><th>ID</th><th>Subcategory</th><th>Severity</th><th>Description</th><th>MITRE</th></tr>')
+    for f in cdata.get('findings', []):
+        cls = ' class="suspicious"' if f.get('is_suspicious') else ''
+        tags = ''.join(f'<span class="mitre-tag">{html.escape(t)}</span>' for t in f.get('mitre_techniques',[]))
+        H.append(f'<tr{cls}><td>{html.escape(f.get("id","?"))}</td><td>{html.escape(f.get("subcategory","?"))}</td>'
+                 f'<td>{sev_badge(f.get("severity","info"))}</td><td>{html.escape(f.get("description",""))}</td><td>{tags}</td></tr>')
+    H.append('</table></div>')
+H.append('</div>')
 
-    html_parts.append(f'<div class="card" style="margin-bottom:16px"><h3 style="color:#f1f5f9;font-size:1em">{html.escape(cname)} &nbsp; Risk: <span style="color:{risk_color(c_risk)}">{c_risk}</span> &nbsp; Suspicious: {c_susp}</h3>')
-    html_parts.append('<table><tr><th>ID</th><th>Subcategory</th><th>Severity</th><th>Description</th><th>MITRE</th></tr>')
-    for f in cfindings:
-        row_class = ' class="suspicious"' if f.get('is_suspicious') else ''
-        mitre_tags = ''.join(f'<span class="mitre-tag">{html.escape(t)}</span>' for t in f.get('mitre_techniques',[]))
-        html_parts.append(
-            f'<tr{row_class}><td>{html.escape(f.get("id","?"))}</td>'
-            f'<td>{html.escape(f.get("subcategory","?"))}</td>'
-            f'<td>{sev_badge(f.get("severity","info"))}</td>'
-            f'<td>{html.escape(f.get("description",""))}</td>'
-            f'<td>{mitre_tags}</td></tr>'
-        )
-    html_parts.append('</table></div>')
-html_parts.append('</div>')
+# ---- Evidence File Inventory (with SHA256) ----
+H.append('<div class="section" id="evidence"><h2>Evidence File Inventory</h2><table>'
+         '<tr><th>File</th><th>Size (bytes)</th><th>SHA256</th></tr>')
+for jf in sorted(glob.glob(os.path.join(evidence_dir, '*'))):
+    if not os.path.isfile(jf): continue
+    if jf.endswith('.html'): continue
+    try:
+        sz = os.path.getsize(jf)
+        h = hashlib.sha256(open(jf,'rb').read()).hexdigest()
+    except Exception:
+        sz = 0; h = 'unavailable'
+    H.append(f'<tr><td>{html.escape(os.path.basename(jf))}</td><td>{sz}</td>'
+             f'<td style="font-family:monospace;font-size:0.72em">{h}</td></tr>')
+H.append('</table></div>')
 
-# ── Footer ────────────────────────────────────────────────────────────────────
-html_parts.append(f'''
-<footer><div class="container">
-  Linux DFIR Toolkit v1.0.0 &nbsp;|&nbsp;
-  Standards: RFC 3227, NIST SP 800-61/86, ISO 27035 &nbsp;|&nbsp;
-  Generated: {now_str} &nbsp;|&nbsp;
-  Case: {html.escape(case_num)}
-</div></footer>
-</div></body></html>
-''')
+# ---- Footer (author credit: Subash J only) ----
+H.append(f'''<footer><div class="container">
+  <strong>Linux DFIR Toolkit v{html.escape(tool_version)}</strong> &nbsp;|&nbsp; Developed by Subash J<br>
+  Standards: RFC 3227 &middot; NIST SP 800-61 &middot; NIST SP 800-86 &middot; ISO/IEC 27037 &middot; ISO/IEC 27035 &middot; MITRE ATT&amp;CK<br>
+  Report generated {now_str} &nbsp;|&nbsp; Case {html.escape(case_num)}<br>
+  <span style="color:#475569">This report is computer-generated from read-only forensic collection. Handle as case evidence.</span>
+</div></footer></div></body></html>''')
 
-# Write report
 report_path = os.path.join(evidence_dir, f'IR_Report_{case_num}_{datetime.datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")}.html')
 with open(report_path, 'w', encoding='utf-8') as rf:
-    rf.write(''.join(html_parts))
-
+    rf.write(''.join(H))
 print(report_path)
 PYEOF
 
-# The python3 heredoc above wrote the report; find the newest HTML file
 _written=$(ls -t "${DFIR_OUTPUT}"/IR_Report_*.html 2>/dev/null | head -1)
 if [ -n "$_written" ]; then
     _hash=$(sha256_file "$_written")

@@ -1112,16 +1112,12 @@ copies or substantial portions of the Software.
 
 ## Credits
 
-**Tool Created by:** Subash J  
+**Developed by:** Subash J  
 **LinkedIn:** [https://www.linkedin.com/in/subash-j/](https://www.linkedin.com/in/subash-j/)  
 **Windows Companion:** [windows-dfir-toolkit](https://github.com/DFIR-Hawk/windows-dfir-toolkit)
 
-**Acknowledgements:**
-- The DFIR community and blue team researchers worldwide
-- MITRE ATT&CK framework team for the technique taxonomy
-- NIST for SP 800-61 and SP 800-86 guidance
-- The Volatility Foundation for memory forensics reference
-- Eric Zimmerman for forensic tools referenced in post-collection analysis
+Built to the following published standards and frameworks:
+RFC 3227, NIST SP 800-61, NIST SP 800-86, ISO/IEC 27037, ISO/IEC 27035, and MITRE ATT&CK.
 
 ---
 
