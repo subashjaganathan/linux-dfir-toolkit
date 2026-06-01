@@ -113,9 +113,12 @@ _recent_bins=$(find /bin /sbin /usr/bin /usr/sbin /usr/local/bin /usr/local/sbin
 
 if [ -n "$_recent_bins" ]; then
     _rb_count=$(printf '%s' "$_recent_bins" | grep -c . || echo 0)
+    # Package updates legitimately modify many system binaries, so the raw list
+    # is INFORMATIONAL. The real signal is the per-binary entropy + package-
+    # ownership check below (unowned + packed = flagged).
     add_finding "$(_id)" "$CAT" "recent_system_binaries" \
-        "System binaries modified in last 72h: ${_rb_count}" \
-        "true" "high" \
+        "System binaries modified in last 72h: ${_rb_count} (commonly package updates; see per-file analysis)" \
+        "false" "info" \
         "$(printf '{"files":"%s","count":%s}' \
             "$(json_escape "$_recent_bins")" "$_rb_count")" \
         "T1036,T1564"
@@ -172,10 +175,12 @@ fi
 # -- SECTION 6: RECENTLY MODIFIED FILES IN /etc (24h) -------------------------
 log_info "Checking for recently modified /etc files..."
 _recent_etc=$(find /etc -xdev -type f -newer /etc/hostname -mtime -1 2>/dev/null | \
-    grep -vE '(\.dpkg-old|\.rpmnew|\.swp)' | head -50)
+    grep -vE '(\.dpkg-old|\.rpmnew|\.rpmsave|\.swp|/etc/mtab|/etc/resolv.conf|/etc/ld.so.cache|/etc/adjtime)' | head -50)
 if [ -n "$_recent_etc" ]; then
+    # Config changes in /etc happen routinely (package updates, admin edits),
+    # so this is INFORMATIONAL for the analyst to review against the case timeline.
     add_finding "$(_id)" "$CAT" "recent_etc_files" \
-        "Files in /etc modified in last 24h" "true" "medium" \
+        "Files in /etc modified in last 24h (review against case timeline)" "false" "info" \
         "$(printf '{"files":"%s"}' "$(json_escape "$_recent_etc")")" \
         "T1565.001"
 fi

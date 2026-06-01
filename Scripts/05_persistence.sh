@@ -144,12 +144,15 @@ if [ "$IS_SYSTEMD" = "1" ]; then
             "$(json_escape "$_enabled")")" \
         "T1543.002"
 
-    # Look for recently modified unit files (last 7 days)
+    # Recently modified unit files. Package installs/updates touch unit files
+    # constantly, so this is INFORMATIONAL (not suspicious) on its own --
+    # the suspicious-ExecStart scan below is the real detection.
     _recent_units=$(find /etc/systemd /lib/systemd /usr/lib/systemd -name "*.service" \
         -newer /etc/passwd -type f 2>/dev/null)
     if [ -n "$_recent_units" ]; then
         add_finding "$(_id)" "$CAT" "new_systemd_units" \
-            "Recently modified systemd unit files detected" "true" "high" \
+            "Recently modified systemd unit files (review; commonly from package updates)" \
+            "false" "info" \
             "$(printf '{"files":"%s"}' "$(json_escape "$_recent_units")")" \
             "T1543.002"
     fi
@@ -305,19 +308,29 @@ if cmd_available atq; then
 fi
 
 # -- SECTION 9: /etc/motd AND UPDATE-MOTD.D -----------------------------------
-log_info "Checking motd for backdoors..."
+# NOTE: Ubuntu/Debian ship /etc/update-motd.d populated by default, so merely
+# being "recently modified" is NOT suspicious. Only flag motd scripts whose
+# CONTENT contains backdoor patterns (network fetch piped to shell, reverse
+# shell, encoded payload, /tmp execution).
+log_info "Checking motd scripts for backdoor content..."
 _motd=""
 [ -f /etc/motd ] && _motd=$(cat /etc/motd 2>/dev/null)
-_motd_d=""
-[ -d /etc/update-motd.d ] && _motd_d=$(find /etc/update-motd.d -type f -newer /etc/passwd 2>/dev/null)
+_motd_bad=""
+if [ -d /etc/update-motd.d ]; then
+    for _mf in /etc/update-motd.d/*; do
+        [ -f "$_mf" ] && [ -r "$_mf" ] || continue
+        if grep -qiE '(wget[[:space:]].*\|[[:space:]]*(ba)?sh|curl[[:space:]].*\|[[:space:]]*(ba)?sh|/dev/tcp/|nc[[:space:]]+-e|ncat[[:space:]]+-e|base64[[:space:]]+-d|/tmp/[a-zA-Z]|/dev/shm/)' "$_mf" 2>/dev/null; then
+            _motd_bad="${_motd_bad}${_mf};"
+        fi
+    done
+fi
 
-if [ -n "$_motd_d" ]; then
-    # New motd scripts are suspicious
+if [ -n "$_motd_bad" ]; then
     add_finding "$(_id)" "$CAT" "motd_backdoor" \
-        "Recently modified motd scripts -- possible backdoor: ${_motd_d}" \
+        "Backdoor pattern in motd script(s): ${_motd_bad}" \
         "true" "high" \
-        "$(printf '{"motd":"%s","new_motd_scripts":"%s"}' \
-            "$(json_escape "$_motd")" "$(json_escape "$_motd_d")")" \
+        "$(printf '{"motd":"%s","backdoor_scripts":"%s"}' \
+            "$(json_escape "$_motd")" "$(json_escape "${_motd_bad%;}")")" \
         "T1037"
 fi
 

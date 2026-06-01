@@ -146,8 +146,13 @@ if cmd_available modinfo && [ -n "$_lsmod" ]; then
         _unsigned_mods=$(cat "${DFIR_OUTPUT}/.kern_unsigned_tmp_$$" 2>/dev/null)
         rm -f "${DFIR_OUTPUT}/.kern_unsigned_tmp_$$"
         if [ -n "$_unsigned_mods" ]; then
+            # Legitimate out-of-tree modules (VirtualBox/VMware guest additions,
+            # NVIDIA, DKMS-built drivers) are commonly unsigned, so this is a
+            # review item (medium) rather than an automatic high. The known
+            # rootkit-module-name check above remains the high/critical signal.
             add_finding "$(_id)" "$CAT" "unsigned_modules" \
-                "Unsigned or out-of-tree kernel modules detected" "true" "high" \
+                "Unsigned / out-of-tree kernel modules present (review; often VM additions, NVIDIA, DKMS)" \
+                "true" "medium" \
                 "$(printf '{"modules":"%s"}' "$(json_escape "$_unsigned_mods")")" \
                 "T1014,T1215"
         fi

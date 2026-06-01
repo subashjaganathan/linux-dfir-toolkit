@@ -88,29 +88,52 @@ add_finding "$(_id)" "$CAT" "top_memory" \
     "$(printf '{"top_mem":"%s"}' "$(json_escape "$_top_mem")")" \
     "T1082"
 
-# -- SECTION 3: EXECUTABLE+WRITABLE MEMORY MAPPINGS (injection indicator) ------
-# RWX or anonymous executable regions in /proc/*/maps suggest code injection.
-log_info "Scanning process memory maps for RWX regions (injection indicator)..."
-_rwx_hits=""
+# -- SECTION 3: WRITABLE+EXECUTABLE MEMORY MAPPINGS (injection indicator) ------
+# Only TRUE rwx (write AND execute simultaneously) is a W^X violation worth
+# flagging. Anonymous r-x mappings are normal (JIT, shared libs) and were a
+# major false-positive source, so they are NOT flagged. Known managed runtimes
+# (Java/Node/.NET/browsers/Python JIT) legitimately use rwx, so they are noted
+# but excluded from the suspicious count to avoid false positives on dev/app hosts.
+log_info "Scanning process memory maps for true RWX (W^X) regions..."
+_rwx_hits=""           # genuinely suspicious (non-runtime) rwx
 _rwx_count=0
+_rwx_runtime=""        # rwx attributable to known JIT/runtimes (informational)
+_rwx_runtime_count=0
+# comm values of runtimes that legitimately allocate rwx (JIT / GC / browsers)
+_RUNTIME_RE='^(java|node|nodejs|mono|dotnet|python[0-9.]*|chrome|chromium|firefox|deno|bun|wine[a-z0-9-]*|qemu[a-z0-9-]*|mongod|redis-server)$'
 for _pid_dir in /proc/[0-9]*/; do
     _pid=$(basename "$_pid_dir")
     _maps="${_pid_dir}maps"
     [ -r "$_maps" ] || continue
-    # Look for writable+executable mappings (perm field like rwxp) OR
-    # executable anonymous mappings with no backing file (injected code)
-    _rwx=$(awk '$2 ~ /rwx/ {print} ($2 ~ /r.x/ && NF<6) {print}' "$_maps" 2>/dev/null | head -5)
+    # Match ONLY the permission field "rwx" (write+execute set together)
+    _rwx=$(awk '$2 ~ /^rwx/ {print}' "$_maps" 2>/dev/null | head -5)
     if [ -n "$_rwx" ]; then
         _comm=$(cat "${_pid_dir}comm" 2>/dev/null | tr -d '\0')
-        _rwx_count=$((_rwx_count + 1))
-        _rwx_hits="${_rwx_hits}PID ${_pid} (${_comm}): $(printf '%s' "$_rwx" | tr '\n' ';')|"
+        if printf '%s' "$_comm" | grep -qE "$_RUNTIME_RE"; then
+            _rwx_runtime_count=$((_rwx_runtime_count + 1))
+            _rwx_runtime="${_rwx_runtime}PID ${_pid} (${_comm});"
+        else
+            _rwx_count=$((_rwx_count + 1))
+            _rwx_hits="${_rwx_hits}PID ${_pid} (${_comm}): $(printf '%s' "$_rwx" | tr '\n' ';')|"
+        fi
     fi
 done
 
+# Informational note for runtime-attributed rwx (NOT suspicious)
+if [ "$_rwx_runtime_count" -gt 0 ]; then
+    add_finding "$(_id)" "$CAT" "rwx_memory_runtime" \
+        "RWX memory in ${_rwx_runtime_count} known managed-runtime process(es) (JIT/GC -- expected, not flagged)" \
+        "false" "info" \
+        "$(printf '{"count":%d,"processes":"%s"}' "$_rwx_runtime_count" "$(json_escape "${_rwx_runtime%;}")")" \
+        "T1055"
+fi
+
+# Only NON-runtime rwx is flagged, and as medium (needs analyst confirmation,
+# not an automatic high) to avoid over-scoring.
 if [ "$_rwx_count" -gt 0 ]; then
     add_finding "$(_id)" "$CAT" "rwx_memory" \
-        "Processes with executable+writable or anonymous-executable memory regions: ${_rwx_count} (possible code injection)" \
-        "true" "high" \
+        "Non-runtime processes with writable+executable (rwx) memory: ${_rwx_count} -- review for code injection" \
+        "true" "medium" \
         "$(printf '{"count":%d,"regions":"%s"}' "$_rwx_count" "$(json_escape "${_rwx_hits%|}")")" \
         "T1055,T1620"
 fi

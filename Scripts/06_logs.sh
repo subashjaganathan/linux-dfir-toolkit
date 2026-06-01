@@ -86,44 +86,62 @@ if [ -n "$_auth_content" ]; then
         grep -iE '(invalid user|failed password for invalid user)' | \
         grep -oE 'user [a-zA-Z0-9._@-]+' | sort -u | wc -l | tr -d ' ')
 
+    # Auth-failure stats are ALWAYS informational. Internet-facing hosts see
+    # large volumes of failed SSH as constant background noise, so a raw count
+    # is not by itself suspicious. The real signals are (a) a successful login
+    # following heavy failures, handled below, and (b) very high volume.
     add_finding "$(_id)" "$CAT" "auth_stats" \
         "Auth failure stats: ${_fail_total} failures from ${_unique_ips} IPs, ${_unique_users} unique invalid users" \
-        "$([ "$_fail_total" -gt 100 ] 2>/dev/null && echo true || echo false)" \
-        "$([ "$_fail_total" -gt 500 ] 2>/dev/null && echo "high" || echo "info")" \
+        "false" "info" \
         "$(printf '{"total_failures":%s,"unique_ips":%s,"unique_invalid_users":%s}' \
             "$_fail_total" "$_unique_ips" "$_unique_users")" \
         "T1110"
 
-    if [ "$_fail_total" -gt 100 ] 2>/dev/null; then
+    # Only flag as a brute-force INDICATOR at high volume from few sources
+    # (concentrated attack), which is more meaningful than diffuse internet noise.
+    # >2000 failures = medium; only critical when paired with a success (below).
+    if [ "$_fail_total" -gt 2000 ] 2>/dev/null; then
         add_finding "$(_id)" "$CAT" "brute_force" \
-            "Brute force indicator: ${_fail_total} authentication failures from ${_unique_ips} source IPs" \
-            "true" "high" \
+            "High-volume authentication failures: ${_fail_total} from ${_unique_ips} source IPs (review against baseline; common on exposed SSH)" \
+            "true" "medium" \
             "$(printf '{"failures":%s,"unique_ips":%s}' "$_fail_total" "$_unique_ips")" \
             "T1110"
     fi
 
-    # AI-assisted attack: high unique username count
-    if is_ai_credential_attack "$AUTH_LOG" 2>/dev/null; then
+    # AI-assisted attack: only meaningful at a much higher unique-username count
+    # than normal scanner noise (which already tries dozens of common names).
+    if [ "$_unique_users" -gt 500 ] 2>/dev/null; then
         add_finding "$(_id)" "$CAT" "ai_credential_attack" \
-            "AI-assisted credential attack indicator: ${_unique_users} unique usernames tried (>100 = likely AI-generated wordlist)" \
-            "true" "high" \
-            "$(printf '{"unique_users":%s,"threshold":100}' "$_unique_users")" \
+            "Possible AI-assisted credential attack: ${_unique_users} unique usernames tried (well above typical scanner wordlists)" \
+            "true" "medium" \
+            "$(printf '{"unique_users":%s,"threshold":500}' "$_unique_users")" \
             "T1110,T1589"
     fi
 
-    # Successful logins after failures (possible successful brute force)
-    _success_after_fail=""
-    if [ "$_fail_total" -gt 20 ] 2>/dev/null; then
-        _success_after_fail=$(printf '%s' "$_auth_content" | \
-            grep -iE '(accepted password|accepted publickey|session opened for user)' | tail -20)
-        if [ -n "$_success_after_fail" ]; then
-            add_finding "$(_id)" "$CAT" "success_after_brute_force" \
-                "Successful authentication after high failure count -- possible successful brute force" \
-                "true" "critical" \
-                "$(printf '{"failure_count":%s,"successful_logins":"%s"}' \
-                    "$_fail_total" "$(json_escape "$_success_after_fail")")" \
-                "T1110,T1078"
-        fi
+    # Successful brute force = an IP that FAILED auth and LATER SUCCEEDED.
+    # Correlating on the source IP removes the false positive of normal SSH bot
+    # noise (failures) plus a legitimate admin login (success from a different IP).
+    _fail_ips=$(printf '%s' "$_auth_content" | \
+        grep -iE '(failed password|invalid user|failed publickey)' | \
+        grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | sort -u)
+    _ok_ips=$(printf '%s' "$_auth_content" | \
+        grep -iE '(accepted password|accepted publickey)' | \
+        grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | sort -u)
+    _both_ips=""
+    if [ -n "$_fail_ips" ] && [ -n "$_ok_ips" ]; then
+        _tmpf="${DFIR_OUTPUT}/.authfail_$$"; _tmpo="${DFIR_OUTPUT}/.authok_$$"
+        printf '%s\n' "$_fail_ips" > "$_tmpf"; printf '%s\n' "$_ok_ips" > "$_tmpo"
+        # IPs present in BOTH failed and accepted sets
+        _both_ips=$(grep -xF -f "$_tmpf" "$_tmpo" 2>/dev/null | grep -v '^$')
+        rm -f "$_tmpf" "$_tmpo" 2>/dev/null
+    fi
+    if [ -n "$_both_ips" ]; then
+        add_finding "$(_id)" "$CAT" "success_after_brute_force" \
+            "Source IP(s) that FAILED then SUCCEEDED authentication -- possible successful brute force: $(printf '%s' "$_both_ips" | tr '\n' ' ')" \
+            "true" "critical" \
+            "$(printf '{"correlated_ips":"%s","total_failures":%s}' \
+                "$(json_escape "$_both_ips")" "$_fail_total")" \
+            "T1110,T1078"
     fi
 fi
 

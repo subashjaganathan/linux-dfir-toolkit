@@ -170,8 +170,10 @@ fi
 
 # -- SECTION 3: LLM API LISTENERS ---------------------------------------------
 log_info "Checking for LLM API listeners..."
-# Common LLM API ports: 11434 (ollama), 8080, 8000, 1234, 5000, 7860 (gradio), 3000
-_LLM_PORTS="11434 8080 8000 1234 5000 7860 3000 5001 11435"
+# Only ports that are STRONGLY LLM-specific. Generic web/dev ports (8080,8000,
+# 3000,5000,7860) are excluded -- they caused false positives on normal app and
+# dev hosts. 11434/11435 = Ollama; 1234 = LM Studio default.
+_LLM_PORTS="11434 11435 1234"
 
 _llm_listeners=""
 if cmd_available ss; then
@@ -187,15 +189,21 @@ elif cmd_available netstat; then
 fi
 
 if [ -n "$_llm_listeners" ]; then
-    # Flag non-localhost LLM listeners as potentially exposed
+    # Externally-bound LLM listener is worth noting; localhost-only is expected
+    # on a dev box, so it is informational there.
     _external_listener="false"
     printf '%s' "$_llm_listeners" | grep -qvE '(127\.0\.0\.1|::1|localhost)' && \
         _external_listener="true"
-
+    # Suspicious only when externally exposed OR on a non-dev server context
+    _llm_susp="false"; _llm_sev="info"
+    if [ "$_external_listener" = "true" ]; then
+        _llm_susp="true"; _llm_sev="medium"
+    elif [ "$_system_context" = "server" ]; then
+        _llm_susp="true"; _llm_sev="low"
+    fi
     add_finding "$(_id)" "$CAT" "llm_api_listener" \
-        "LLM API port listener detected (external=${_external_listener})" \
-        "$_external_listener" \
-        "$([ "$_external_listener" = "true" ] && echo "high" || echo "medium")" \
+        "LLM API port listener detected (external=${_external_listener}, context=${_system_context})" \
+        "$_llm_susp" "$_llm_sev" \
         "$(printf '{"listeners":"%s","externally_exposed":%s}' \
             "$(json_escape "${_llm_listeners%|}")" "$_external_listener")" \
         "T1071,T1571"

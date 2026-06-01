@@ -84,15 +84,13 @@ while IFS=: read -r _uname _ _uid _ _ _home _; do
 
         _key_suspicious="false"
         _key_sev="info"
-        # Wrong permissions: medium severity
-        if [ "$_kperms" != "600" ] && [ "$_kperms" != "400" ]; then
+        # Wrong/loose permissions on a private key is the meaningful hygiene issue.
+        # World/group access -> medium. Unencrypted keys are extremely common
+        # (most developer and automation keys have no passphrase), so an
+        # unencrypted key with correct 600/400 perms is INFORMATIONAL, not flagged.
+        if [ -n "$_kperms" ] && [ "$_kperms" != "600" ] && [ "$_kperms" != "400" ]; then
             _key_suspicious="true"
             _key_sev="medium"
-        fi
-        # Unencrypted key: high severity (do not downgrade from high)
-        if [ "$_encrypted" = "no" ]; then
-            _key_suspicious="true"
-            _key_sev="high"
         fi
 
         add_finding "$(_id)" "$CAT" "ssh_private_key" \
