@@ -16,7 +16,7 @@
 
 set -u
 
-TOOLKIT_VERSION="1.2.0"
+TOOLKIT_VERSION="1.2.1"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TOOLS_DIR="${SCRIPT_DIR}/Tools"
 SCRIPTS_DIR="${SCRIPT_DIR}/Scripts"
@@ -105,6 +105,7 @@ export DFIR_CASE DFIR_INV DFIR_OUTPUT
 
 detect_distro
 check_privilege
+detect_clock_sync
 
 log_info "Case Number  : $DFIR_CASE"
 log_info "Investigator : $DFIR_INV"
@@ -130,7 +131,15 @@ _MANIFEST="${DFIR_OUTPUT}/COLLECTION_MANIFEST_${DFIR_CASE}.txt"
     printf 'Privilege    : %s\n' "$PRIVILEGE_LABEL"
     printf 'Started      : %s\n' "$_COLLECTION_START"
     printf 'Output Dir   : %s\n' "$DFIR_OUTPUT"
-    printf 'Standards    : RFC 3227, NIST SP 800-61, NIST SP 800-86, ISO 27035\n'
+    printf 'Time Zone    : UTC (all timestamps)\n'
+    printf 'Clock Sync   : %s (source: %s, offset: %s)\n' \
+        "${CLOCK_SYNCED:-unknown}" "${CLOCK_SOURCE:-none}" "${CLOCK_OFFSET:-unknown}"
+    printf 'Standards    : RFC 3227, NIST SP 800-61, NIST SP 800-86, ISO 27037, ISO 27035, MITRE ATT&CK\n'
+    printf 'Collection   : LIVE RESPONSE. Per NIST SP 800-86 sec 3, live collection\n'
+    printf '               necessarily touches volatile state (page cache, access\n'
+    printf '               times, process table). This tool makes NO modifications\n'
+    printf '               to target files; all output is written only to the\n'
+    printf '               investigator-specified output directory.\n'
 } > "$_MANIFEST"
 
 # =============================================================================
