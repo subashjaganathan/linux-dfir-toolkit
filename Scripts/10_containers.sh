@@ -136,8 +136,8 @@ EOF
 
     # Docker socket exposure
     if [ -S /var/run/docker.sock ]; then
-        _sock_perms=$(stat -c '%a' /var/run/docker.sock 2>/dev/null)
-        _sock_owner=$(stat -c '%U:%G' /var/run/docker.sock 2>/dev/null)
+        _sock_perms=$(stat_perms /var/run/docker.sock)
+        _sock_owner=$(stat_owner /var/run/docker.sock)
         add_finding "$(_id)" "$CAT" "docker_socket" \
             "Docker socket present: /var/run/docker.sock (perms=${_sock_perms}, owner=${_sock_owner})" \
             "false" "medium" \

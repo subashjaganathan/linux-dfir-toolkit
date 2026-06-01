@@ -77,15 +77,16 @@ add_finding "$(_id)" "$CAT" "proc_modules" \
 log_info "Checking for known rootkit module names..."
 
 # Check lsmod output for known rootkit names
+# Match module name as first whitespace-delimited field (portable; no \b which is GNU-only).
 for _rk_mod in $_ROOTKIT_MODULES; do
-    if printf '%s' "$_lsmod" | grep -qi "^${_rk_mod}\b"; then
+    if printf '%s' "$_lsmod" | awk -v m="$_rk_mod" 'tolower($1)==tolower(m){f=1} END{exit !f}'; then
         add_finding "$(_id)" "$CAT" "rootkit_module" \
             "Known rootkit module loaded: ${_rk_mod}" \
             "true" "critical" \
             "$(printf '{"module":"%s","source":"lsmod"}' "$(json_escape "$_rk_mod")")" \
             "T1014"
     fi
-    if printf '%s' "$_proc_modules" | grep -qi "^${_rk_mod}\b"; then
+    if printf '%s' "$_proc_modules" | awk -v m="$_rk_mod" 'tolower($1)==tolower(m){f=1} END{exit !f}'; then
         add_finding "$(_id)" "$CAT" "rootkit_module_proc" \
             "Known rootkit module in /proc/modules: ${_rk_mod}" \
             "true" "critical" \
@@ -102,10 +103,15 @@ if [ -n "$_lsmod" ] && [ -n "$_proc_modules" ]; then
     # Extract module names from /proc/modules (col 1)
     _proc_mod_names=$(printf '%s' "$_proc_modules" | awk '{print $1}' | sort)
 
-    # Modules in /proc/modules but NOT in lsmod = hidden
-    _hidden_mods=$(comm -23 \
-        <(printf '%s\n' "$_proc_mod_names") \
-        <(printf '%s\n' "$_lsmod_names") 2>/dev/null)
+    # Modules in /proc/modules but NOT in lsmod = hidden.
+    # Use temp files + grep -vxF (no process substitution; works without /dev/fd).
+    _tmp_lsmod="${DFIR_OUTPUT}/.kern_lsmod_$$"
+    _tmp_proc="${DFIR_OUTPUT}/.kern_proc_$$"
+    printf '%s\n' "$_lsmod_names" > "$_tmp_lsmod" 2>/dev/null
+    printf '%s\n' "$_proc_mod_names" > "$_tmp_proc" 2>/dev/null
+    # Lines in proc-modules not present in lsmod
+    _hidden_mods=$(grep -vxF -f "$_tmp_lsmod" "$_tmp_proc" 2>/dev/null | grep -v '^$')
+    rm -f "$_tmp_lsmod" "$_tmp_proc" 2>/dev/null
 
     if [ -n "$_hidden_mods" ]; then
         add_finding "$(_id)" "$CAT" "hidden_modules" \
@@ -233,8 +239,19 @@ fi
 # ── SECTION 10: /proc INTEGRITY ───────────────────────────────────────────────
 log_info "Checking /proc integrity..."
 # Count PIDs visible in /proc vs ps output (discrepancy = hidden processes)
-_proc_pid_count=$(ls /proc | grep -cE '^[0-9]+$' 2>/dev/null || echo 0)
-_ps_pid_count=$(ps -A --no-headers 2>/dev/null | wc -l | tr -d ' ')
+# Count /proc numeric entries portably (no GNU-only grep -c assumptions)
+_proc_pid_count=$(ls /proc 2>/dev/null | grep -E '^[0-9]+$' | wc -l | tr -d ' ')
+[ -z "$_proc_pid_count" ] && _proc_pid_count=0
+# ps PID count: try procps syntax, fall back to busybox 'ps', then to /proc
+if ps -A -o pid= >/dev/null 2>&1; then
+    _ps_pid_count=$(ps -A -o pid= 2>/dev/null | grep -E '[0-9]' | wc -l | tr -d ' ')
+elif ps -e >/dev/null 2>&1; then
+    _ps_pid_count=$(ps -e 2>/dev/null | grep -cE '^[[:space:]]*[0-9]+' || echo 0)
+else
+    # busybox ps: count data rows (minus header)
+    _ps_pid_count=$(ps 2>/dev/null | grep -cE '^[[:space:]]*[0-9]+' || echo 0)
+fi
+[ -z "$_ps_pid_count" ] && _ps_pid_count=0
 _pid_diff=$(( _proc_pid_count - _ps_pid_count ))
 # Allow some variance (kernel threads etc.)
 _proc_suspicious="false"

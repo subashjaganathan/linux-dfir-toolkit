@@ -53,8 +53,21 @@ _run() { eval "$*" 2>/dev/null || true; }
 # ── SECTION 1: FULL PROCESS TREE ─────────────────────────────────────────────
 log_info "Collecting full process tree..."
 
-_ps_full=$(_run 'ps auxwwf')
-_ps_elf=$(_run 'ps -elf')
+# Try rich procps output; fall back through to ps_all (busybox/toybox safe)
+if ps auxwwf >/dev/null 2>&1; then
+    _ps_full=$(ps auxwwf 2>/dev/null)
+elif ps auxww >/dev/null 2>&1; then
+    _ps_full=$(ps auxww 2>/dev/null)
+else
+    _ps_full=$(ps_all 2>/dev/null)
+fi
+if ps -elf >/dev/null 2>&1; then
+    _ps_elf=$(ps -elf 2>/dev/null)
+elif ps -ef >/dev/null 2>&1; then
+    _ps_elf=$(ps -ef 2>/dev/null)
+else
+    _ps_elf=""
+fi
 _ps_tree=""
 cmd_available pstree && _ps_tree=$(_run 'pstree -aup')
 
@@ -183,8 +196,14 @@ fi
 
 # ── SECTION 4: HIGH CPU/MEMORY PROCESSES ─────────────────────────────────────
 log_info "Collecting top processes by resource usage..."
-_top_cpu=$(_run 'ps aux --sort=-%cpu | head -20')
-_top_mem=$(_run 'ps aux --sort=-%mem | head -20')
+# --sort is procps-only; fall back to unsorted ps_all on busybox/toybox
+if ps aux --sort=-%cpu >/dev/null 2>&1; then
+    _top_cpu=$(ps aux --sort=-%cpu 2>/dev/null | head -20)
+    _top_mem=$(ps aux --sort=-%mem 2>/dev/null | head -20)
+else
+    _top_cpu=$(ps_all 2>/dev/null | head -20)
+    _top_mem="$_top_cpu"
+fi
 
 add_finding "$(_id)" "$CAT" "resource_usage" \
     "Top processes by CPU and memory usage" "false" "info" \

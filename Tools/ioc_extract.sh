@@ -39,14 +39,15 @@ export DFIR_CASE DFIR_INV DFIR_OUTPUT
 
 detect_distro
 
-if ! cmd_available python3; then
-    log_error "python3 required for IOC extraction"
+_PY=$(python_cmd)
+if [ -z "$_PY" ]; then
+    log_error "Python 3 (python3 or python) required for IOC extraction -- skipping"
     exit 1
 fi
 
 log_info "Extracting IOCs from Evidence in: $DFIR_OUTPUT"
 
-python3 - "$DFIR_OUTPUT" "$DFIR_CASE" "$DFIR_INV" << 'PYEOF'
+"$_PY" - "$DFIR_OUTPUT" "$DFIR_CASE" "$DFIR_INV" << 'PYEOF'
 import os, sys, json, glob, re, datetime
 
 evidence_dir = sys.argv[1]

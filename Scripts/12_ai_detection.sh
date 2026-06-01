@@ -60,14 +60,18 @@ _run() { eval "$*" 2>/dev/null || true; }
 
 # ── Context detection: what kind of system is this? ──────────────────────────
 _system_context="server"
-# Dev box indicators: conda, pip, jupyter, venv
-cmd_available conda || cmd_available jupyter || [ -d ~/.conda ] || \
-    cmd_available pip3 && _system_context="dev"
-# Cloud instance
-[ -f /sys/class/dmi/id/chassis_vendor ] && \
-    grep -qiE '(amazon|google|microsoft|alibaba|openstack)' \
-        /sys/class/dmi/id/chassis_vendor 2>/dev/null && \
-    _system_context="cloud"
+# Dev box indicators: conda, pip, jupyter, venv (explicit if-block avoids
+# &&/|| precedence pitfalls that mis-set the context).
+if cmd_available conda || cmd_available jupyter || [ -d "$HOME/.conda" ] || cmd_available pip3; then
+    _system_context="dev"
+fi
+# Cloud instance (overrides if DMI vendor matches a known cloud provider)
+if [ -f /sys/class/dmi/id/chassis_vendor ]; then
+    if grep -qiE '(amazon|google|microsoft|alibaba|openstack)' \
+        /sys/class/dmi/id/chassis_vendor 2>/dev/null; then
+        _system_context="cloud"
+    fi
+fi
 
 add_finding "$(_id)" "$CAT" "system_context" \
     "System context classification: ${_system_context}" "false" "info" \
@@ -77,7 +81,8 @@ add_finding "$(_id)" "$CAT" "system_context" \
 # ── SECTION 1: RUNNING LLM PROCESSES ─────────────────────────────────────────
 log_info "Scanning for running LLM inference processes..."
 
-_llm_procs=$(ps aux 2>/dev/null | grep -iE '(ollama|llama[_\.]cpp|llama-server|llama-cpp|localai|koboldcpp|text.generation.webui|oobabooga|lmstudio|vllm|triton-inference|tgi\b|deepspeed|stable.diffusion|comfyui|stable_diffusion|automatic1111|webui\.py)' | grep -v grep)
+# portable ps via ps_all; tgi(space|/|$) instead of GNU-only \b
+_llm_procs=$(ps_all 2>/dev/null | grep -iE '(ollama|llama[_.]cpp|llama-server|llama-cpp|localai|koboldcpp|text.generation.webui|oobabooga|lmstudio|vllm|triton-inference|tgi([[:space:]]|/|$)|deepspeed|stable.diffusion|comfyui|stable_diffusion|automatic1111|webui\.py)' | grep -v grep)
 
 if [ -n "$_llm_procs" ]; then
     # Count instances
@@ -126,7 +131,7 @@ for _upath in $_UNEXPECTED_PATHS; do
         if [ -n "$_model_files" ]; then
             while IFS= read -r _mf; do
                 [ -z "$_mf" ] && continue
-                _msize=$(stat -c%s "$_mf" 2>/dev/null || echo "0")
+                _msize=$(stat_size "$_mf")
                 _msize_mb=$(awk -v s="$_msize" 'BEGIN {printf "%.0f", s/1048576}')
                 add_finding "$(_id)" "$CAT" "model_file_unexpected_location" \
                     "LLM model file in unexpected location: ${_mf} (${_msize_mb}MB)" \
@@ -171,12 +176,12 @@ _LLM_PORTS="11434 8080 8000 1234 5000 7860 3000 5001 11435"
 _llm_listeners=""
 if cmd_available ss; then
     for _lp in $_LLM_PORTS; do
-        _found=$(ss -tlnp 2>/dev/null | grep ":${_lp}\s")
+        _found=$(ss -tlnp 2>/dev/null | grep ":${_lp}[[:space:]]")
         [ -n "$_found" ] && _llm_listeners="${_llm_listeners}port${_lp}:${_found}|"
     done
 elif cmd_available netstat; then
     for _lp in $_LLM_PORTS; do
-        _found=$(netstat -tlnp 2>/dev/null | grep ":${_lp}\s")
+        _found=$(netstat -tlnp 2>/dev/null | grep ":${_lp}[[:space:]]")
         [ -n "$_found" ] && _llm_listeners="${_llm_listeners}port${_lp}:${_found}|"
     done
 fi
@@ -249,7 +254,7 @@ fi
 # ── SECTION 6: PROMPT INJECTION IN CONFIG FILES ───────────────────────────────
 log_info "Scanning config files for prompt injection patterns..."
 # Common prompt injection indicators in files that might be fed to LLMs
-_PROMPT_INJECT_PATTERN='(ignore\s+previous\s+instructions|disregard\s+all\s+prior|system:\s*you\s+are\s+now|<\|im_start\|>system|<\|system\|>|###\s*SYSTEM\s*PROMPT|you\s+are\s+an\s+AI\s+that|act\s+as\s+if\s+you\s+are\s+not\s+an\s+AI)'
+_PROMPT_INJECT_PATTERN='(ignore[[:space:]]+previous[[:space:]]+instructions|disregard[[:space:]]+all[[:space:]]+prior|system:[[:space:]]*you[[:space:]]+are[[:space:]]+now|<\|im_start\|>system|<\|system\|>|###[[:space:]]*SYSTEM[[:space:]]*PROMPT|you[[:space:]]+are[[:space:]]+an[[:space:]]+AI[[:space:]]+that|act[[:space:]]+as[[:space:]]+if[[:space:]]+you[[:space:]]+are[[:space:]]+not[[:space:]]+an[[:space:]]+AI)'
 
 _inject_targets="/etc /var/www /opt /home /srv"
 for _itarget in $_inject_targets; do

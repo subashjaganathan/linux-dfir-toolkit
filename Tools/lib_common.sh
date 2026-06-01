@@ -15,7 +15,7 @@
 [ "${LIB_COMMON_LOADED:-0}" = "1" ] && return 0
 LIB_COMMON_LOADED=1
 
-TOOLKIT_VERSION="1.0.0"
+TOOLKIT_VERSION="1.1.0"
 TOOLKIT_NAME="Linux DFIR Toolkit"
 
 # =============================================================================
@@ -200,14 +200,106 @@ sha256_string() {
 }
 
 # =============================================================================
+# PORTABLE FILE METADATA HELPERS
+# GNU stat uses -c; BSD uses -f; BusyBox stat may lack both reliably.
+# Each helper degrades to a universally-available method.
+# =============================================================================
+
+# stat_size <file> -> size in bytes (GNU -> BSD -> wc -c)
+stat_size() {
+    local f="$1"
+    [ -e "$f" ] || { echo "0"; return; }
+    stat -c%s "$f" 2>/dev/null \
+        || stat -f%z "$f" 2>/dev/null \
+        || wc -c < "$f" 2>/dev/null \
+        || echo "0"
+}
+
+# stat_perms <file> -> octal permission string (GNU -> BSD -> ls parse)
+stat_perms() {
+    local f="$1"
+    [ -e "$f" ] || { echo ""; return; }
+    local p
+    p=$(stat -c '%a' "$f" 2>/dev/null) && [ -n "$p" ] && { echo "$p"; return; }
+    p=$(stat -f '%Lp' "$f" 2>/dev/null) && [ -n "$p" ] && { echo "$p"; return; }
+    # ls -ld fallback: convert rwx triplets to octal via awk (no GNU extensions)
+    ls -ld "$f" 2>/dev/null | awk '{
+        s=$1; o=0
+        # owner
+        v=0; if(substr(s,2,1)=="r")v+=4; if(substr(s,3,1)=="w")v+=2; if(substr(s,4,1)=="x"||substr(s,4,1)=="s")v+=1; o=o v
+        v=0; if(substr(s,5,1)=="r")v+=4; if(substr(s,6,1)=="w")v+=2; if(substr(s,7,1)=="x"||substr(s,7,1)=="s")v+=1; o=o v
+        v=0; if(substr(s,8,1)=="r")v+=4; if(substr(s,9,1)=="w")v+=2; if(substr(s,10,1)=="x"||substr(s,10,1)=="t")v+=1; o=o v
+        print o
+    }'
+}
+
+# stat_owner <file> -> user:group (GNU -> BSD -> ls parse)
+stat_owner() {
+    local f="$1"
+    [ -e "$f" ] || { echo ""; return; }
+    stat -c '%U:%G' "$f" 2>/dev/null \
+        || stat -f '%Su:%Sg' "$f" 2>/dev/null \
+        || ls -ld "$f" 2>/dev/null | awk '{print $3":"$4}' \
+        || echo ""
+}
+
+# is_elf_file <file> -> returns 0 if file begins with ELF magic (7f 45 4c 46)
+# Uses od (universally present) rather than grep on binary data.
+is_elf_file() {
+    local f="$1"
+    [ -r "$f" ] || return 1
+    local magic
+    magic=$(od -An -N4 -tx1 "$f" 2>/dev/null | tr -d ' \n')
+    [ "$magic" = "7f454c46" ]
+}
+
+# python_cmd -> echoes the available Python 3 interpreter (python3 or python),
+# or empty string if none. Lets report/IOC tools run where only 'python' exists.
+python_cmd() {
+    if cmd_available python3; then
+        echo "python3"
+    elif cmd_available python && python -c 'import sys; exit(0 if sys.version_info[0]>=3 else 1)' 2>/dev/null; then
+        echo "python"
+    else
+        echo ""
+    fi
+}
+
+# ps_all -> best-effort full process listing with command lines.
+# Tries procps BSD syntax, then SysV, then busybox ps, then /proc parsing.
+ps_all() {
+    if ps auxww >/dev/null 2>&1; then
+        ps auxww 2>/dev/null
+    elif ps -ef >/dev/null 2>&1; then
+        ps -ef 2>/dev/null
+    elif ps -o pid,user,args >/dev/null 2>&1; then
+        ps -o pid,user,args 2>/dev/null
+    elif ps w >/dev/null 2>&1; then
+        ps w 2>/dev/null
+    else
+        # Last resort: parse /proc directly (works without any ps at all)
+        local _p _comm _cmd
+        printf '%s\n' "PID COMMAND"
+        for _p in /proc/[0-9]*; do
+            [ -r "${_p}/cmdline" ] || continue
+            _cmd=$(tr '\0' ' ' < "${_p}/cmdline" 2>/dev/null)
+            [ -z "$_cmd" ] && _cmd=$(cat "${_p}/comm" 2>/dev/null)
+            printf '%s %s\n' "$(basename "$_p")" "$_cmd"
+        done
+    fi
+}
+
+# =============================================================================
 # JSON STRING ESCAPING
 # Priority: python3 (reliable) -> perl -> awk fallback
 # Escapes a raw string for safe embedding as a JSON string VALUE (no outer quotes)
 # =============================================================================
 json_escape() {
     local input="$1"
-    if cmd_available python3; then
-        printf '%s' "$input" | python3 -c '
+    local _py
+    _py=$(python_cmd)
+    if [ -n "$_py" ]; then
+        printf '%s' "$input" | "$_py" -c '
 import sys, json
 data = sys.stdin.read()
 # json.dumps gives us properly escaped JSON; strip the surrounding double-quotes
@@ -215,13 +307,15 @@ print(json.dumps(data)[1:-1], end="")
 ' 2>/dev/null && return
     fi
     if cmd_available perl; then
+        # NOTE: \b in a perl REGEX is a word boundary, not a backspace char.
+        # To escape an actual backspace (0x08) we must match \x08 explicitly.
         printf '%s' "$input" | perl -pe '
 s/\\/\\\\/g;
 s/"/\\"/g;
 s/\t/\\t/g;
 s/\r/\\r/g;
-s/\f/\\f/g;
-s/\b/\\b/g;
+s/\x0c/\\f/g;
+s/\x08/\\b/g;
 # Inline newlines become \n literals; keep final newline to end perl record
 if (!eof) { chomp; $_ .= "\\n" }
 ' 2>/dev/null && return

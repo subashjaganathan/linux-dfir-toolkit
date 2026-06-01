@@ -16,7 +16,7 @@
 
 set -u
 
-TOOLKIT_VERSION="1.0.0"
+TOOLKIT_VERSION="1.1.0"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TOOLS_DIR="${SCRIPT_DIR}/Tools"
 SCRIPTS_DIR="${SCRIPT_DIR}/Scripts"
@@ -49,6 +49,9 @@ _ARG_INV=""
 _ARG_OUTPUT=""
 _ARG_COLLECTORS=""
 _ARG_NO_REPORT=0
+_ARG_FULL_MEMORY=0
+_ARG_WITH_PCAP=0
+_ARG_PCAP_DURATION=60
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -61,13 +64,20 @@ while [ $# -gt 0 ]; do
         --collectors)        _ARG_COLLECTORS="$2";   shift 2 ;;
         --collectors=*)      _ARG_COLLECTORS="${1#*=}"; shift ;;
         --no-report)         _ARG_NO_REPORT=1;       shift   ;;
+        --full-memory)       _ARG_FULL_MEMORY=1;     shift   ;;
+        --with-pcap)         _ARG_WITH_PCAP=1;       shift   ;;
+        --pcap-duration)     _ARG_PCAP_DURATION="$2"; shift 2 ;;
+        --pcap-duration=*)   _ARG_PCAP_DURATION="${1#*=}"; shift ;;
         --debug)             export DFIR_DEBUG=1;    shift   ;;
         -h|--help)
             printf 'Usage: %s [options]\n' "$0" >&2
             printf '  --case ID          Case number (env: DFIR_CASE)\n' >&2
             printf '  --investigator N   Investigator name (env: DFIR_INV)\n' >&2
             printf '  --output DIR       Evidence output directory (env: DFIR_OUTPUT)\n' >&2
-            printf '  --collectors LIST  Comma-separated list e.g. 01,02,03\n' >&2
+            printf '  --collectors LIST  Comma-separated list e.g. 00,01,02\n' >&2
+            printf '  --full-memory      Capture full RAM image (needs AVML/LiME + root)\n' >&2
+            printf '  --with-pcap        Run timed packet capture (blocks; needs root)\n' >&2
+            printf '  --pcap-duration N  Packet capture seconds (default 60)\n' >&2
             printf '  --no-report        Skip HTML report generation\n' >&2
             printf '  --debug            Verbose debug logging\n' >&2
             exit 0
@@ -122,6 +132,7 @@ _MANIFEST="${DFIR_OUTPUT}/COLLECTION_MANIFEST_${DFIR_CASE}.txt"
 # Format: "NN:script_name:description"
 # =============================================================================
 ALL_COLLECTORS="
+00:00_memory.sh:Volatile memory stats RWX maps deleted-open files RAM capture
 01:01_system_info.sh:System information kernel distro uptime mounts env sysctl
 02:02_network.sh:Network connections ports ARP DNS routing interfaces
 03:03_processes.sh:Running processes deleted binaries memory maps
@@ -135,6 +146,8 @@ ALL_COLLECTORS="
 11:11_threat_hunt.sh:Webshells reverse shells crypto miners rootkit paths
 12:12_ai_detection.sh:LLM tools model files AI-assisted attack indicators
 "
+# Packet capture (13) is opt-in only via --with-pcap (it blocks for the
+# capture duration), so it is NOT in the default volatility-ordered registry.
 
 # =============================================================================
 # FILTER COLLECTORS IF --collectors SPECIFIED
@@ -177,6 +190,12 @@ while IFS=: read -r _num _script _desc; do
     log_info "Running collector ${_num}: ${_desc}"
     _col_start=$(epoch_seconds)
 
+    # Collector 00 (memory) takes an extra flag for full RAM capture
+    _extra_args=""
+    if [ "$_num" = "00" ] && [ "$_ARG_FULL_MEMORY" = "1" ]; then
+        _extra_args="--full-memory"
+    fi
+
     # Run collector; capture only stdout (the output file path).
     # Stderr (log messages) flows to terminal unchanged.
     # Subshell isolation: exit/set -e inside a collector cannot kill this runner.
@@ -184,6 +203,7 @@ while IFS=: read -r _num _script _desc; do
         --case "$DFIR_CASE" \
         --investigator "$DFIR_INV" \
         --output "$DFIR_OUTPUT" \
+        ${_extra_args:+$_extra_args} \
         ${DFIR_DEBUG:+--debug} 2>/dev/null)
 
     _col_exit=$?
@@ -205,6 +225,32 @@ while IFS=: read -r _num _script _desc; do
 done <<EOF
 $ALL_COLLECTORS
 EOF
+
+# =============================================================================
+# OPT-IN PACKET CAPTURE (13) -- runs only with --with-pcap (blocks N seconds)
+# =============================================================================
+if [ "$_ARG_WITH_PCAP" = "1" ]; then
+    _pcap_script="${SCRIPTS_DIR}/13_packet_capture.sh"
+    if [ -f "$_pcap_script" ]; then
+        log_info "Running packet capture (${_ARG_PCAP_DURATION}s) -- this will block..."
+        _pcap_out=$(bash "$_pcap_script" \
+            --case "$DFIR_CASE" \
+            --investigator "$DFIR_INV" \
+            --output "$DFIR_OUTPUT" \
+            --duration "$_ARG_PCAP_DURATION" \
+            ${DFIR_DEBUG:+--debug} 2>/dev/null)
+        if [ -n "$_pcap_out" ] && [ -f "$_pcap_out" ]; then
+            _hash=$(sha256_file "$_pcap_out")
+            log_info "  [OK] Packet capture -> $(basename "$_pcap_out")"
+            _PASSED=$((_PASSED + 1))
+            printf 'COLLECTOR 13: OK  %s  sha256:%s\n' "$_pcap_out" "$_hash" >> "$_MANIFEST"
+        else
+            log_warn "  [WARN] Packet capture produced no JSON output"
+        fi
+    else
+        log_skip "13_packet_capture.sh not found"
+    fi
+fi
 
 # =============================================================================
 # IOC EXTRACTION

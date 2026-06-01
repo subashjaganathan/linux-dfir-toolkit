@@ -44,8 +44,9 @@ export DFIR_CASE DFIR_INV DFIR_OUTPUT
 
 detect_distro
 
-if ! cmd_available python3; then
-    log_error "python3 is required for HTML report generation"
+_PY=$(python_cmd)
+if [ -z "$_PY" ]; then
+    log_error "Python 3 (python3 or python) required for HTML report generation -- skipping"
     exit 1
 fi
 
@@ -55,7 +56,7 @@ _REPORT_FILE="${DFIR_OUTPUT}/IR_Report_${DFIR_CASE}_${_TS}.html"
 log_info "Generating HTML report from Evidence in: $DFIR_OUTPUT"
 log_info "Report output: $_REPORT_FILE"
 
-python3 << 'PYEOF'
+"$_PY" << 'PYEOF'
 import os, sys, json, glob, html, datetime
 
 evidence_dir = os.environ.get('DFIR_OUTPUT', './Evidence')

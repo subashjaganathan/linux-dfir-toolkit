@@ -147,11 +147,16 @@ fi
 # ── SECTION 5: LOGIN HISTORY ─────────────────────────────────────────────────
 log_info "Collecting login history..."
 _last=""
-cmd_available last && _last=$(_run 'last -F -n 500')
+if cmd_available last; then
+    # util-linux 'last' supports -F -n; busybox 'last' supports neither
+    _last=$(last -F -n 500 2>/dev/null) || _last=""
+    [ -z "$_last" ] && _last=$(last 2>/dev/null | head -500)
+fi
 _lastb=""
-if [ "$IS_ROOT" = "1" ]; then
-    cmd_available lastb && _lastb=$(_run 'lastb -F -n 500') || \
-        log_skip "lastb requires root"
+if cmd_available lastb; then
+    _lastb=$(lastb -F -n 500 2>/dev/null) || _lastb=""
+    [ -z "$_lastb" ] && _lastb=$(lastb 2>/dev/null | head -500)
+    [ "$IS_ROOT" != "1" ] && [ -z "$_lastb" ] && log_skip "lastb requires root"
 fi
 
 add_finding "$(_id)" "$CAT" "login_history" \
@@ -210,7 +215,7 @@ done < /etc/passwd 2>/dev/null || true
 log_info "Checking for recently created accounts..."
 if [ -r /etc/passwd ] && cmd_available find; then
     # Check passwd modification time as proxy for account creation
-    _passwd_mtime=$(find /etc/passwd -newer /etc/group -maxdepth 0 2>/dev/null)
+    _passwd_mtime=$(find /etc/passwd -maxdepth 0 -newer /etc/group 2>/dev/null)
     if [ -n "$_passwd_mtime" ]; then
         add_finding "$(_id)" "$CAT" "recent_account_creation" \
             "/etc/passwd modified more recently than /etc/group -- possible new account creation" \

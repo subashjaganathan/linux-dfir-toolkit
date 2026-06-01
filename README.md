@@ -402,6 +402,7 @@ grep -h '"is_suspicious": true' /tmp/evidence/*.json | wc -l
 
 | Order | Script | Category | What It Collects | What It Detects |
 |---|---|---|---|---|
+| 00 | `00_memory.sh` | Memory | Memory stats, RWX/anon-exec maps, /dev/shm + tmpfs, deleted-open files, optional full RAM image (AVML/LiME/kcore) | Code-injection memory regions, memory-only deleted binaries, in-memory staging |
 | 01 | `01_system_info.sh` | System | Kernel, distro, uptime, mounts, env vars, sysctl, dmesg, hardware | KASLR/PTI disabled, insecure sysctl, unusual mounts, LD_PRELOAD in PID 1 |
 | 02 | `02_network.sh` | Network | Listening ports, connections, ARP, DNS, /etc/hosts, routing, interfaces | C2 ports, ARP poisoning, DNS hijack, hosts tampering, promiscuous interfaces |
 | 03 | `03_processes.sh` | Processes | Full process tree, /proc/*/exe, cmdlines, environ, open sockets | Deleted binaries, /tmp execution, reverse shells, miners, name masquerade |
@@ -414,6 +415,17 @@ grep -h '"is_suspicious": true' /tmp/evidence/*.json | wc -l
 | 10 | `10_containers.sh` | Containers | Docker/Podman containers, images, networks, namespaces | Privileged containers, host mounts, dangerous caps, unnamed images |
 | 11 | `11_threat_hunt.sh` | Threat Hunt | Web roots, miner processes/binaries, rootkit paths, named pipes, ELF binaries | Webshells, miners, Diamorphine GID, reverse shell tools, package tampering |
 | 12 | `12_ai_detection.sh` | AI/LLM | LLM processes, model files, API listeners, GPU usage, AI-gen scripts | Covert LLM on servers, models in /tmp, AI brute force, prompt injection |
+| 13 | `13_packet_capture.sh` | Network capture | **Opt-in** (`--with-pcap`): timed PCAP via tcpdump/dumpcap/tshark + live connection snapshot | Live C2/backdoor ports in active connections |
+
+### Standalone Acquisition Tools (deliberate, never auto-run)
+
+| Tool | Purpose |
+|---|---|
+| `Scripts/00_memory.sh --full-memory` | Full RAM capture via AVML, LiME, or /proc/kcore with SHA256 |
+| `Tools/disk_acquire.sh` | Forensic disk imaging (dcfldd/dc3dd/dd) with before/after SHA256 verification + acquisition log |
+
+Together these cover the three classic forensic pillars alongside live triage:
+**memory** (collector 00 / `--full-memory`), **network capture** (collector 13 / `--with-pcap`), and **disk imaging** (`disk_acquire.sh`).
 
 ---
 
@@ -970,6 +982,26 @@ nsenter -t $(docker inspect --format '{{.State.Pid}}' <container_id>) \
 ---
 
 ## Changelog
+
+### v1.1.0 — June 2026 (Gap-closing + cross-distro hardening)
+
+**New collectors (closing the memory / network / disk gaps):**
+- `00_memory.sh` — runs FIRST (RFC 3227): memory stats, RWX/anonymous-exec memory maps (injection), `/dev/shm`+tmpfs inventory, deleted-but-open files, plus optional full RAM image via AVML/LiME/`/proc/kcore` (`--full-memory`)
+- `13_packet_capture.sh` — opt-in (`--with-pcap`) timed PCAP via tcpdump/dumpcap/tshark, with a live connection snapshot fallback
+- `Tools/disk_acquire.sh` — forensic disk imaging (dcfldd → dc3dd → dd) with before/after SHA256 verification and a chain-of-custody acquisition log
+
+**Cross-distro compatibility hardening (old RHEL → Alpine/BusyBox → latest):**
+- Added portable helpers: `stat_size`, `stat_perms`, `stat_owner`, `is_elf_file`, `ps_all`, `python_cmd` (GNU → BSD → BusyBox → /proc fallbacks)
+- Fixed gawk-only `and()` promiscuous-interface check → bash arithmetic
+- Fixed `comm <(...)` process substitution (no `/dev/fd` on minimal containers) → temp-file diff
+- Replaced GNU-only `\b` / `\s` regex (matched literally on BusyBox) with `[[:space:]]` / explicit boundaries across all detection patterns
+- Replaced GNU-only `find -perm /MODE` and `-executable` with BusyBox-safe `-perm -MODE`
+- Guarded `ps aux --sort` / `ps -elf` (procps-only) with `ps_all` fallback for BusyBox/toybox
+- `last`/`lastb` now fall back from util-linux `-F -w` flags to bare invocation
+- Report + IOC tools now accept `python` as well as `python3`
+
+**Critical bug fix:**
+- `json_escape` perl fallback used `s/\b/\\b/g` — `\b` is a regex *word boundary*, not a backspace, so it injected `\x08` bytes throughout every string and corrupted all evidence text on any system without python3. Now correctly matches `\x08`. Verified clean on both python and perl paths.
 
 ### v1.0.0 — May 2026 (Initial Release)
 

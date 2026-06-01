@@ -53,8 +53,10 @@ _id() { _seq=$((_seq+1)); printf 'FILE-%03d' "$_seq"; }
 
 # ── SECTION 1: SUID/SGID BINARIES ────────────────────────────────────────────
 log_info "Scanning for SUID/SGID binaries..."
-_suid_list=$(find / -xdev -perm /4000 -type f 2>/dev/null | sort)
-_sgid_list=$(find / -xdev -perm /2000 -type f 2>/dev/null | sort)
+# Use -perm -4000 ("all of these bits set") which is what we want AND is
+# supported by busybox find (busybox does NOT support -perm /4000 any-bits form)
+_suid_list=$(find / -xdev -type f -perm -4000 2>/dev/null | sort)
+_sgid_list=$(find / -xdev -type f -perm -2000 2>/dev/null | sort)
 _suid_count=$(printf '%s' "$_suid_list" | grep -c . || echo 0)
 
 add_finding "$(_id)" "$CAT" "suid_binaries" \
@@ -180,7 +182,8 @@ fi
 
 # ── SECTION 7: EXECUTABLES IN /tmp, /dev/shm, /var/tmp ───────────────────────
 log_info "Scanning staging directories for executables..."
-_exec_tmp=$(find /tmp /var/tmp /dev/shm -type f -executable 2>/dev/null)
+# Use -perm -111 (any execute bit) instead of GNU-only -executable (absent in busybox)
+_exec_tmp=$(find /tmp /var/tmp /dev/shm -type f -perm -100 2>/dev/null)
 if [ -n "$_exec_tmp" ]; then
     add_finding "$(_id)" "$CAT" "executables_in_tmp" \
         "Executable files in staging directories" "true" "critical" \

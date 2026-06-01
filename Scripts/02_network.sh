@@ -78,7 +78,7 @@ add_finding "$(_id)" "$CAT" "listening_ports" \
 # Parse and flag suspicious listening ports
 while IFS= read -r _line; do
     [ -z "$_line" ] && continue
-    _port=$(printf '%s' "$_line" | grep -oE ':[0-9]+\s' | head -1 | tr -d ': ')
+    _port=$(printf '%s' "$_line" | grep -oE ':[0-9]+[[:space:]]' | head -1 | tr -d ': ')
     [ -z "$_port" ] && continue
     if _is_suspicious_port "$_port"; then
         add_finding "$(_id)" "$CAT" "suspicious_port" \
@@ -207,7 +207,7 @@ while IFS= read -r _hline; do
     _hip=$(printf '%s' "$_hline" | awk '{print $1}')
     _hnames=$(printf '%s' "$_hline" | cut -d' ' -f2-)
     # localhost pointing anywhere other than 127.x or ::1
-    if printf '%s' "$_hnames" | grep -qE '(^|\s)localhost(\s|$)'; then
+    if printf '%s' "$_hnames" | grep -qE '(^|[[:space:]])localhost([[:space:]]|$)'; then
         if ! printf '%s' "$_hip" | grep -qE '^(127\.|::1)'; then
             _hosts_suspicious="${_hosts_suspicious}${_hline}|"
         fi
@@ -263,9 +263,17 @@ if [ -r /proc/net/dev ]; then
         [ -r "$_iface_dir" ] || continue
         _iface=$(basename "$(dirname "$_iface_dir")")
         _flags=$(cat "$_iface_dir" 2>/dev/null)
-        # IFF_PROMISC = 0x100
-        _promisc_set=$(printf '%d' "$(printf '%s' "${_flags:-0}" | tr -d '0x')" 2>/dev/null | \
-            awk '{print and($1, 256) ? "yes" : "no"}' 2>/dev/null || echo "no")
+        # IFF_PROMISC = 0x100. flags file holds a hex string e.g. 0x1003.
+        # Use bash arithmetic (handles 0x natively) -- avoids gawk-only and().
+        _flags="${_flags:-0}"
+        _promisc_set="no"
+        case "$_flags" in
+            0x*|[0-9]*)
+                if [ $(( _flags & 256 )) -ne 0 ] 2>/dev/null; then
+                    _promisc_set="yes"
+                fi
+                ;;
+        esac
         if [ "$_promisc_set" = "yes" ]; then
             _promisc="${_promisc}${_iface} "
         fi

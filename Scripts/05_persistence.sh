@@ -56,7 +56,7 @@ _cron_suspicious() {
     local line="$1"
     # Encoded payloads, wget/curl piping to shell, base64 decode, /tmp execution
     printf '%s' "$line" | grep -qiE \
-        '(base64\s+-d|base64\s+--decode|wget\s+.*(|sh|bash|python)|curl\s+.*(|sh|bash)|/tmp/[a-zA-Z]|/dev/shm/|bash\s+-[ic]\s+|python[23]?\s+-c|perl\s+-e|eval\s+\$|echo\s+.*\|\s*bash|\|\s*sh\s*$)'
+        '(base64[[:space:]]+-d|base64[[:space:]]+--decode|wget[[:space:]]+.*(|sh|bash|python)|curl[[:space:]]+.*(|sh|bash)|/tmp/[a-zA-Z]|/dev/shm/|bash[[:space:]]+-[ic][[:space:]]+|python[23]?[[:space:]]+-c|perl[[:space:]]+-e|eval[[:space:]]+\$|echo[[:space:]]+.*\|[[:space:]]*bash|\|[[:space:]]*sh[[:space:]]*$)'
 }
 
 # ── SECTION 1: SYSTEM CRONTABS ───────────────────────────────────────────────
@@ -217,7 +217,7 @@ for _rcf in $_rc_files; do
 
     # Check for suspicious patterns: encoded payloads, reverse connections, alias hijacking
     if printf '%s' "$_rcf_content" | grep -qiE \
-        '(base64\s+-d|wget\s+.*\|\s*(ba)?sh|curl\s+.*\|\s*(ba)?sh|/dev/tcp/|nc\s+-e|ncat\s+-e|alias\s+sudo=|alias\s+su=|export\s+PATH=.*/tmp|LD_PRELOAD=)'; then
+        '(base64[[:space:]]+-d|wget[[:space:]]+.*\|[[:space:]]*(ba)?sh|curl[[:space:]]+.*\|[[:space:]]*(ba)?sh|/dev/tcp/|nc[[:space:]]+-e|ncat[[:space:]]+-e|alias[[:space:]]+sudo=|alias[[:space:]]+su=|export[[:space:]]+PATH=.*/tmp|LD_PRELOAD=)'; then
         add_finding "$(_id)" "$CAT" "shell_rc_backdoor" \
             "Suspicious content in shell RC file: ${_rcf}" \
             "true" "critical" \
