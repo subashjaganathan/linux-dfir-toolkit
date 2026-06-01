@@ -216,7 +216,7 @@ is_tmp_execution() {
 is_reverse_shell_cmdline() {
     local cmdline="$1"
     printf '%s' "$cmdline" | grep -qiE \
-        '(/dev/tcp/|/dev/udp/|bash\s+-[il][^\s]*\s+>|mkfifo.*nc|ncat\s.*-e|nc\s+-e\s|python[23]?\s+-c\s.*socket\.connect|perl\s+-e\s.*socket|ruby\s+-rsocket|php\s+-r\s.*fsockopen|socat\s.*exec:|bash\s+>&\s*/dev/)'
+        '(/dev/tcp/|/dev/udp/|bash[[:space:]]+-[il][^[[:space:]]]*[[:space:]]+>|mkfifo.*nc|ncat[[:space:]].*-e|nc[[:space:]]+-e[[:space:]]|python[23]?[[:space:]]+-c[[:space:]].*socket\.connect|perl[[:space:]]+-e[[:space:]].*socket|ruby[[:space:]]+-rsocket|php[[:space:]]+-r[[:space:]].*fsockopen|socat[[:space:]].*exec:|bash[[:space:]]+>&[[:space:]]*/dev/)'
 }
 
 # =============================================================================
@@ -302,22 +302,22 @@ check_webshell_patterns() {
 
     # PHP: eval(base64_decode...), system($_GET/POST/REQUEST), preg_replace /e
     grep -qiE \
-        '(eval\s*\(\s*(base64_decode|str_rot13|gzinflate|gzuncompress|rawurldecode)\s*\(|system\s*\(\s*\$_(GET|POST|REQUEST|COOKIE)|passthru\s*\(\s*\$_|shell_exec\s*\(\s*\$_|exec\s*\(\s*\$_|preg_replace\s*\([^,]*\/e[ims]*[^,]*,|assert\s*\(\s*\$_|call_user_func\s*\(\s*\$_)' \
+        '(eval[[:space:]]*\([[:space:]]*(base64_decode|str_rot13|gzinflate|gzuncompress|rawurldecode)[[:space:]]*\(|system[[:space:]]*\([[:space:]]*\$_(GET|POST|REQUEST|COOKIE)|passthru[[:space:]]*\([[:space:]]*\$_|shell_exec[[:space:]]*\([[:space:]]*\$_|exec[[:space:]]*\([[:space:]]*\$_|preg_replace[[:space:]]*\([^,]*\/e[ims]*[^,]*,|assert[[:space:]]*\([[:space:]]*\$_|call_user_func[[:space:]]*\([[:space:]]*\$_)' \
         "$file" 2>/dev/null && return 0
 
     # JSP/Java: Runtime.exec, ProcessBuilder, reflection-based exec
     grep -qiE \
-        '(Runtime\.getRuntime\(\)\.exec\s*\(|new\s+ProcessBuilder\s*\(|getParameter\s*\(\s*"cmd|Class\.forName.*getMethod.*invoke)' \
+        '(Runtime\.getRuntime\(\)\.exec[[:space:]]*\(|new[[:space:]]+ProcessBuilder[[:space:]]*\(|getParameter[[:space:]]*\([[:space:]]*"cmd|Class\.forName.*getMethod.*invoke)' \
         "$file" 2>/dev/null && return 0
 
     # ASP/ASPX: WScript.Shell, cmd.exe via CreateObject
     grep -qiE \
-        '(CreateObject\s*\(\s*"WScript\.Shell"|cmd\.exe|powershell\.exe.*-enc)' \
+        '(CreateObject[[:space:]]*\([[:space:]]*"WScript\.Shell"|cmd\.exe|powershell\.exe.*-enc)' \
         "$file" 2>/dev/null && return 0
 
     # Generic: reverse shell indicators in any interpreted file
     grep -qiE \
-        '(socket\.connect\s*\(|subprocess\.Popen.*shell\s*=\s*True|os\.system\s*\(|os\.popen\s*\()' \
+        '(socket\.connect[[:space:]]*\(|subprocess\.Popen.*shell[[:space:]]*=[[:space:]]*True|os\.system[[:space:]]*\(|os\.popen[[:space:]]*\()' \
         "$file" 2>/dev/null && return 0
 
     return 1
@@ -352,7 +352,7 @@ is_llm_model_file() {
 
     case "$file" in
         *.gguf|*.ggml|*.safetensors|*.ot|*.pth)
-            size=$(stat -c%s "$file" 2>/dev/null || stat -f%z "$file" 2>/dev/null || echo "0")
+            size=$(stat_size "$file")
             # Model files are typically >100 MB; skip small test fixtures
             awk -v s="$size" 'BEGIN { exit (s+0 > 104857600) ? 0 : 1 }' && return 0
             ;;
@@ -363,7 +363,7 @@ is_llm_model_file() {
 is_llm_process() {
     local cmdline="$1"
     printf '%s' "$cmdline" | grep -qiE \
-        '(ollama\s|llama\.cpp|llama-server|llama-cpp|localai|koboldcpp|text-generation-webui|oobabooga|lmstudio|vllm\s|triton-inference|tgi\s|deepspeed|accelerate.*inference|stable-diffusion)'
+        '(ollama[[:space:]]|llama\.cpp|llama-server|llama-cpp|localai|koboldcpp|text-generation-webui|oobabooga|lmstudio|vllm[[:space:]]|triton-inference|tgi[[:space:]]|deepspeed|accelerate.*inference|stable-diffusion)'
 }
 
 # AI-assisted credential attack: >100 unique usernames tried suggests AI wordlist

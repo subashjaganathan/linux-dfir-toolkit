@@ -113,7 +113,7 @@ done
 log_info "Hunting for crypto miners..."
 
 # Check running processes
-_miner_procs=$(ps aux 2>/dev/null | grep -iE '(xmrig|xmr-stak|minerd|cpuminer|ccminer|cryptonight|kdevtmpfsi|kswapd0\s)' | grep -v grep)
+_miner_procs=$(ps_all 2>/dev/null | grep -iE '(xmrig|xmr-stak|minerd|cpuminer|ccminer|cryptonight|kdevtmpfsi|kswapd0[[:space:]])' | grep -v grep)
 if [ -n "$_miner_procs" ]; then
     add_finding "$(_id)" "$CAT" "running_miner" \
         "Crypto miner process detected in process list" "true" "critical" \
@@ -135,9 +135,9 @@ fi
 # Check network connections to mining pools (stratum+tcp ports: 3333, 4444, 5555, 7777, 14444, 45700)
 _mining_conns=""
 if cmd_available ss; then
-    _mining_conns=$(ss -tnup 2>/dev/null | grep -E ':(3333|4444|5555|7777|14444|45700)\s' | grep -v LISTEN)
+    _mining_conns=$(ss -tnup 2>/dev/null | grep -E ':(3333|4444|5555|7777|14444|45700)[[:space:]]' | grep -v LISTEN)
 elif cmd_available netstat; then
-    _mining_conns=$(netstat -tnup 2>/dev/null | grep -E ':(3333|4444|5555|7777|14444|45700)\s')
+    _mining_conns=$(netstat -tnup 2>/dev/null | grep -E ':(3333|4444|5555|7777|14444|45700)[[:space:]]')
 fi
 if [ -n "$_mining_conns" ]; then
     add_finding "$(_id)" "$CAT" "mining_pool_connection" \
@@ -146,8 +146,13 @@ if [ -n "$_mining_conns" ]; then
         "T1496,T1071"
 fi
 
-# High CPU processes (potential miner)
-_high_cpu=$(ps aux --sort=-%cpu 2>/dev/null | awk 'NR>1 && $3 > 80 {print $0}' | head -5)
+# High CPU processes (potential miner). --sort is procps-only; guard with a
+# probe and parse the %CPU column from a BSD-style listing, else skip.
+if ps aux >/dev/null 2>&1; then
+    _high_cpu=$(ps aux 2>/dev/null | awk 'NR>1 && ($3+0) > 80 {print $0}' | head -5)
+else
+    _high_cpu=""
+fi
 if [ -n "$_high_cpu" ]; then
     add_finding "$(_id)" "$CAT" "high_cpu_process" \
         "Process using >80% CPU (possible miner)" "true" "medium" \
@@ -222,7 +227,7 @@ fi
 
 # ── SECTION 6: SUSPICIOUS CRON/SYSTEMD NETWORK CALLERS ───────────────────────
 log_info "Hunting network-calling scheduled tasks..."
-_cron_network=$(grep -r -iE '(wget|curl|nc\s|ncat\s|/dev/tcp)' \
+_cron_network=$(grep -r -iE '(wget|curl|nc[[:space:]]|ncat[[:space:]]|/dev/tcp)' \
     /etc/cron* /var/spool/cron* 2>/dev/null | grep -v '^#' | head -20)
 if [ -n "$_cron_network" ]; then
     add_finding "$(_id)" "$CAT" "cron_network_caller" \
@@ -237,8 +242,8 @@ if cmd_available find; then
     _recent_elf=$(find /tmp /var/tmp /dev/shm /home -type f -newer /etc/passwd 2>/dev/null | \
         while IFS= read -r _f; do
             [ -r "$_f" ] || continue
-            # Check ELF magic bytes
-            head -c 4 "$_f" 2>/dev/null | grep -q $'\x7fELF' && printf '%s\n' "$_f"
+            # Check ELF magic via od (portable; no binary grep / bash-only quoting)
+            is_elf_file "$_f" && printf '%s\n' "$_f"
         done | head -10)
     if [ -n "$_recent_elf" ]; then
         add_finding "$(_id)" "$CAT" "recent_elf_binaries" \

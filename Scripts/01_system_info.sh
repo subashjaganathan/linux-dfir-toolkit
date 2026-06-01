@@ -329,8 +329,22 @@ if [ "$IS_ROOT" = "1" ] && [ -r /proc/1/environ ]; then
     _pid1_env=$(tr '\0' '\n' < /proc/1/environ 2>/dev/null | sort)
     _pid1_suspicious="false"
 
-    # Check for unusual env vars in init/systemd that hint at compromise
-    if printf '%s' "$_pid1_env" | grep -qiE '(LD_PRELOAD|LD_LIBRARY_PATH=(?!/))'; then
+    # Check for unusual env vars in init/systemd that hint at compromise.
+    # ERE has no lookahead, so test the two conditions separately:
+    #   (a) any LD_PRELOAD set in PID 1, or
+    #   (b) LD_LIBRARY_PATH set to a value NOT beginning with /
+    _pid1_ld_hijack="false"
+    if printf '%s' "$_pid1_env" | grep -qE '^LD_PRELOAD='; then
+        _pid1_ld_hijack="true"
+    fi
+    _llp_val=$(printf '%s' "$_pid1_env" | grep '^LD_LIBRARY_PATH=' | head -1 | cut -d= -f2-)
+    if [ -n "$_llp_val" ]; then
+        case "$_llp_val" in
+            /*) : ;;                       # absolute path = expected
+            *)  _pid1_ld_hijack="true" ;;  # relative/empty = suspicious
+        esac
+    fi
+    if [ "$_pid1_ld_hijack" = "true" ]; then
         _pid1_suspicious="true"
         add_finding "$(_next_id)" "$COLLECTOR_CAT" "environment" \
             "LD_PRELOAD or non-standard LD_LIBRARY_PATH found in PID 1 environment -- library hijack indicator" \

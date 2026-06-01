@@ -59,7 +59,7 @@ while IFS=: read -r _uname _ _uid _ _ _home _; do
     [ -d "$_ssh_dir" ] || continue
 
     _ssh_listing=$(ls -la "$_ssh_dir" 2>/dev/null)
-    _ssh_perms=$(stat -c '%a' "$_ssh_dir" 2>/dev/null || stat -f '%Lp' "$_ssh_dir" 2>/dev/null)
+    _ssh_perms=$(stat_perms "$_ssh_dir")
 
     add_finding "$(_id)" "$CAT" "ssh_directory" \
         "SSH directory for ${_uname}: ${_ssh_dir} (perms=${_ssh_perms})" \
@@ -73,7 +73,7 @@ while IFS=: read -r _uname _ _uid _ _ _home _; do
     for _keyf in "${_ssh_dir}"/id_* "${_ssh_dir}"/identity "${_ssh_dir}"/*.pem "${_ssh_dir}"/*.key; do
         [ -f "$_keyf" ] || continue
         printf '%s' "$_keyf" | grep -qE '\.(pub)$' && continue  # skip public keys
-        _kperms=$(stat -c '%a' "$_keyf" 2>/dev/null || stat -f '%Lp' "$_keyf" 2>/dev/null)
+        _kperms=$(stat_perms "$_keyf")
         _kmeta=$(ls -la "$_keyf" 2>/dev/null)
         # Check if key is passphrase-protected (begins with 'Proc-Type: 4,ENCRYPTED' or '-----BEGIN ENCRYPTED')
         _encrypted="unknown"
@@ -131,7 +131,7 @@ while IFS=: read -r _uname _ _ _ _ _home _; do
     [ -z "$_home" ] || [ ! -d "$_home" ] && continue
     for _awsf in "${_home}/.aws/credentials" "${_home}/.aws/config"; do
         [ -f "$_awsf" ] || continue
-        _aws_perms=$(stat -c '%a' "$_awsf" 2>/dev/null)
+        _aws_perms=$(stat_perms "$_awsf")
         _aws_content=$(cat "$_awsf" 2>/dev/null)
         # Redact actual key values for safety but note presence
         _has_key=$(printf '%s' "$_aws_content" | grep -c 'aws_access_key_id' || echo 0)
@@ -185,7 +185,7 @@ while IFS=: read -r _uname _ _ _ _ _home _; do
 
     # .netrc (plaintext credentials)
     if [ -f "${_home}/.netrc" ]; then
-        _netrc_perms=$(stat -c '%a' "${_home}/.netrc" 2>/dev/null)
+        _netrc_perms=$(stat_perms "${_home}/.netrc")
         add_finding "$(_id)" "$CAT" "netrc_file" \
             ".netrc (plaintext credentials) for ${_uname} (perms=${_netrc_perms})" \
             "true" "critical" \

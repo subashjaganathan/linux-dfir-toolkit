@@ -142,7 +142,7 @@ if [ "$IS_SYSTEMD" = "1" ] && cmd_available journalctl; then
 
     # Check for journal rotation/gaps (log tampering)
     _journal_boots=$(_run 'journalctl --list-boots --no-pager')
-    _boot_count=$(printf '%s' "$_journal_boots" | grep -c '^\s*[-0-9]' || echo 0)
+    _boot_count=$(printf '%s' "$_journal_boots" | grep -c '^[[:space:]]*[-0-9]' || echo 0)
     add_finding "$(_id)" "$CAT" "journal_boots" \
         "Journal boot records: ${_boot_count} boots recorded" "false" "info" \
         "$(printf '{"boot_count":%s,"boots":"%s"}' \
@@ -195,7 +195,7 @@ while IFS=: read -r _uname _ _ _ _ _home _shell; do
 
         # Scan history for sensitive commands
         _sensitive=$(printf '%s' "$_hist_content" | \
-            grep -iE '(wget\s+.*\|\s*(sh|bash)|curl\s+.*\|\s*(sh|bash)|nc\s+-e|/dev/tcp/|base64\s+-d|openssl\s+enc|ssh.*-R\s|chmod\s+[47][57][57]|rm\s+-rf\s+/var/log|history\s+-c|unset\s+HISTFILE|HISTFILESIZE=0|passwd\s+root|visudo)' | \
+            grep -iE '(wget[[:space:]]+.*\|[[:space:]]*(sh|bash)|curl[[:space:]]+.*\|[[:space:]]*(sh|bash)|nc[[:space:]]+-e|/dev/tcp/|base64[[:space:]]+-d|openssl[[:space:]]+enc|ssh.*-R[[:space:]]|chmod[[:space:]]+[47][57][57]|rm[[:space:]]+-rf[[:space:]]+/var/log|history[[:space:]]+-c|unset[[:space:]]+HISTFILE|HISTFILESIZE=0|passwd[[:space:]]+root|visudo)' | \
             head -20)
         if [ -n "$_sensitive" ]; then
             add_finding "$(_id)" "$CAT" "suspicious_history" \
@@ -208,7 +208,7 @@ while IFS=: read -r _uname _ _ _ _ _home _shell; do
 
         # Credentials in history
         _hist_creds=$(printf '%s' "$_hist_content" | \
-            grep -iE '(-p\s*[A-Za-z0-9!@#$%^&*]+|-password\s*[A-Za-z0-9]+|AWS_SECRET|api_key=|token=)' | \
+            grep -iE '(-p[[:space:]]*[A-Za-z0-9!@#$%^&*]+|-password[[:space:]]*[A-Za-z0-9]+|AWS_SECRET|api_key=|token=)' | \
             head -10)
         if [ -n "$_hist_creds" ]; then
             add_finding "$(_id)" "$CAT" "creds_in_history" \
@@ -223,9 +223,17 @@ done < /etc/passwd 2>/dev/null
 
 # ── SECTION 4: WTMP / BTMP / UTMP ────────────────────────────────────────────
 log_info "Collecting wtmp/btmp/utmp..."
-_last_full=$(_run 'last -F -w')
+# util-linux flags -F -w; busybox 'last' lacks them -- fall back to bare last
+_last_full=""
+if cmd_available last; then
+    _last_full=$(last -F -w 2>/dev/null) || _last_full=""
+    [ -z "$_last_full" ] && _last_full=$(last 2>/dev/null)
+fi
 _lastb_full=""
-[ "$IS_ROOT" = "1" ] && cmd_available lastb && _lastb_full=$(_run 'lastb -F -w -n 1000')
+if [ "$IS_ROOT" = "1" ] && cmd_available lastb; then
+    _lastb_full=$(lastb -F -w -n 1000 2>/dev/null) || _lastb_full=""
+    [ -z "$_lastb_full" ] && _lastb_full=$(lastb 2>/dev/null | head -1000)
+fi
 
 add_finding "$(_id)" "$CAT" "wtmp_btmp" \
     "wtmp/btmp login records captured" "false" "info" \
@@ -251,7 +259,7 @@ if [ -n "$_sudo_log" ]; then
 
     # Sudo commands that write to sensitive locations
     _sudo_dangerous=$(printf '%s' "$_sudo_log" | \
-        grep -iE 'COMMAND.*(chmod\s+[47]|chown\s+root|/etc/passwd|/etc/shadow|/etc/sudoers|iptables.*-F|ufw\s+disable|setenforce\s+0|aa-teardown)')
+        grep -iE 'COMMAND.*(chmod[[:space:]]+[47]|chown[[:space:]]+root|/etc/passwd|/etc/shadow|/etc/sudoers|iptables.*-F|ufw[[:space:]]+disable|setenforce[[:space:]]+0|aa-teardown)')
     if [ -n "$_sudo_dangerous" ]; then
         add_finding "$(_id)" "$CAT" "dangerous_sudo_commands" \
             "Dangerous sudo commands detected in logs" "true" "high" \
