@@ -318,18 +318,35 @@ for name, friendly in ROSTER:
 H.append('</div>')
 
 # ---- Evidence File Inventory (with SHA256) ----
-H.append('<div class="section" id="evidence"><h2>Evidence File Inventory</h2><table>'
-         '<tr><th>File</th><th>Size (bytes)</th><th>SHA256</th></tr>')
-for jf in sorted(glob.glob(os.path.join(evidence_dir, '*'))):
-    if not os.path.isfile(jf): continue
-    if jf.endswith('.html'): continue
-    try:
-        sz = os.path.getsize(jf)
-        h = hashlib.sha256(open(jf,'rb').read()).hexdigest()
-    except Exception:
-        sz = 0; h = 'unavailable'
-    H.append(f'<tr><td>{html.escape(os.path.basename(jf))}</td><td>{sz}</td>'
-             f'<td style="font-family:monospace;font-size:0.72em">{h}</td></tr>')
+# Recurse the whole evidence tree so ALL artifacts are listed -- including the
+# /var/log archive (RawLogs_), packet capture (PCAP_), RAM image (RAM_), and
+# preserved malware (Artifacts_) that live in subdirectories. Very large raw
+# images are listed with size but hashed lazily (skip-hash above a threshold to
+# keep report generation fast; their own collector JSON already records a hash).
+HASH_LIMIT = 256 * 1024 * 1024   # 256 MB
+inv_rows = []
+for root, dirs, files in os.walk(evidence_dir):
+    for name in files:
+        fp = os.path.join(root, name)
+        if fp.endswith('.html'):
+            continue
+        rel = os.path.relpath(fp, evidence_dir)
+        try:
+            sz = os.path.getsize(fp)
+            if sz <= HASH_LIMIT:
+                h = hashlib.sha256(open(fp, 'rb').read()).hexdigest()
+            else:
+                h = 'not-hashed-here (large; hash in collector JSON)'
+        except Exception:
+            sz = 0; h = 'unavailable'
+        inv_rows.append((rel, sz, h))
+inv_rows.sort()
+H.append(f'<div class="section" id="evidence"><h2>Evidence File Inventory</h2>'
+         f'<p style="color:#94a3b8;font-size:0.85em">{len(inv_rows)} files preserved in the evidence set (recursive).</p>'
+         '<table><tr><th>File (relative path)</th><th>Size (bytes)</th><th>SHA256</th></tr>')
+for rel, sz, h in inv_rows:
+    H.append(f'<tr><td>{html.escape(rel)}</td><td>{sz}</td>'
+             f'<td style="font-family:monospace;font-size:0.72em">{html.escape(h)}</td></tr>')
 H.append('</table></div>')
 
 # ---- Footer (author credit: Subash J only) ----
