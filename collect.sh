@@ -16,7 +16,7 @@
 
 set -u
 
-TOOLKIT_VERSION="1.4.2"
+TOOLKIT_VERSION="1.5.0"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TOOLS_DIR="${SCRIPT_DIR}/Tools"
 SCRIPTS_DIR="${SCRIPT_DIR}/Scripts"
@@ -54,6 +54,7 @@ _ARG_WITH_PCAP=0
 _ARG_PCAP_DURATION=60
 _ARG_PRESERVE=0
 _ARG_ARCHIVE=0
+_ARG_TIMEOUT=600          # per-collector hard timeout (seconds); 0 disables
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -72,6 +73,8 @@ while [ $# -gt 0 ]; do
         --pcap-duration=*)   _ARG_PCAP_DURATION="${1#*=}"; shift ;;
         --preserve)          _ARG_PRESERVE=1;        shift   ;;
         --archive)           _ARG_ARCHIVE=1;         shift   ;;
+        --timeout)           _ARG_TIMEOUT="$2";      shift 2 ;;
+        --timeout=*)         _ARG_TIMEOUT="${1#*=}"; shift   ;;
         --debug)             export DFIR_DEBUG=1;    shift   ;;
         -h|--help)
             printf 'Usage: %s [options]\n' "$0" >&2
@@ -84,6 +87,7 @@ while [ $# -gt 0 ]; do
             printf '  --pcap-duration N  Packet capture seconds (default 60)\n' >&2
             printf '  --preserve         Copy flagged suspicious files into Artifacts/ (+SHA256)\n' >&2
             printf '  --archive          Bundle all evidence into a hashed .tar.gz for handover\n' >&2
+            printf '  --timeout N        Per-collector timeout in seconds (default 600; 0=off)\n' >&2
             printf '  --no-report        Skip HTML report generation\n' >&2
             printf '  --debug            Verbose debug logging\n' >&2
             exit 0
@@ -217,14 +221,31 @@ while IFS=: read -r _num _script _desc; do
     # Run collector; capture only stdout (the output file path).
     # Stderr (log messages) flows to terminal unchanged.
     # Subshell isolation: exit/set -e inside a collector cannot kill this runner.
-    _out_file=$(bash "$_script_path" \
-        --case "$DFIR_CASE" \
-        --investigator "$DFIR_INV" \
-        --output "$DFIR_OUTPUT" \
-        ${_extra_args:+$_extra_args} \
-        ${DFIR_DEBUG:+--debug} 2>/dev/null)
-
-    _col_exit=$?
+    # A per-collector timeout prevents one slow/hung collector (e.g. a full-disk
+    # scan on a huge filesystem) from stalling the entire collection.
+    if [ "${_ARG_TIMEOUT:-0}" -gt 0 ] 2>/dev/null && cmd_available timeout; then
+        _out_file=$(timeout "${_ARG_TIMEOUT}" bash "$_script_path" \
+            --case "$DFIR_CASE" \
+            --investigator "$DFIR_INV" \
+            --output "$DFIR_OUTPUT" \
+            ${_extra_args:+$_extra_args} \
+            ${DFIR_DEBUG:+--debug} 2>/dev/null)
+        _col_exit=$?
+        if [ "$_col_exit" -eq 124 ] || [ "$_col_exit" -eq 137 ]; then
+            log_error "  [TIMEOUT] Collector ${_num} exceeded ${_ARG_TIMEOUT}s and was terminated"
+            printf 'COLLECTOR %s: TIMEOUT (>%ss)\n' "$_num" "$_ARG_TIMEOUT" >> "$_MANIFEST"
+            _FAILED=$((_FAILED + 1))
+            continue
+        fi
+    else
+        _out_file=$(bash "$_script_path" \
+            --case "$DFIR_CASE" \
+            --investigator "$DFIR_INV" \
+            --output "$DFIR_OUTPUT" \
+            ${_extra_args:+$_extra_args} \
+            ${DFIR_DEBUG:+--debug} 2>/dev/null)
+        _col_exit=$?
+    fi
     _col_end=$(epoch_seconds)
     _col_duration=$(( _col_end - _col_start ))
 

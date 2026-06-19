@@ -132,12 +132,15 @@ if [ -n "$_miner_bins" ]; then
         "T1496"
 fi
 
-# Check network connections to mining pools (stratum+tcp ports: 3333, 4444, 5555, 7777, 14444, 45700)
+# Check connections to mining pools. Port list overridable via signatures.conf
+# (SIG_MINING_POOL_PORTS, space-separated) -> built into a regex alternation.
+_pool_ports="${SIG_MINING_POOL_PORTS:-3333 4444 5555 7777 14444 45700}"
+_pool_re=$(printf '%s' "$_pool_ports" | tr ' ' '|' | sed 's/||*/|/g; s/^|//; s/|$//')
 _mining_conns=""
 if cmd_available ss; then
-    _mining_conns=$(ss -tnup 2>/dev/null | grep -E ':(3333|4444|5555|7777|14444|45700)[[:space:]]' | grep -v LISTEN)
+    _mining_conns=$(ss -tnup 2>/dev/null | grep -E ":(${_pool_re})[[:space:]]" | grep -v LISTEN)
 elif cmd_available netstat; then
-    _mining_conns=$(netstat -tnup 2>/dev/null | grep -E ':(3333|4444|5555|7777|14444|45700)[[:space:]]')
+    _mining_conns=$(netstat -tnup 2>/dev/null | grep -E ":(${_pool_re})[[:space:]]")
 fi
 if [ -n "$_mining_conns" ]; then
     add_finding "$(_id)" "$CAT" "mining_pool_connection" \

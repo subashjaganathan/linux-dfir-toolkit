@@ -50,8 +50,8 @@ _seq=0
 _id() { _seq=$((_seq+1)); printf 'KERN-%03d' "$_seq"; }
 _run() { eval "$*" 2>/dev/null || true; }
 
-# Known rootkit module names
-_ROOTKIT_MODULES="diamorphine reptile adore azazel necurs umbreon rkbreeder enyelkm kbeast suterusu modhide modhide_hide_module"
+# Known rootkit module names (overridable via signatures.conf SIG_ROOTKIT_MODULES)
+_ROOTKIT_MODULES="${SIG_ROOTKIT_MODULES:-diamorphine reptile adore azazel necurs umbreon rkbreeder enyelkm kbeast suterusu modhide modhide_hide_module}"
 
 # -- SECTION 1: LOADED MODULES (lsmod) ----------------------------------------
 log_info "Collecting loaded kernel modules..."
@@ -184,7 +184,7 @@ if [ -r /proc/kallsyms ]; then
     # loose match should not auto-escalate to critical.
     if [ "$IS_ROOT" = "1" ]; then
         _susp_syms=$(awk '{print $3}' /proc/kallsyms 2>/dev/null | \
-            grep -iE '(diamorphine|reptile_|^azazel|rootkit_|backdoor_|hide_pid|hide_tcp|hide_file|hacked_|h4x|give_root|module_hide)' | head -10)
+            grep -iE "${SIG_ROOTKIT_SYMBOLS:-(diamorphine|reptile_|^azazel|rootkit_|backdoor_|hide_pid|hide_tcp|hide_file|hacked_|h4x|give_root|module_hide)}" | head -10)
         if [ -n "$_susp_syms" ]; then
             add_finding "$(_id)" "$CAT" "suspicious_kallsyms" \
                 "Rootkit-pattern symbol name(s) in /proc/kallsyms -- review" "true" "medium" \

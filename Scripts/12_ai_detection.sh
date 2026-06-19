@@ -173,7 +173,7 @@ log_info "Checking for LLM API listeners..."
 # Only ports that are STRONGLY LLM-specific. Generic web/dev ports (8080,8000,
 # 3000,5000,7860) are excluded -- they caused false positives on normal app and
 # dev hosts. 11434/11435 = Ollama; 1234 = LM Studio default.
-_LLM_PORTS="11434 11435 1234"
+_LLM_PORTS="${SIG_LLM_PORTS:-11434 11435 1234}"
 
 _llm_listeners=""
 if cmd_available ss; then
