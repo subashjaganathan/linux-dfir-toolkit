@@ -50,8 +50,9 @@ _seq=0
 _id() { _seq=$((_seq+1)); printf 'NET-%03d' "$_seq"; }
 _run() { eval "$*" 2>/dev/null || true; }
 
-# Suspicious port list (common C2, reverse shell, miner pools)
-_SUSPICIOUS_PORTS="4444 4445 1337 31337 6666 6667 6668 6669 1234 9999 8888 2222 4000 5555 8085 12345 54321"
+# Suspicious port list (common C2, reverse shell, miner pools).
+# Overridable via Tools/signatures.conf (SIG_SUSPICIOUS_PORTS).
+_SUSPICIOUS_PORTS="${SIG_SUSPICIOUS_PORTS:-4444 4445 1337 31337 6666 6667 6668 6669 1234 9999 8888 2222 4000 5555 8085 12345 54321}"
 
 _is_suspicious_port() {
     local port="$1"

@@ -19,12 +19,25 @@ if [ "${LIB_COMMON_LOADED:-0}" != "1" ]; then
 fi
 
 # =============================================================================
+# LOAD UPDATABLE SIGNATURES (optional override file)
+# Tools/signatures.conf lets analysts update IOCs without editing code.
+# Sourced here; if absent, the built-in defaults below remain in effect.
+# =============================================================================
+_SIG_CONF="$(cd "$(dirname "${BASH_SOURCE:-$0}")" 2>/dev/null && pwd)/signatures.conf"
+if [ -f "$_SIG_CONF" ] && [ -r "$_SIG_CONF" ]; then
+    # shellcheck source=signatures.conf
+    . "$_SIG_CONF" 2>/dev/null || true
+    [ "${DFIR_DEBUG:-0}" = "1" ] && printf '[DEBUG] Loaded signatures: %s\n' "$_SIG_CONF" >&2
+fi
+
+# =============================================================================
 # ENTROPY THRESHOLDS (two-tier design per design spec)
 #   Binary threshold  : 7.2 bits/byte  -> packed / encrypted / compressed
 #   Script threshold  : 5.5 bits/byte  -> obfuscated / base64-stuffed / AI-gen
+# Values come from signatures.conf when present, else these defaults.
 # =============================================================================
-ENTROPY_BINARY_THRESHOLD="7.2"
-ENTROPY_SCRIPT_THRESHOLD="5.5"
+ENTROPY_BINARY_THRESHOLD="${SIG_ENTROPY_BINARY_THRESHOLD:-7.2}"
+ENTROPY_SCRIPT_THRESHOLD="${SIG_ENTROPY_SCRIPT_THRESHOLD:-5.5}"
 ENTROPY_SAMPLE_BYTES=65536       # Sample first 64 KB for performance
 
 # File extensions treated as "scripts" for the lower threshold
@@ -225,16 +238,21 @@ is_reverse_shell_cmdline() {
 # =============================================================================
 is_miner_indicator() {
     local name_or_path="$1"
-    printf '%s' "$name_or_path" | grep -qiE \
-        '(xmrig|xmr-stak|minerd|cpuminer|ccminer|cgminer|cryptonight|stratum\+tcp|kswapd0$|kdevtmpfsi|\.bin/[a-f0-9]{16,}|xmr[0-9a-f]{6})'
+    # Pattern overridable via signatures.conf (SIG_MINER_NAMES). NOTE: the
+    # default regex contains {16,}; a brace inside ${VAR:-default} would close
+    # the expansion early, so set the fallback with an explicit assignment.
+    local _pat="$SIG_MINER_NAMES"
+    [ -z "$_pat" ] && _pat='(xmrig|xmr-stak|minerd|cpuminer|ccminer|cgminer|cryptonight|stratum\+tcp|kswapd0$|kdevtmpfsi|\.bin/[a-f0-9]{16,}|xmr[0-9a-f]{6})'
+    printf '%s' "$name_or_path" | grep -qiE "$_pat"
 }
 
 # =============================================================================
 # ROOTKIT TRIPWIRE FILE PATHS
 # Known artifact paths for common Linux rootkits:
 #   Azazel, Diamorphine, Reptile, Adore-ng, Necurs, Umbreon
+# Overridable via signatures.conf (SIG_ROOTKIT_TRIPWIRES); default below.
 # =============================================================================
-_ROOTKIT_TRIPWIRES="
+_ROOTKIT_TRIPWIRES="${SIG_ROOTKIT_TRIPWIRES:-"
 /usr/lib/.x
 /usr/bin/.x
 /dev/ttyop
@@ -256,7 +274,7 @@ _ROOTKIT_TRIPWIRES="
 /tmp/.X11-unix/.X99
 /dev/shm/.X
 /usr/lib64/libprocps.so
-"
+"}"
 
 check_rootkit_tripwires() {
     # Prints comma-separated list of present tripwire paths (empty if none)
