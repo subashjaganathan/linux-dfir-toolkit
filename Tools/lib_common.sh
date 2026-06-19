@@ -15,7 +15,18 @@
 [ "${LIB_COMMON_LOADED:-0}" = "1" ] && return 0
 LIB_COMMON_LOADED=1
 
-TOOLKIT_VERSION="1.5.0"
+# =============================================================================
+# LOCALE NORMALIZATION
+# Force the C locale so that date output, sort collation, awk decimal point,
+# and grep character classes behave IDENTICALLY regardless of the target host's
+# language/region settings. On a non-English server, parsing of `last`, month
+# names, and floating-point entropy math can otherwise differ and break
+# detections. C locale makes all parsing deterministic and reproducible.
+# =============================================================================
+export LC_ALL=C
+export LANG=C
+
+TOOLKIT_VERSION="1.6.0"
 TOOLKIT_NAME="Linux DFIR Toolkit"
 
 # =============================================================================

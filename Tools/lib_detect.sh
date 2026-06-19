@@ -228,8 +228,11 @@ is_tmp_execution() {
 # =============================================================================
 is_reverse_shell_cmdline() {
     local cmdline="$1"
+    # Python branch broadened: real payloads use a socket variable
+    # (s=socket.socket(); s.connect(...)), so match python -c ... socket ...
+    # followed by connect/subprocess/pty rather than the literal socket.connect.
     printf '%s' "$cmdline" | grep -qiE \
-        '(/dev/tcp/|/dev/udp/|bash[[:space:]]+-[il][^[[:space:]]]*[[:space:]]+>|mkfifo.*nc|ncat[[:space:]].*-e|nc[[:space:]]+-e[[:space:]]|python[23]?[[:space:]]+-c[[:space:]].*socket\.connect|perl[[:space:]]+-e[[:space:]].*socket|ruby[[:space:]]+-rsocket|php[[:space:]]+-r[[:space:]].*fsockopen|socat[[:space:]].*exec:|bash[[:space:]]+>&[[:space:]]*/dev/)'
+        '(/dev/tcp/|/dev/udp/|bash[[:space:]]+-[il][^[[:space:]]]*[[:space:]]+>|mkfifo.*nc|ncat[[:space:]].*-e|nc[[:space:]]+-e[[:space:]]|python[23]?[[:space:]]+-c.*socket.*(connect|subprocess|pty)|python[23]?[[:space:]]+-c.*socket\.connect|perl[[:space:]]+-e[[:space:]].*socket|ruby[[:space:]]+-rsocket|php[[:space:]]+-r[[:space:]].*fsockopen|socat[[:space:]].*exec:|bash[[:space:]]+>&[[:space:]]*/dev/)'
 }
 
 # =============================================================================

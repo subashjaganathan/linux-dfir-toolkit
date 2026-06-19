@@ -16,7 +16,7 @@
 
 set -u
 
-TOOLKIT_VERSION="1.5.0"
+TOOLKIT_VERSION="1.6.0"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TOOLS_DIR="${SCRIPT_DIR}/Tools"
 SCRIPTS_DIR="${SCRIPT_DIR}/Scripts"
@@ -145,6 +145,24 @@ _MANIFEST="${DFIR_OUTPUT}/COLLECTION_MANIFEST_${DFIR_CASE}.txt"
     printf '               to target files; all output is written only to the\n'
     printf '               investigator-specified output directory.\n'
 } > "$_MANIFEST"
+
+# Record the toolkit's OWN script hashes in the manifest so each collection
+# self-documents the exact tool state that produced the evidence (defensibility).
+{
+    printf '\n--- TOOLKIT INTEGRITY (SHA256 of tool scripts at run time) ---\n'
+    find "$SCRIPT_DIR" -type f \( -name '*.sh' -o -name '*.conf' \) \
+        -not -path '*/.git/*' 2>/dev/null | sort | while IFS= read -r _tf; do
+        printf '%s  %s\n' "$(sha256_file "$_tf")" "${_tf#"$SCRIPT_DIR"/}"
+    done
+    # If a trusted manifest exists, note whether the tool verifies clean
+    if [ -f "${SCRIPT_DIR}/SHA256SUMS.toolkit" ]; then
+        if bash "${TOOLS_DIR}/verify_toolkit.sh" >/dev/null 2>&1; then
+            printf 'TOOLKIT VERIFY: PASS (matches SHA256SUMS.toolkit)\n'
+        else
+            printf 'TOOLKIT VERIFY: WARN (differs from SHA256SUMS.toolkit -- review)\n'
+        fi
+    fi
+} >> "$_MANIFEST"
 
 # =============================================================================
 # COLLECTOR REGISTRY  (RFC 3227 volatility order)
