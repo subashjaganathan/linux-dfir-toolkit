@@ -26,7 +26,7 @@ LIB_COMMON_LOADED=1
 export LC_ALL=C
 export LANG=C
 
-TOOLKIT_VERSION="1.7.0"
+TOOLKIT_VERSION="1.0.0"
 TOOLKIT_NAME="Linux DFIR Toolkit"
 
 # =============================================================================
