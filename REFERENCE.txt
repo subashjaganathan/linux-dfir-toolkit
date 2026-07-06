@@ -28,6 +28,26 @@ ORDER  SCRIPT                VOLATILITY TIER
 11     11_threat_hunt.sh     TIER 4: Threat hunt (filesystem-based)
 12     12_ai_detection.sh    TIER 4: AI/LLM indicators
 13     13_packet_capture.sh  OPT-IN: Timed PCAP (--with-pcap), blocks
+17     17_timeline.sh        TIER 3: MACB bodyfile / filesystem timeline
+
+CAPABILITY ADDITIONS (v1.x):
+  - 17_timeline.sh   : Sleuth Kit bodyfile (MACB) for mactime/Plaso super-
+                       timeline; timestomping detection (mtime<<ctime, future
+                       mtime); honors --root for dead-disk triage.
+  - 05_persistence   : now also covers PAM (pam_exec / malicious pam_*.so),
+                       udev rules with RUN/PROGRAM, per-user systemd units,
+                       XDG autostart, ~/.ssh/rc, ~/.forward pipes, git hooks.
+  - 08_kernel        : eBPF program/map enumeration via bpftool (BPFDoor-class).
+  - 11_threat_hunt   : optional YARA scan (Tools/yara_rules/*.yar or
+                       DFIR_YARA_RULES) over web roots, /tmp, /opt, /home.
+  - 03_processes     : SHA256 hash inventory of running executables (bulk
+                       VirusTotal/MISP lookup).
+  - collect.sh       : --root DIR (mounted-image / dead-disk mode, sets
+                       DFIR_ROOT); --sign (GPG-sign the manifest);
+                       --timeout N (per-collector hard timeout).
+  - Report           : Correlation Highlights (indicators shared across >=2
+                       collectors = one high-confidence incident), Forensic
+                       Timeline, and Log Collection Status sections.
 
 STANDALONE TOOLS (run deliberately, not auto-invoked by collect.sh):
        Tools/disk_acquire.sh        Forensic disk imaging (dcfldd/dc3dd/dd)

@@ -277,5 +277,32 @@ add_finding "$(_id)" "$CAT" "proc_pid_count" \
         "$_proc_pid_count" "$_ps_pid_count" "$_pid_diff")" \
     "T1014,T1057"
 
+# -- SECTION 11: eBPF PROGRAMS (modern rootkit / C2 / hiding vector) ----------
+# eBPF is increasingly used by rootkits and stealth C2 (e.g. TripleCross, BPFDoor).
+# Enumerate loaded eBPF programs and maps via bpftool when present.
+log_info "Enumerating eBPF programs/maps..."
+if cmd_available bpftool && [ "$IS_ROOT" = "1" ]; then
+    _bpf_progs=$(_run 'bpftool prog show')
+    _bpf_maps=$(_run 'bpftool map show')
+    if [ -n "$_bpf_progs" ]; then
+        _bpf_count=$(printf '%s' "$_bpf_progs" | grep -cE '^[0-9]+:' 2>/dev/null || echo 0)
+        # Programs of type kprobe/tracepoint/xdp/sockops with a named tag can be
+        # legitimate (systemd, cilium) OR stealth malware -- record for review.
+        _bpf_susp="false"
+        printf '%s' "$_bpf_progs" | grep -qiE '(bpfdoor|triplecross|rootkit|hide)' && _bpf_susp="true"
+        add_finding "$(_id)" "$CAT" "ebpf_programs" \
+            "Loaded eBPF programs: ${_bpf_count} (review -- eBPF is used by modern rootkits/C2 e.g. BPFDoor)" \
+            "$_bpf_susp" \
+            "$([ "$_bpf_susp" = "true" ] && echo "critical" || echo "low")" \
+            "$(printf '{"count":%s,"programs":"%s","maps":"%s"}' \
+                "${_bpf_count:-0}" "$(json_escape "$_bpf_progs")" "$(json_escape "$_bpf_maps")")" \
+            "T1014,T1205"
+    fi
+elif ! cmd_available bpftool; then
+    add_finding "$(_id)" "$CAT" "ebpf_programs" \
+        "bpftool not available -- eBPF program enumeration skipped (install bpftool/linux-tools for eBPF rootkit visibility)" \
+        "false" "info" '{"bpftool":false}' "T1014"
+fi
+
 _output_file=$(emit_json) || { log_error "emit_json failed in $(basename "$0")"; exit 1; }
 printf '%s\n' "$_output_file"

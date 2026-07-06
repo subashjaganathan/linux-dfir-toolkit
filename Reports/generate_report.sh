@@ -284,6 +284,40 @@ if mitre_map:
                  f'{html.escape(tech)} <span style="opacity:.8">x{cnt}</span></div>')
     H.append('</div></div>')
 
+# ---- Correlation Highlights ----
+# An indicator (IP or file path) that appears in SUSPICIOUS findings from more
+# than one collector is high-confidence -- it links separate observations into
+# a single incident (e.g. a /tmp binary flagged by files AND running in
+# processes AND beaconing in network). Surface these first.
+import re as _re
+_ip_re = _re.compile(r'\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d?\d)\b')
+_path_re = _re.compile(r'/(?:tmp|dev/shm|var/tmp|home|root|var/www|opt)/[A-Za-z0-9._/\-]{2,}')
+_ind = {}   # indicator -> set of collectors
+for f in all_findings:
+    if not f.get('is_suspicious'):
+        continue
+    coll = f.get('category', '?')
+    blob = f.get('description', '') + ' ' + json.dumps(f.get('data', {}))
+    for m in set(_ip_re.findall(blob)):
+        if m.split('.')[0] in ('127', '0', '255'):
+            continue
+        _ind.setdefault(('ip', m), set()).add(coll)
+    for m in set(_path_re.findall(blob)):
+        _ind.setdefault(('path', m), set()).add(coll)
+_correlated = sorted([(k, v) for k, v in _ind.items() if len(v) >= 2],
+                     key=lambda x: -len(x[1]))
+if _correlated:
+    H.append('<div class="section" id="correlation"><h2>Correlation Highlights</h2>'
+             '<p style="color:#94a3b8;font-size:0.9em">Indicators seen in suspicious findings '
+             'from two or more collectors -- these link separate observations into a single, '
+             'higher-confidence incident.</p>'
+             '<table><tr><th>Type</th><th>Indicator</th><th>Seen by collectors</th></tr>')
+    for (typ, val), colls in _correlated[:40]:
+        H.append(f'<tr class="suspicious"><td>{html.escape(typ.upper())}</td>'
+                 f'<td style="font-family:monospace">{html.escape(val)}</td>'
+                 f'<td>{html.escape(", ".join(sorted(colls)))}</td></tr>')
+    H.append('</table></div>')
+
 # ---- Suspicious Findings ----
 order = ['critical','high','medium','low','info']
 susp = [f for f in all_findings if f.get('is_suspicious')]

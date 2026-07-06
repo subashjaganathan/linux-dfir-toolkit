@@ -259,5 +259,55 @@ if cmd_available find; then
     fi
 fi
 
+# -- SECTION 8: YARA SCAN (optional; if yara + rules present) -----------------
+# Signature-based malware detection over high-risk directories. Uses a rules
+# file from (in order): $DFIR_YARA_RULES env, Tools/yara_rules/*.yar, or skips.
+log_info "Checking for YARA availability..."
+if cmd_available yara; then
+    _yara_rules="${DFIR_YARA_RULES:-}"
+    if [ -z "$_yara_rules" ]; then
+        _first_rule=$(ls "${TOOLKIT_ROOT}/Tools/yara_rules"/*.yar "${TOOLKIT_ROOT}/Tools/yara_rules"/*.yara 2>/dev/null | head -1)
+        [ -n "$_first_rule" ] && _yara_rules="${TOOLKIT_ROOT}/Tools/yara_rules"
+    fi
+    if [ -n "$_yara_rules" ] && [ -e "$_yara_rules" ]; then
+        log_info "Running YARA scan over high-risk directories..."
+        _yara_target=""
+        for _yd in /tmp /var/tmp /dev/shm /var/www /srv /opt /home; do
+            [ -d "$_yd" ] && _yara_target="$_yara_target $_yd"
+        done
+        # -r recursive, -f fast, timeout guarded; compile all .yar in the dir
+        _yhits=""
+        if [ -d "$_yara_rules" ]; then
+            for _rf in "$_yara_rules"/*.yar "$_yara_rules"/*.yara; do
+                [ -r "$_rf" ] || continue
+                _yhits="${_yhits}$(yara -r -f -w "$_rf" $_yara_target 2>/dev/null | head -100)
+"
+            done
+        else
+            _yhits=$(yara -r -f -w "$_yara_rules" $_yara_target 2>/dev/null | head -200)
+        fi
+        _yhits=$(printf '%s' "$_yhits" | grep -v '^$')
+        if [ -n "$_yhits" ]; then
+            _yc=$(printf '%s' "$_yhits" | grep -c .)
+            add_finding "$(_id)" "$CAT" "yara_match" \
+                "YARA rule matches: ${_yc} (signature-based malware detection)" \
+                "true" "critical" \
+                "$(printf '{"matches":"%s","rules":"%s"}' \
+                    "$(json_escape "$_yhits")" "$(json_escape "$_yara_rules")")" \
+                "T1059,T1027"
+        else
+            add_finding "$(_id)" "$CAT" "yara_scan" \
+                "YARA scan completed with no matches (rules: ${_yara_rules})" "false" "info" \
+                "$(printf '{"rules":"%s","result":"clean"}' "$(json_escape "$_yara_rules")")" "T1059"
+        fi
+    else
+        add_finding "$(_id)" "$CAT" "yara_norules" \
+            "YARA installed but no rules found -- place .yar files in Tools/yara_rules/ or set DFIR_YARA_RULES" \
+            "false" "info" '{"yara":true,"rules":false}' "T1059"
+    fi
+else
+    log_skip "yara not installed -- signature scan skipped (install yara for rule-based detection)"
+fi
+
 _output_file=$(emit_json) || { log_error "emit_json failed in $(basename "$0")"; exit 1; }
 printf '%s\n' "$_output_file"

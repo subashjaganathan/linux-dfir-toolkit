@@ -55,6 +55,8 @@ _ARG_PCAP_DURATION=60
 _ARG_PRESERVE=0
 _ARG_ARCHIVE=0
 _ARG_TIMEOUT=600          # per-collector hard timeout (seconds); 0 disables
+_ARG_ROOT=""              # mounted-image root prefix for dead-disk triage
+_ARG_SIGN=0               # GPG-sign the collection manifest
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -75,6 +77,9 @@ while [ $# -gt 0 ]; do
         --archive)           _ARG_ARCHIVE=1;         shift   ;;
         --timeout)           _ARG_TIMEOUT="$2";      shift 2 ;;
         --timeout=*)         _ARG_TIMEOUT="${1#*=}"; shift   ;;
+        --root)              _ARG_ROOT="$2";         shift 2 ;;
+        --root=*)            _ARG_ROOT="${1#*=}";    shift   ;;
+        --sign)              _ARG_SIGN=1;            shift   ;;
         --debug)             export DFIR_DEBUG=1;    shift   ;;
         -h|--help)
             printf 'Usage: %s [options]\n' "$0" >&2
@@ -88,6 +93,8 @@ while [ $# -gt 0 ]; do
             printf '  --preserve         Copy flagged suspicious files into Artifacts/ (+SHA256)\n' >&2
             printf '  --archive          Bundle all evidence into a hashed .tar.gz for handover\n' >&2
             printf '  --timeout N        Per-collector timeout in seconds (default 600; 0=off)\n' >&2
+            printf '  --root DIR         Dead-disk mode: target a mounted image root (env: DFIR_ROOT)\n' >&2
+            printf '  --sign             GPG-sign the collection manifest (needs gpg + a secret key)\n' >&2
             printf '  --no-report        Skip HTML report generation\n' >&2
             printf '  --debug            Verbose debug logging\n' >&2
             exit 0
@@ -106,6 +113,16 @@ DFIR_CASE=$(resolve_case_number "$_ARG_CASE")
 DFIR_INV=$(resolve_investigator "$_ARG_INV")
 DFIR_OUTPUT=$(resolve_output_dir "$_ARG_OUTPUT")
 export DFIR_CASE DFIR_INV DFIR_OUTPUT
+
+# Dead-disk / mounted-image mode: export DFIR_ROOT for collectors that opt in
+if [ -n "$_ARG_ROOT" ]; then
+    if [ ! -d "$_ARG_ROOT" ]; then
+        log_error "--root path is not a directory: $_ARG_ROOT"
+        exit 1
+    fi
+    export DFIR_ROOT="${_ARG_ROOT%/}"
+    log_warn "DEAD-DISK MODE: targeting mounted image root ${DFIR_ROOT} (filesystem collectors)"
+fi
 
 detect_distro
 check_privilege
@@ -183,8 +200,9 @@ ALL_COLLECTORS="
 08:08_kernel.sh:Kernel modules sysctl proc inconsistencies rootkit check
 09:09_credentials.sh:SSH keys cloud credentials secrets in history
 10:10_containers.sh:Docker Podman containers images mounts namespaces
-11:11_threat_hunt.sh:Webshells reverse shells crypto miners rootkit paths
+11:11_threat_hunt.sh:Webshells reverse shells crypto miners rootkit paths YARA
 12:12_ai_detection.sh:LLM tools model files AI-assisted attack indicators
+17:17_timeline.sh:MACB bodyfile filesystem timeline timestomping detection
 "
 # Packet capture (13) is opt-in only via --with-pcap (it blocks for the
 # capture duration), so it is NOT in the default volatility-ordered registry.
@@ -400,6 +418,20 @@ _COLLECTION_END=$(iso_timestamp)
 printf 'Completed    : %s\n' "$_COLLECTION_END" >> "$_MANIFEST"
 printf 'Collectors   : %d passed, %d failed, %d skipped\n' \
     "$_PASSED" "$_FAILED" "$_SKIPPED" >> "$_MANIFEST"
+
+# Optional: GPG-sign the manifest for authenticity (integrity is already proven
+# by the per-file SHA256; a signature adds attribution/non-repudiation).
+if [ "$_ARG_SIGN" = "1" ]; then
+    if cmd_available gpg && gpg --list-secret-keys >/dev/null 2>&1; then
+        if gpg --armor --detach-sign --output "${_MANIFEST}.asc" "$_MANIFEST" 2>/dev/null; then
+            log_info "Manifest GPG-signed: ${_MANIFEST}.asc"
+        else
+            log_warn "GPG signing failed (no default key or agent issue)"
+        fi
+    else
+        log_warn "--sign requested but gpg / a secret key is unavailable -- manifest not signed"
+    fi
+fi
 
 printf '%s\n' "============================================================" >&2
 log_info "COLLECTION COMPLETE"

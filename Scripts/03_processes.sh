@@ -259,5 +259,32 @@ else
     log_skip "Skipping per-process environment check (requires root)"
 fi
 
+# -- SECTION 6: RUNNING-EXECUTABLE HASH INVENTORY (threat-intel lookup) --------
+# SHA256 of each running process's on-disk executable, de-duplicated, in a clean
+# "hash  path" list ready for bulk VirusTotal / MISP / threat-intel lookup.
+log_info "Hashing running-process executables (for threat-intel lookup)..."
+_exe_hashes=""
+_seen_exe=""
+for _pd in /proc/[0-9]*/; do
+    _exe=$(readlink "${_pd}exe" 2>/dev/null)
+    [ -z "$_exe" ] && continue
+    case "$_exe" in *"(deleted)"*) continue ;; esac   # deleted handled elsewhere
+    [ -r "$_exe" ] || continue
+    case "$_seen_exe" in *"|${_exe}|"*) continue ;; esac  # de-dupe
+    _seen_exe="${_seen_exe}|${_exe}|"
+    _h=$(sha256_file "$_exe")
+    [ -n "$_h" ] && _exe_hashes="${_exe_hashes}${_h}  ${_exe}
+"
+done
+_exe_hashes=$(printf '%s' "$_exe_hashes" | grep -v '^$')
+if [ -n "$_exe_hashes" ]; then
+    _eh_count=$(printf '%s' "$_exe_hashes" | grep -c .)
+    add_finding "$(_id)" "$CAT" "executable_hashes" \
+        "SHA256 of ${_eh_count} unique running-process executables (submit to VirusTotal/MISP for triage)" \
+        "false" "info" \
+        "$(printf '{"count":%s,"hashes":"%s"}' "${_eh_count:-0}" "$(json_escape "$_exe_hashes")")" \
+        "T1057"
+fi
+
 _output_file=$(emit_json) || { log_error "emit_json failed in $(basename "$0")"; exit 1; }
 printf '%s\n' "$_output_file"
