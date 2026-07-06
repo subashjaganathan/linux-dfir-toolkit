@@ -1,29 +1,190 @@
 ================================================================================
-LINUX DFIR TOOLKIT v1.0.0 - COMPLETE REFERENCE
+LINUX DFIR TOOLKIT v1.6.0 - COMPLETE REFERENCE
 ================================================================================
-Standards: RFC 3227 | NIST SP 800-61 | NIST SP 800-86 | ISO 27035
+Standards: RFC 3227 | NIST SP 800-61 | NIST SP 800-86 | ISO/IEC 27037 |
+           ISO/IEC 27035 | MITRE ATT&CK
 License:   MIT
+Author:    Subash J
 
 ================================================================================
 COLLECTION ORDER (RFC 3227 - Volatility Principle)
 ================================================================================
 
 ORDER  SCRIPT                VOLATILITY TIER
-01     01_system_info.sh     TIER 1: Kernel state, CPU registers, ARP cache
+00     00_memory.sh          TIER 1: RAM, memory maps, deleted-open files
+01     01_system_info.sh     TIER 1: Kernel state, uptime, mounts, sysctl
 02     02_network.sh         TIER 1: Active network connections (change rapidly)
 03     03_processes.sh       TIER 1: Running processes (terminate on reboot)
 04     04_users.sh           TIER 2: Login state, logged-in users
 05     05_persistence.sh     TIER 2: Persistence mechanisms
 06     06_logs.sh            TIER 2: Log files (may be rotated/cleared)
+14     14_auditd.sh          TIER 2: Audit framework (execve, account, login)
+15     15_applogs.sh         TIER 2: Web/db/mail logs, lastlog, faillog, cron
+16     16_logcollect.sh      TIER 2: Complete raw /var/log preservation
 07     07_files.sh           TIER 3: Filesystem artifacts
 08     08_kernel.sh          TIER 3: Kernel modules
 09     09_credentials.sh     TIER 3: Credential files
-10     10_containers.sh      TIER 3: Container state
+10     10_containers.sh      TIER 3: Container state + container logs
 11     11_threat_hunt.sh     TIER 4: Threat hunt (filesystem-based)
 12     12_ai_detection.sh    TIER 4: AI/LLM indicators
+13     13_packet_capture.sh  OPT-IN: Timed PCAP (--with-pcap), blocks
+
+STANDALONE TOOLS (run deliberately, not auto-invoked by collect.sh):
+       Tools/disk_acquire.sh        Forensic disk imaging (dcfldd/dc3dd/dd)
+       Tools/preserve_artifacts.sh  Copy flagged malware into hashed quarantine
+       Tools/ioc_extract.sh         Extract IOCs + build forensic timeline
+       Tools/verify_toolkit.sh      Prove the tool itself was not modified
+       Tools/selftest_detections.sh Regression-test the detection logic
+       Reports/generate_report.sh   Build the self-contained HTML report
+       Tools/signatures.conf        Editable detection signatures (IOCs)
 
 ================================================================================
 SCRIPT REFERENCE
+================================================================================
+
+00_memory.sh
+------------
+Collects:
+  - /proc/meminfo, /proc/vmstat, /proc/swaps
+  - Top memory-consuming processes
+  - Writable+executable (rwx) memory mappings from /proc/*/maps (injection)
+  - /dev/shm and tmpfs contents (in-memory filesystems)
+  - Deleted-but-still-open files (recoverable only from memory)
+  - Kernel memory layout (/proc/iomem, /proc/slabinfo) as root
+  - Full RAM image with --full-memory (AVML -> LiME -> /proc/kcore), hashed
+
+Detects:
+  - Non-runtime processes with rwx memory (code injection) (T1055, T1620)
+  - Deleted-but-open files held from persistent locations (T1070.004)
+  - In-memory filesystem staging (T1564)
+
+Notes: JIT/managed runtimes (java, node, python, browsers) legitimately use
+rwx and are noted separately, not flagged. Full RAM capture requires root and
+AVML or LiME; /proc/kcore is a partial fallback. MITRE: T1055, T1620, T1003.
+
+--------------------------------------------------------------------------------
+
+14_auditd.sh
+------------
+Collects:
+  - auditd presence + running state; auditctl -s status
+  - Loaded audit rules (auditctl -l); /etc/audit config + rules.d
+  - execve events (process execution w/ full cmdline) via ausearch
+  - Account, login/session, and denied-access events via ausearch
+  - aureport summaries (auth, executables, failures, account mods)
+  - Raw tail of /var/log/audit/audit.log
+
+Detects:
+  - auditd absent / not running (visibility gap or anti-forensics) (T1562.001)
+  - No audit rules loaded (auditing effectively disabled) (T1562.001)
+  - Empty / cleared audit log (T1070)
+  - Suspicious execve (tmp execution, interpreter shells) (T1059, T1204)
+
+Notes: ausearch/aureport extraction requires root. Records a visibility-gap
+finding when auditd is not installed (common default). MITRE: T1562.001, T1070,
+T1059, T1078.
+
+--------------------------------------------------------------------------------
+
+15_applogs.sh
+-------------
+Collects:
+  - Web server logs: Apache/Nginx access + error
+  - Database logs: MySQL/MariaDB, PostgreSQL
+  - Mail logs: mail.log / maillog
+  - System: lastlog, faillog, cron log, boot.log
+  - Package history: apt/history.log, dpkg.log, dnf/yum history
+  - Cloud logs: cloud-init, cloud-init-output, waagent, amazon-ssm, GCE agent
+  - Rotated/compressed log inventory
+
+Detects:
+  - Webshell interaction in access logs (POST to script + cmd/exec) (T1505.003)
+  - Web attack patterns: traversal, LFI, SQLi, XSS, Log4Shell (T1190)
+  - Offensive-tool user-agents (sqlmap, nikto, nmap...) (T1595)
+  - Accounts with recorded login failures (faillog) (T1110)
+
+Notes: Most findings only appear if the relevant service/log exists. Some logs
+are root-only. MITRE: T1505.003, T1190, T1110, T1518, T1071.
+
+--------------------------------------------------------------------------------
+
+16_logcollect.sh
+----------------
+Collects (guarantees log completeness by preserving the whole surface):
+  - Full inventory of every file under /var/log, each with size + SHA256
+  - Complete /var/log tree as a tar.gz (perms/timestamps preserved),
+    INCLUDING all rotated and compressed logs (*.1, *.gz, *.xz)
+  - Binary login records: wtmp, btmp, lastlog, utmp (raw copies)
+  - Full journald export (journalctl -o short-iso), not just a tail
+  - Binary journald store (/var/log/journal) within the archive
+
+Detects:
+  - Zero-length core logs (possible clearing) (T1070.002)
+  - World-writable log files (tamperable by any user) (T1070, T1222)
+
+Notes: Output to RawLogs_<case>/. Requires root for complete coverage.
+MITRE: T1070.002, T1005.
+
+--------------------------------------------------------------------------------
+
+13_packet_capture.sh   (opt-in; --with-pcap)
+--------------------------------------------
+Collects:
+  - Point-in-time connection snapshot (ss/netstat) -- always
+  - Timed packet capture to .pcap via tcpdump -> dumpcap -> tshark
+  - Capture file SHA256 + metadata (duration, interface, size)
+
+Detects:
+  - Known C2/backdoor port active in the live connection snapshot (T1071, T1095)
+
+Notes: Blocks for the capture duration; requires root for capture (snapshot
+still collected as non-root). MITRE: T1040, T1071, T1095.
+
+================================================================================
+STANDALONE TOOLS REFERENCE
+================================================================================
+
+Tools/disk_acquire.sh
+  Forensic disk imaging. Read-only acquisition with SHA256 of source (before)
+  and image (after) for verification. dcfldd -> dc3dd -> dd. Writes a JSON
+  acquisition log with chain of custody. Requires root.
+  Usage: bash Tools/disk_acquire.sh --list
+         bash Tools/disk_acquire.sh --source /dev/sdX --output DIR --case ID --investigator NAME
+
+Tools/preserve_artifacts.sh
+  Reads the JSON findings and copies the ACTUAL flagged files (webshells, /tmp
+  executables, miners, rootkit artifacts) into Artifacts_<case>/ with cp -p,
+  per-file SHA256, and a preservation manifest. Invoked by collect.sh --preserve.
+
+Tools/ioc_extract.sh
+  Post-collection: extracts IPs, MD5/SHA256 hashes, domains, URLs, suspicious
+  paths, and MITRE techniques from all findings; builds IOC_*.json and a
+  unified TIMELINE_*.json. Invoked automatically by collect.sh.
+
+Tools/verify_toolkit.sh
+  Toolkit self-integrity. --generate writes a code-only SHA256SUMS.toolkit;
+  default verifies current scripts against it (flags MODIFIED/MISSING/NEW).
+  Proves the collection tool itself was not altered before it ran.
+
+Tools/selftest_detections.sh
+  Detection regression test: 21 assertions over reverse-shell, miner, tmp-exec,
+  webshell, entropy, ELF, tripwire, and sysctl detection. Exit non-zero on any
+  failure. Run after editing lib_detect.sh or signatures.conf.
+
+Reports/generate_report.sh
+  Builds the self-contained HTML incident report from all JSON evidence +
+  the collection manifest. Zero external resources (air-gap safe). Requires
+  python3 or python.
+
+Tools/signatures.conf
+  Editable detection signatures: suspicious ports, mining-pool ports, rootkit
+  module names, rootkit kallsyms patterns, miner regex, LLM ports, rootkit
+  tripwire paths, entropy thresholds. Sourced by lib_detect.sh; every value
+  falls back to a built-in default if the file is absent. Update IOCs here
+  WITHOUT editing code.
+
+================================================================================
+SCRIPT REFERENCE (ORIGINAL COLLECTORS 01-12)
 ================================================================================
 
 01_system_info.sh
