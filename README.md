@@ -96,6 +96,36 @@ xdg-open /tmp/evidence/IR_Report_*.html        # open the HTML report
 
 ---
 
+## Recommended IR run (active investigation)
+
+For a real incident, run as **root** with the full flag set so you capture the
+volatile and preservation evidence, not just logs:
+
+```bash
+sudo bash collect.sh --case IR-2026-001 --investigator "J. Smith" \
+     --output /mnt/evidence --full-memory --with-pcap --preserve --archive
+```
+
+| Flag | Adds |
+|---|---|
+| `--full-memory` | RAM image (catches fileless / in-memory attacks that leave no log) |
+| `--with-pcap` | Live network traffic capture |
+| `--preserve` | Copies flagged malicious files out with SHA256 |
+| `--archive` | One hashed `.tar.gz` of all evidence for handover |
+
+**Verify nothing was missed** (run on the target after collection):
+
+```bash
+wc -l < /mnt/evidence/RawLogs_*/varlog_inventory_*.txt   # log files captured
+find /var/log -type f | wc -l                            # log files present
+```
+
+Matching numbers are your proof that the complete `/var/log` set was preserved.
+Run as root for full coverage; as non-root, root-only sources (btmp, faillog,
+other users' history, auditd events) are skipped with SKIP notes.
+
+---
+
 ## Command-line options
 
 ```
