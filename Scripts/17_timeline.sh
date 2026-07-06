@@ -67,8 +67,16 @@ _TL_DIR="${DFIR_OUTPUT}/Timeline_${DFIR_CASE}"
 mkdir -p "$_TL_DIR" 2>/dev/null
 _BODYFILE="${_TL_DIR}/bodyfile_${DFIR_CASE}.body"
 
+# Upper bound on bodyfile entries. On hosts with very large /home or /var/www
+# an uncapped walk can produce a multi-GB bodyfile and run for a long time.
+# The cap bounds both file size and runtime (head closes the pipe, so find
+# stops walking once the limit is reached). Truncation is logged AND recorded
+# as a finding so it is never silent. Override with DFIR_TIMELINE_MAX.
+_TL_MAX="${DFIR_TIMELINE_MAX:-3000000}"
+case "$_TL_MAX" in ''|*[!0-9]*) _TL_MAX=3000000 ;; esac
+
 # -- SECTION 1: GENERATE BODYFILE (MACB) --------------------------------------
-log_info "Generating MACB bodyfile (Sleuth Kit / mactime compatible)..."
+log_info "Generating MACB bodyfile (Sleuth Kit / mactime compatible; cap ${_TL_MAX} entries)..."
 
 # GNU find -printf gives inode, perms, uid, gid, size, and epoch A/M/C times.
 # BusyBox find lacks -printf, so detect and fall back to a stat-based writer.
@@ -87,29 +95,43 @@ if [ "$_have_printf" = "yes" ]; then
         # MD5|name|inode|mode|UID|GID|size|atime|mtime|ctime|crtime
         find "$_rd" -xdev \( -type f -o -type d -o -type l \) \
             -printf '0|%p|%i|%M|%U|%G|%s|%A@|%T@|%C@|0\n' 2>/dev/null
-    done | sed 's/\.[0-9]*|/|/g' >> "$_BODYFILE" 2>/dev/null
+    done | sed 's/\.[0-9]*|/|/g' | head -n "$_TL_MAX" >> "$_BODYFILE" 2>/dev/null
 else
-    log_warn "find -printf unavailable (busybox) -- using stat fallback (slower, key files only)"
+    log_warn "find -printf unavailable (busybox) -- using stat fallback (slower)"
     for _d in $_TL_DIRS; do
         _rd=$(rp "$_d")
         [ -d "$_rd" ] || continue
-        find "$_rd" -xdev \( -type f -o -type d \) 2>/dev/null | head -20000 | while IFS= read -r _f; do
+        find "$_rd" -xdev \( -type f -o -type d \) 2>/dev/null | while IFS= read -r _f; do
             # BSD/GNU stat: name|inode|mode|uid|gid|size|atime|mtime|ctime
             stat -c '0|%n|%i|%A|%u|%g|%s|%X|%Y|%Z|0' "$_f" 2>/dev/null
-        done >> "$_BODYFILE" 2>/dev/null
-    done
+        done
+    done | head -n "$_TL_MAX" >> "$_BODYFILE" 2>/dev/null
 fi
 
 _bf_entries=$(grep -c . "$_BODYFILE" 2>/dev/null | tr -d ' ')
+_bf_entries=${_bf_entries:-0}
+
+# Record (never silently) whether the timeline was capped.
+_bf_truncated="false"
+if [ "$_bf_entries" -ge "$_TL_MAX" ] 2>/dev/null; then
+    _bf_truncated="true"
+    log_warn "Bodyfile reached cap of ${_TL_MAX} entries -- timeline is TRUNCATED (raise DFIR_TIMELINE_MAX to capture more)"
+    add_finding "$(_id)" "$CAT" "timeline_truncated" \
+        "Bodyfile reached the ${_TL_MAX}-entry cap; filesystem timeline is TRUNCATED. Re-run with a higher DFIR_TIMELINE_MAX for full coverage." \
+        "false" "medium" \
+        "$(printf '{"cap":%s,"entries":%s,"note":"set DFIR_TIMELINE_MAX to raise"}' "$_TL_MAX" "$_bf_entries")" \
+        "T1083"
+fi
 _bf_hash=$(sha256_file "$_BODYFILE")
 _bf_size=$(stat_size "$_BODYFILE")
 
 add_finding "$(_id)" "$CAT" "bodyfile" \
     "MACB bodyfile generated: ${_bf_entries} filesystem entries (feed to 'mactime -b' or Plaso)" \
     "false" "info" \
-    "$(printf '{"bodyfile":"%s","entries":%s,"size_bytes":%s,"sha256":"%s","root":"%s","format":"mactime-bodyfile"}' \
+    "$(printf '{"bodyfile":"%s","entries":%s,"size_bytes":%s,"sha256":"%s","root":"%s","truncated":%s,"cap":%s,"format":"mactime-bodyfile"}' \
         "$(json_escape "$_BODYFILE")" "${_bf_entries:-0}" "${_bf_size:-0}" \
-        "$(json_escape "$_bf_hash")" "$(json_escape "${DFIR_ROOT:-/}")")" \
+        "$(json_escape "$_bf_hash")" "$(json_escape "${DFIR_ROOT:-/}")" \
+        "$_bf_truncated" "$_TL_MAX")" \
     "T1083"
 
 # -- SECTION 2: RECENTLY MODIFIED SYSTEM PATHS (quick triage timeline) --------

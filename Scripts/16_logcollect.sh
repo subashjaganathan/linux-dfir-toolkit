@@ -80,7 +80,7 @@ while IFS= read -r _lf; do
     _file_count=$((_file_count + 1))
     _total_bytes=$((_total_bytes + ${_sz:-0}))
 done <<EOF
-$(find /var/log -type f 2>/dev/null | sort)
+$(find "$(rp /var/log)" -type f 2>/dev/null | sort)
 EOF
 
 add_finding "$(_id)" "$CAT" "varlog_inventory" \
@@ -95,7 +95,7 @@ log_info "Preserving complete /var/log tree (this captures ALL logs incl. rotate
 _varlog_archive="${_RAW_DIR}/var_log_${DFIR_CASE}.tar.gz"
 if cmd_available tar; then
     # Preserve permissions + timestamps; ignore read errors on transient files
-    tar -czpf "$_varlog_archive" -C / var/log 2>/dev/null || true
+    tar -czpf "$_varlog_archive" -C "$(rp /)" var/log 2>/dev/null || true
     if [ -s "$_varlog_archive" ]; then
         _va_hash=$(sha256_file "$_varlog_archive")
         _va_size=$(stat_size "$_varlog_archive")
@@ -119,9 +119,10 @@ _bin_dir="${_RAW_DIR}/binary_logs"
 mkdir -p "$_bin_dir" 2>/dev/null
 _bin_preserved=""
 for _bl in /var/log/wtmp /var/log/btmp /var/log/lastlog /var/run/utmp /run/utmp; do
-    [ -r "$_bl" ] || continue
+    _blp=$(rp "$_bl")
+    [ -r "$_blp" ] || continue
     _bn=$(printf '%s' "$_bl" | sed 's#/#_#g')
-    if cp -p "$_bl" "${_bin_dir}/${_bn}" 2>/dev/null; then
+    if cp -p "$_blp" "${_bin_dir}/${_bn}" 2>/dev/null; then
         _blh=$(sha256_file "${_bin_dir}/${_bn}")
         _bin_preserved="${_bin_preserved}${_bl} (sha256:${_blh});"
     fi
@@ -133,11 +134,16 @@ done
     "T1005,T1070"
 
 # -- SECTION 4: JOURNALD FULL EXPORT ------------------------------------------
-if [ "$IS_SYSTEMD" = "1" ] && cmd_available journalctl; then
+if { [ "$IS_SYSTEMD" = "1" ] || [ -n "${DFIR_ROOT:-}" ]; } && cmd_available journalctl; then
     log_info "Exporting complete journald journal..."
     _jexport="${_RAW_DIR}/journald_export_${DFIR_CASE}.txt"
-    # Full export (not just a tail) so the complete journal is preserved
-    journalctl --no-pager -o short-iso > "$_jexport" 2>/dev/null || true
+    # For dead-disk (--root), read the image's journal store directly with -D;
+    # for a live host, read the running journal. Full export (not a tail).
+    if [ -n "${DFIR_ROOT:-}" ] && [ -d "$(rp /var/log/journal)" ]; then
+        journalctl -D "$(rp /var/log/journal)" --no-pager -o short-iso > "$_jexport" 2>/dev/null || true
+    else
+        journalctl --no-pager -o short-iso > "$_jexport" 2>/dev/null || true
+    fi
     if [ -s "$_jexport" ]; then
         _jh=$(sha256_file "$_jexport")
         _jsz=$(stat_size "$_jexport")
@@ -150,7 +156,7 @@ if [ "$IS_SYSTEMD" = "1" ] && cmd_available journalctl; then
             "T1005"
     fi
     # Note whether the binary journal store is included in the archive
-    [ -d /var/log/journal ] && add_finding "$(_id)" "$CAT" "journald_binary" \
+    [ -d "$(rp /var/log/journal)" ] && add_finding "$(_id)" "$CAT" "journald_binary" \
         "Binary journald store /var/log/journal preserved within the /var/log archive" \
         "false" "info" '{"path":"/var/log/journal"}' "T1005"
 fi
@@ -176,24 +182,24 @@ _LOG_SOURCES="/var/log/auth.log /var/log/secure /var/log/syslog /var/log/message
 
 _status_rows=""
 _stat_collected=0; _stat_unreadable=0; _stat_absent=0
-while IFS= read -r _src; do
+# Iterate one path per token. The source list is whitespace-separated (spaces
+# and newlines); word-splitting handles both. Log paths contain no spaces, so
+# this is safe and correct (an earlier line-based read glued paths together).
+for _src in $_LOG_SOURCES; do
     [ -z "$_src" ] && continue
-    _src=$(printf '%s' "$_src" | tr -d ' ')
-    [ -z "$_src" ] && continue
-    if [ ! -e "$_src" ]; then
+    _srcp=$(rp "$_src")
+    if [ ! -e "$_srcp" ]; then
         _status_rows="${_status_rows}${_src}|ABSENT|0;"
         _stat_absent=$((_stat_absent + 1))
-    elif [ -r "$_src" ]; then
-        _sz=$(stat_size "$_src")
+    elif [ -r "$_srcp" ]; then
+        _sz=$(stat_size "$_srcp")
         _status_rows="${_status_rows}${_src}|COLLECTED|${_sz:-0};"
         _stat_collected=$((_stat_collected + 1))
     else
         _status_rows="${_status_rows}${_src}|UNREADABLE|0;"
         _stat_unreadable=$((_stat_unreadable + 1))
     fi
-done <<EOF
-$_LOG_SOURCES
-EOF
+done
 
 add_finding "$(_id)" "$CAT" "log_source_status" \
     "Log source collection status: ${_stat_collected} collected, ${_stat_unreadable} unreadable (failed), ${_stat_absent} absent/not-present" \
@@ -210,8 +216,9 @@ log_info "Checking core logs for clearing/tamper indicators..."
 _zeroed=""
 for _core in /var/log/auth.log /var/log/secure /var/log/syslog /var/log/messages \
              /var/log/wtmp /var/log/btmp; do
-    [ -f "$_core" ] || continue
-    _csz=$(stat_size "$_core")
+    _corep=$(rp "$_core")
+    [ -f "$_corep" ] || continue
+    _csz=$(stat_size "$_corep")
     [ "${_csz:-0}" -eq 0 ] 2>/dev/null && _zeroed="${_zeroed}${_core};"
 done
 if [ -n "$_zeroed" ]; then
@@ -223,7 +230,7 @@ if [ -n "$_zeroed" ]; then
 fi
 
 # World-writable log files (tamperable by any user)
-_ww_logs=$(find /var/log -type f -perm -o+w 2>/dev/null | head -50)
+_ww_logs=$(find "$(rp /var/log)" -type f -perm -o+w 2>/dev/null | head -50)
 if [ -n "$_ww_logs" ]; then
     add_finding "$(_id)" "$CAT" "world_writable_log" \
         "World-writable log file(s) in /var/log -- can be tampered by any user" \
