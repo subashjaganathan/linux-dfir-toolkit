@@ -155,6 +155,55 @@ if [ "$IS_SYSTEMD" = "1" ] && cmd_available journalctl; then
         "false" "info" '{"path":"/var/log/journal"}' "T1005"
 fi
 
+# -- SECTION 4b: PER-SOURCE LOG COLLECTION STATUS -----------------------------
+# Authoritative "collected vs failed" record for the standard IR log sources.
+# For each canonical source: COLLECTED (present + readable, with size),
+# UNREADABLE (present but permission denied -- a real failure), or
+# ABSENT (not on this host -- expected, not a failure). Rendered as a table
+# in the HTML report so the analyst sees exactly what was and was not captured.
+log_info "Recording per-source log collection status..."
+_LOG_SOURCES="/var/log/auth.log /var/log/secure /var/log/syslog /var/log/messages
+/var/log/kern.log /var/log/daemon.log /var/log/user.log /var/log/audit/audit.log
+/var/log/wtmp /var/log/btmp /var/log/lastlog /var/log/faillog
+/var/log/cron /var/log/cron.log /var/log/boot.log
+/var/log/mail.log /var/log/maillog
+/var/log/dpkg.log /var/log/apt/history.log /var/log/dnf.log /var/log/yum.log
+/var/log/apache2/access.log /var/log/apache2/error.log
+/var/log/nginx/access.log /var/log/nginx/error.log
+/var/log/mysql/error.log /var/log/mariadb/mariadb.log
+/var/log/cloud-init.log /var/log/cloud-init-output.log
+/var/log/journal /run/log/journal"
+
+_status_rows=""
+_stat_collected=0; _stat_unreadable=0; _stat_absent=0
+while IFS= read -r _src; do
+    [ -z "$_src" ] && continue
+    _src=$(printf '%s' "$_src" | tr -d ' ')
+    [ -z "$_src" ] && continue
+    if [ ! -e "$_src" ]; then
+        _status_rows="${_status_rows}${_src}|ABSENT|0;"
+        _stat_absent=$((_stat_absent + 1))
+    elif [ -r "$_src" ]; then
+        _sz=$(stat_size "$_src")
+        _status_rows="${_status_rows}${_src}|COLLECTED|${_sz:-0};"
+        _stat_collected=$((_stat_collected + 1))
+    else
+        _status_rows="${_status_rows}${_src}|UNREADABLE|0;"
+        _stat_unreadable=$((_stat_unreadable + 1))
+    fi
+done <<EOF
+$_LOG_SOURCES
+EOF
+
+add_finding "$(_id)" "$CAT" "log_source_status" \
+    "Log source collection status: ${_stat_collected} collected, ${_stat_unreadable} unreadable (failed), ${_stat_absent} absent/not-present" \
+    "$([ "$_stat_unreadable" -gt 0 ] && echo true || echo false)" \
+    "$([ "$_stat_unreadable" -gt 0 ] && echo "medium" || echo "info")" \
+    "$(printf '{"collected":%d,"unreadable":%d,"absent":%d,"sources":"%s"}' \
+        "$_stat_collected" "$_stat_unreadable" "$_stat_absent" \
+        "$(json_escape "${_status_rows%;}")")" \
+    "T1005,T1070"
+
 # -- SECTION 5: LOG TAMPER INDICATORS -----------------------------------------
 log_info "Checking core logs for clearing/tamper indicators..."
 # Zero-length core logs that normally have content can indicate clearing.

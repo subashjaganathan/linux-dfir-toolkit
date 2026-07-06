@@ -300,6 +300,75 @@ else:
     H.append('<div class="section"><h2>Suspicious Findings</h2><div class="card">'
              'No suspicious indicators were flagged in this collection.</div></div>')
 
+# ---- Log Collection Status (from 16_logcollect log_source_status finding) ----
+_log_status = None
+lc = collectors.get('logcollect')
+if lc:
+    for f in lc.get('findings', []):
+        if f.get('subcategory') == 'log_source_status':
+            _log_status = f.get('data', {})
+            break
+if _log_status and _log_status.get('sources'):
+    coll = _log_status.get('collected', 0)
+    unr  = _log_status.get('unreadable', 0)
+    absent = _log_status.get('absent', 0)
+    H.append('<div class="section" id="logstatus"><h2>Log Collection Status</h2>')
+    H.append(f'<p style="color:#94a3b8;font-size:0.9em">'
+             f'<strong style="color:#16a34a">{coll} collected</strong> &middot; '
+             f'<strong style="color:{"#dc2626" if unr else "#475569"}">{unr} unreadable (failed)</strong> &middot; '
+             f'<strong style="color:#64748b">{absent} absent / not present on host</strong></p>')
+    H.append('<table><tr><th>Log source</th><th>Status</th><th>Size (bytes)</th></tr>')
+    _badge = {
+        'COLLECTED':  '<span class="pill ok">COLLECTED</span>',
+        'UNREADABLE': '<span class="pill failp">UNREADABLE</span>',
+        'ABSENT':     '<span class="pill miss">ABSENT</span>',
+    }
+    for entry in _log_status['sources'].split(';'):
+        if not entry: continue
+        parts = entry.split('|')
+        if len(parts) < 3: continue
+        path, st, sz = parts[0], parts[1], parts[2]
+        pill = _badge.get(st, html.escape(st))
+        H.append(f'<tr><td>{html.escape(path)}</td><td>{pill}</td>'
+                 f'<td>{html.escape(sz) if st=="COLLECTED" else "-"}</td></tr>')
+    H.append('</table>')
+    if unr:
+        H.append('<p style="color:#fca5a5;font-size:0.85em;margin-top:8px">'
+                 'UNREADABLE sources were present but not accessible -- usually a privilege '
+                 'issue. Re-run as root for complete log capture.</p>')
+    H.append('<p style="color:#94a3b8;font-size:0.82em;margin-top:6px">'
+             'The complete /var/log tree (including rotated and compressed logs) is also '
+             'preserved as a hashed archive under RawLogs_&lt;case&gt;/.</p></div>')
+
+# ---- Forensic Timeline (from TIMELINE_<case>_<ts>.json) ----
+timeline_events = []
+for tf in sorted(glob.glob(os.path.join(evidence_dir, 'TIMELINE_*.json'))):
+    try:
+        tdata = json.load(open(tf, errors='replace'))
+        timeline_events = tdata.get('events', [])
+    except Exception:
+        pass
+if timeline_events:
+    total_ev = len(timeline_events)
+    susp_ev = [e for e in timeline_events if e.get('is_suspicious')]
+    # Chronological; show suspicious events as the investigative timeline, cap the rest
+    shown = sorted(timeline_events, key=lambda e: e.get('timestamp',''))
+    CAP = 400
+    H.append('<div class="section" id="timeline"><h2>Forensic Timeline</h2>')
+    H.append(f'<p style="color:#94a3b8;font-size:0.9em">{total_ev} events across all collectors '
+             f'({len(susp_ev)} suspicious). Times are UTC (see chain of custody for clock-sync status). '
+             f'{"Showing first "+str(CAP)+" chronologically." if total_ev>CAP else ""}</p>')
+    H.append('<table><tr><th>Timestamp (UTC)</th><th>Severity</th><th>Collector</th><th>Event</th><th>MITRE</th></tr>')
+    for e in shown[:CAP]:
+        cls = ' class="suspicious"' if e.get('is_suspicious') else ''
+        tags = ''.join(f'<span class="mitre-tag">{html.escape(t)}</span>' for t in e.get('mitre',[]))
+        H.append(f'<tr{cls}><td style="font-family:monospace;font-size:0.8em">{html.escape(str(e.get("timestamp","")))}</td>'
+                 f'<td>{sev_badge(e.get("severity","info"))}</td>'
+                 f'<td>{html.escape(str(e.get("collector","")))}</td>'
+                 f'<td>{html.escape(str(e.get("description",""))[:160])}</td>'
+                 f'<td>{tags}</td></tr>')
+    H.append('</table></div>')
+
 # ---- Per-Collector Detail ----
 H.append('<div class="section" id="detail"><h2>Collector Detail</h2>')
 for name, friendly in ROSTER:
