@@ -334,5 +334,114 @@ if [ -n "$_motd_bad" ]; then
         "T1037"
 fi
 
+# -- SECTION 10: PAM MODULES (backdoor / credential-harvest vector) -----------
+log_info "Checking PAM configuration and modules..."
+_pam_conf=""
+[ -d /etc/pam.d ] && _pam_conf=$(grep -rEn '(pam_exec|pam_python|pam_permit)' /etc/pam.d/ 2>/dev/null)
+if [ -n "$_pam_conf" ]; then
+    add_finding "$(_id)" "$CAT" "pam_config" \
+        "PAM config references pam_exec/pam_python/pam_permit -- review for backdoor/cred-harvest" \
+        "true" "high" \
+        "$(printf '{"matches":"%s"}' "$(json_escape "$_pam_conf")")" \
+        "T1556.003,T1543"
+fi
+# PAM shared objects modified recently or outside standard security dir
+_pam_so=$(find /lib/security /lib64/security /usr/lib/security \
+    /lib/x86_64-linux-gnu/security /usr/lib/x86_64-linux-gnu/security \
+    -name 'pam_*.so' -newer /etc/passwd 2>/dev/null | head -30)
+if [ -n "$_pam_so" ]; then
+    add_finding "$(_id)" "$CAT" "pam_module_recent" \
+        "Recently modified PAM module(s) .so -- possible malicious PAM (credential capture)" \
+        "true" "high" \
+        "$(printf '{"modules":"%s"}' "$(json_escape "$_pam_so")")" \
+        "T1556.003"
+fi
+
+# -- SECTION 11: UDEV RULES (device-triggered execution) ----------------------
+log_info "Checking udev rules for execution triggers..."
+_udev=""
+for _ud in /etc/udev/rules.d /lib/udev/rules.d /run/udev/rules.d; do
+    [ -d "$_ud" ] || continue
+    _udev="${_udev}$(grep -rEl 'RUN[+ ]?=|PROGRAM[+ ]?=' "$_ud"/ 2>/dev/null)
+"
+done
+_udev=$(printf '%s' "$_udev" | grep -v '^$')
+if [ -n "$_udev" ]; then
+    # Flag only rules that run something outside standard udev helper paths
+    _udev_susp=$(grep -rEh 'RUN[+ ]?=|PROGRAM[+ ]?=' $_udev 2>/dev/null | \
+        grep -iE '(/tmp/|/dev/shm/|/home/|/var/tmp/|bash|/bin/sh|nc |python|perl|curl|wget)' | head -20)
+    if [ -n "$_udev_susp" ]; then
+        add_finding "$(_id)" "$CAT" "udev_rule_exec" \
+            "udev rule executes a suspicious/writable-path program -- device-triggered persistence" \
+            "true" "high" \
+            "$(printf '{"rules":"%s"}' "$(json_escape "$_udev_susp")")" \
+            "T1546"
+    fi
+fi
+
+# -- SECTION 12: SYSTEMD USER UNITS + XDG AUTOSTART + SHELL/MAIL HOOKS ---------
+log_info "Checking per-user systemd, XDG autostart, SSH rc, .forward, git hooks..."
+while IFS=: read -r _uname _ _uid _ _ _home _; do
+    [ -z "$_home" ] || [ ! -d "$_home" ] && continue
+
+    # systemd user units (run in the user's session at login)
+    for _sud in "${_home}/.config/systemd/user" "${_home}/.local/share/systemd/user"; do
+        [ -d "$_sud" ] || continue
+        _uu=$(find "$_sud" -name '*.service' -o -name '*.timer' 2>/dev/null | head -20)
+        [ -n "$_uu" ] && add_finding "$(_id)" "$CAT" "systemd_user_unit" \
+            "Per-user systemd units for ${_uname}: ${_sud}" "true" "medium" \
+            "$(printf '{"user":"%s","units":"%s"}' "$_uname" "$(json_escape "$_uu")")" \
+            "T1543.002"
+    done
+
+    # XDG autostart (.desktop launched on GUI login)
+    if [ -d "${_home}/.config/autostart" ]; then
+        _xdg=$(find "${_home}/.config/autostart" -name '*.desktop' 2>/dev/null)
+        if [ -n "$_xdg" ]; then
+            _xdg_susp=$(grep -rEh '^Exec=' "${_home}/.config/autostart"/ 2>/dev/null | \
+                grep -iE '(/tmp/|/dev/shm/|base64|curl|wget|nc |bash -|python -c|/dev/tcp)')
+            add_finding "$(_id)" "$CAT" "xdg_autostart" \
+                "XDG autostart entries for ${_uname}$([ -n "$_xdg_susp" ] && echo ' -- SUSPICIOUS Exec')" \
+                "$([ -n "$_xdg_susp" ] && echo true || echo false)" \
+                "$([ -n "$_xdg_susp" ] && echo high || echo low)" \
+                "$(printf '{"user":"%s","entries":"%s","suspicious_exec":"%s"}' \
+                    "$_uname" "$(json_escape "$_xdg")" "$(json_escape "$_xdg_susp")")" \
+                "T1547.013"
+        fi
+    fi
+
+    # SSH ~/.ssh/rc (executed on every SSH login -- classic quiet backdoor)
+    if [ -f "${_home}/.ssh/rc" ]; then
+        add_finding "$(_id)" "$CAT" "ssh_rc" \
+            "SSH ~/.ssh/rc present for ${_uname} -- runs on every SSH login" "true" "high" \
+            "$(printf '{"user":"%s","content":"%s"}' \
+                "$_uname" "$(json_escape "$(cat "${_home}/.ssh/rc" 2>/dev/null)")")" \
+            "T1546,T1098.004"
+    fi
+
+    # ~/.forward (mail-triggered command execution)
+    if [ -f "${_home}/.forward" ]; then
+        _fwd=$(cat "${_home}/.forward" 2>/dev/null)
+        if printf '%s' "$_fwd" | grep -qE '^\s*[|"]'; then
+            add_finding "$(_id)" "$CAT" "dot_forward_pipe" \
+                "~/.forward for ${_uname} pipes mail to a command -- mail-triggered execution" \
+                "true" "high" \
+                "$(printf '{"user":"%s","content":"%s"}' "$_uname" "$(json_escape "$_fwd")")" \
+                "T1546"
+        fi
+    fi
+done < "$(rp /etc/passwd)" 2>/dev/null
+
+# git hooks in web roots / common repo locations (post-checkout/-merge run code)
+_git_hooks=$(find /var/www /srv /opt /home -type d -name hooks -path '*/.git/*' 2>/dev/null | head -20 | while IFS= read -r _hd; do
+    find "$_hd" -type f ! -name '*.sample' -perm -100 2>/dev/null
+done | head -40)
+if [ -n "$_git_hooks" ]; then
+    add_finding "$(_id)" "$CAT" "git_hooks" \
+        "Active (non-sample) git hooks found -- can execute on git operations" "true" "medium" \
+        "$(printf '{"hooks":"%s"}' "$(json_escape "$_git_hooks")")" \
+        "T1546"
+fi
+
 _output_file=$(emit_json) || { log_error "emit_json failed in $(basename "$0")"; exit 1; }
 printf '%s\n' "$_output_file"

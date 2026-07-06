@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+# =============================================================================
+# 17_timeline.sh - Filesystem MACB Timeline / Bodyfile Collector
+# Linux DFIR Toolkit
+#
+# Produces the backbone of intrusion timeline reconstruction: a Sleuth Kit
+# compatible BODYFILE (MACB times per file) over the forensically relevant
+# directories. An analyst feeds it to `mactime -b bodyfile` or imports it into
+# Plaso/Timesketch to build the super-timeline.
+#
+# Bodyfile format (pipe-delimited, mactime-compatible):
+#   MD5|name|inode|mode|UID|GID|size|atime|mtime|ctime|crtime
+# (MD5 left 0 for speed; crtime 0 where birth time is unavailable via find.)
+#
+# Also emits, as findings:
+#   - bodyfile location + SHA256 + entry count
+#   - a quick "recently modified (last 7 days)" system-path list
+#   - TIMESTOMPING indicators: ctime much later than mtime in sensitive dirs
+#     (attacker set mtime back but metadata-change time still advanced), and
+#     future-dated mtimes
+#
+# Honors DFIR_ROOT (collect.sh --root /mnt/image) for dead-disk triage.
+#
+# MITRE: T1070.006 (Timestomp), T1083 (File and Directory Discovery)
+# =============================================================================
+
+set -u
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+TOOLKIT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+. "${TOOLKIT_ROOT}/Tools/lib_common.sh"
+. "${TOOLKIT_ROOT}/Tools/lib_detect.sh"
+
+_ARG_CASE=""; _ARG_INV=""; _ARG_OUTPUT=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --case)           _ARG_CASE="$2";       shift 2 ;;
+        --case=*)         _ARG_CASE="${1#*=}";  shift   ;;
+        --investigator)   _ARG_INV="$2";        shift 2 ;;
+        --investigator=*) _ARG_INV="${1#*=}";   shift   ;;
+        --output)         _ARG_OUTPUT="$2";     shift 2 ;;
+        --output=*)       _ARG_OUTPUT="${1#*=}"; shift  ;;
+        --debug)          export DFIR_DEBUG=1;  shift   ;;
+        *) shift ;;
+    esac
+done
+
+export DFIR_SCRIPT_DIR="$TOOLKIT_ROOT"
+DFIR_CASE=$(resolve_case_number "$_ARG_CASE")
+DFIR_INV=$(resolve_investigator "$_ARG_INV")
+DFIR_OUTPUT=$(resolve_output_dir "$_ARG_OUTPUT")
+export DFIR_CASE DFIR_INV DFIR_OUTPUT
+
+detect_distro; check_privilege
+init_output_dir "$DFIR_OUTPUT" || exit 1
+init_collector "timeline"
+
+CAT="timeline"
+_seq=0
+_id() { _seq=$((_seq+1)); printf 'TL-%03d' "$_seq"; }
+
+# Forensically relevant directories (prefixed by DFIR_ROOT if set)
+_TL_DIRS="/etc /bin /sbin /usr/bin /usr/sbin /usr/local/bin /usr/local/sbin
+/lib /lib64 /usr/lib /tmp /var/tmp /dev/shm /root /home /var/www /srv /opt
+/var/spool/cron /etc/systemd /etc/cron.d /usr/lib/systemd"
+
+_TL_DIR="${DFIR_OUTPUT}/Timeline_${DFIR_CASE}"
+mkdir -p "$_TL_DIR" 2>/dev/null
+_BODYFILE="${_TL_DIR}/bodyfile_${DFIR_CASE}.body"
+
+# -- SECTION 1: GENERATE BODYFILE (MACB) --------------------------------------
+log_info "Generating MACB bodyfile (Sleuth Kit / mactime compatible)..."
+
+# GNU find -printf gives inode, perms, uid, gid, size, and epoch A/M/C times.
+# BusyBox find lacks -printf, so detect and fall back to a stat-based writer.
+_have_printf="no"
+if find /dev/null -maxdepth 0 -printf '%i' >/dev/null 2>&1; then
+    _have_printf="yes"
+fi
+
+: > "$_BODYFILE" 2>/dev/null
+_bf_entries=0
+
+if [ "$_have_printf" = "yes" ]; then
+    for _d in $_TL_DIRS; do
+        _rd=$(rp "$_d")
+        [ -d "$_rd" ] || continue
+        # MD5|name|inode|mode|UID|GID|size|atime|mtime|ctime|crtime
+        find "$_rd" -xdev \( -type f -o -type d -o -type l \) \
+            -printf '0|%p|%i|%M|%U|%G|%s|%A@|%T@|%C@|0\n' 2>/dev/null
+    done | sed 's/\.[0-9]*|/|/g' >> "$_BODYFILE" 2>/dev/null
+else
+    log_warn "find -printf unavailable (busybox) -- using stat fallback (slower, key files only)"
+    for _d in $_TL_DIRS; do
+        _rd=$(rp "$_d")
+        [ -d "$_rd" ] || continue
+        find "$_rd" -xdev \( -type f -o -type d \) 2>/dev/null | head -20000 | while IFS= read -r _f; do
+            # BSD/GNU stat: name|inode|mode|uid|gid|size|atime|mtime|ctime
+            stat -c '0|%n|%i|%A|%u|%g|%s|%X|%Y|%Z|0' "$_f" 2>/dev/null
+        done >> "$_BODYFILE" 2>/dev/null
+    done
+fi
+
+_bf_entries=$(grep -c . "$_BODYFILE" 2>/dev/null | tr -d ' ')
+_bf_hash=$(sha256_file "$_BODYFILE")
+_bf_size=$(stat_size "$_BODYFILE")
+
+add_finding "$(_id)" "$CAT" "bodyfile" \
+    "MACB bodyfile generated: ${_bf_entries} filesystem entries (feed to 'mactime -b' or Plaso)" \
+    "false" "info" \
+    "$(printf '{"bodyfile":"%s","entries":%s,"size_bytes":%s,"sha256":"%s","root":"%s","format":"mactime-bodyfile"}' \
+        "$(json_escape "$_BODYFILE")" "${_bf_entries:-0}" "${_bf_size:-0}" \
+        "$(json_escape "$_bf_hash")" "$(json_escape "${DFIR_ROOT:-/}")")" \
+    "T1083"
+
+# -- SECTION 2: RECENTLY MODIFIED SYSTEM PATHS (quick triage timeline) --------
+log_info "Building recent-change quick timeline (last 7 days)..."
+_recent=""
+for _d in /etc /bin /sbin /usr/bin /usr/sbin /usr/local/bin; do
+    _rd=$(rp "$_d")
+    [ -d "$_rd" ] || continue
+    _recent="${_recent}$(find "$_rd" -xdev -type f -mtime -7 2>/dev/null | head -200)
+"
+done
+_recent=$(printf '%s' "$_recent" | grep -v '^$' | head -300)
+if [ -n "$_recent" ]; then
+    _rc=$(printf '%s' "$_recent" | grep -c .)
+    add_finding "$(_id)" "$CAT" "recent_changes" \
+        "System-path files modified in last 7 days: ${_rc} (review against incident window)" \
+        "false" "info" \
+        "$(printf '{"count":%s,"files":"%s"}' "${_rc:-0}" "$(json_escape "$_recent")")" \
+        "T1083"
+fi
+
+# -- SECTION 3: TIMESTOMPING INDICATORS ---------------------------------------
+# Classic timestomp: attacker sets mtime backwards (touch -t / -r) but the
+# inode change-time (ctime) still advances at the moment of tampering, so
+# ctime ends up FAR LATER than mtime. Flag large ctime-minus-mtime gaps on
+# executables/config in sensitive dirs. Also flag future-dated mtimes.
+log_info "Scanning for timestamp-manipulation (timestomping) indicators..."
+_now=$(epoch_seconds)
+_stomp=""
+_stomp_count=0
+# Reuse the bodyfile we just built (fields: ...|size|atime|mtime|ctime|crtime)
+if [ -s "$_BODYFILE" ]; then
+    _stomp=$(awk -F'|' -v now="$_now" '
+        {
+            path=$2; mtime=$9+0; ctime=$10+0
+            # future mtime (more than 1 day ahead) = tampered clock or timestomp
+            if (mtime > now + 86400) { print "FUTURE_MTIME " path; next }
+            # ctime much later than mtime (> 30 days) in sensitive locations
+            gap = ctime - mtime
+            if (gap > 2592000 && path ~ /\/(etc|bin|sbin|usr\/bin|usr\/sbin|usr\/local|lib|tmp|var\/www|root|home)\//)
+                print "MTIME<<CTIME(" int(gap/86400) "d) " path
+        }' "$_BODYFILE" 2>/dev/null | head -100)
+    _stomp_count=$(printf '%s' "$_stomp" | grep -c . 2>/dev/null | tr -d ' ')
+fi
+if [ -n "$_stomp" ]; then
+    add_finding "$(_id)" "$CAT" "timestomping" \
+        "Possible timestamp manipulation on ${_stomp_count} file(s) -- mtime set back vs ctime, or future-dated" \
+        "true" "high" \
+        "$(printf '{"count":%s,"indicators":"%s"}' "${_stomp_count:-0}" "$(json_escape "$_stomp")")" \
+        "T1070.006"
+fi
+
+# -- SECTION 4: /etc/localtime + timezone (timeline interpretation) -----------
+_tz=$(cat "$(rp /etc/timezone)" 2>/dev/null || readlink "$(rp /etc/localtime)" 2>/dev/null | sed 's|.*/zoneinfo/||')
+add_finding "$(_id)" "$CAT" "timezone_context" \
+    "System timezone for timeline interpretation: ${_tz:-unknown} (all toolkit timestamps are UTC)" \
+    "false" "info" \
+    "$(printf '{"timezone":"%s"}' "$(json_escape "${_tz:-unknown}")")" \
+    "T1083"
+
+# Restrict the timeline dir
+chmod -R go-rwx "$_TL_DIR" 2>/dev/null || true
+
+_output_file=$(emit_json) || { log_error "emit_json failed in $(basename "$0")"; exit 1; }
+printf '%s\n' "$_output_file"

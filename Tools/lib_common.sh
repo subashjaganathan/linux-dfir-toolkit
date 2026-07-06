@@ -177,6 +177,25 @@ require_cmd() {
 }
 
 # =============================================================================
+# MOUNTED-IMAGE / DEAD-DISK ROOT PREFIX
+# When DFIR_ROOT is set (via collect.sh --root /mnt/image), collectors that opt
+# in resolve target paths under that prefix instead of the live "/". This lets
+# the filesystem-oriented collectors run against a mounted disk image for
+# dead-disk triage. Live collection (default) uses an empty prefix.
+#   rp /etc/passwd   ->   /etc/passwd            (live)
+#                    ->   /mnt/image/etc/passwd  (DFIR_ROOT=/mnt/image)
+# =============================================================================
+rp() {
+    local _r="${DFIR_ROOT:-}"
+    if [ -z "$_r" ]; then
+        printf '%s' "$1"
+    else
+        # strip any trailing slash on the root, ensure single join
+        printf '%s' "${_r%/}$1"
+    fi
+}
+
+# =============================================================================
 # TIMESTAMPS
 # =============================================================================
 iso_timestamp() {
