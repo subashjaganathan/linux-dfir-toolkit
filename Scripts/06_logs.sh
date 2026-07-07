@@ -194,14 +194,20 @@ while IFS=: read -r _uname _ _ _ _ _home _shell; do
         _hist_size=$(wc -c < "$_hist_file" 2>/dev/null || echo 0)
         _hist_lines=$(wc -l < "$_hist_file" 2>/dev/null || echo 0)
 
-        # Cleared history detection: file exists but is empty or very small
+        # Empty history is extremely common (fresh accounts, zsh/fish users,
+        # history disabled, service accounts). Treat as a MEDIUM review lead,
+        # and only for accounts with an interactive login shell -- an empty vs
+        # a genuinely-cleared history cannot be told apart by size alone.
         if [ "$_hist_size" -le 5 ] 2>/dev/null; then
-            add_finding "$(_id)" "$CAT" "cleared_history" \
-                "Cleared/empty history file for ${_uname}: ${_hist_file} (${_hist_size} bytes)" \
-                "true" "high" \
-                "$(printf '{"user":"%s","file":"%s","size":%s}' \
-                    "$_uname" "$(json_escape "$_hist_file")" "$_hist_size")" \
-                "T1070.003"
+            case "$_shell" in
+                */bash|*/zsh|*/sh|*/ash|*/fish|*/ksh|*/dash)
+                    add_finding "$(_id)" "$CAT" "cleared_history" \
+                        "Empty/cleared history for interactive user ${_uname}: ${_hist_file} (${_hist_size} bytes; correlate with incident window)" \
+                        "true" "medium" \
+                        "$(printf '{"user":"%s","file":"%s","size":%s,"shell":"%s"}' \
+                            "$_uname" "$(json_escape "$_hist_file")" "$_hist_size" "$(json_escape "$_shell")")" \
+                        "T1070.003" ;;
+            esac
             continue
         fi
 

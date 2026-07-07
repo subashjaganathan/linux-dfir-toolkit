@@ -135,9 +135,12 @@ while IFS=: read -r _uname _ _ _ _ _home _; do
         _has_key=$(printf '%s' "$_aws_content" | grep -c 'aws_access_key_id' || echo 0)
         _has_secret=$(printf '%s' "$_aws_content" | grep -c 'aws_secret_access_key' || echo 0)
 
+        # Presence of a credentials file is an exposure surface to NOTE, not an
+        # alert -- it is normal on developer/cloud/admin hosts. Only bad perms
+        # (world/group-readable, checked below) make it suspicious.
         add_finding "$(_id)" "$CAT" "aws_credentials" \
             "AWS credentials file for ${_uname}: ${_awsf} (key_entries=${_has_key}, secret_entries=${_has_secret})" \
-            "true" "high" \
+            "false" "low" \
             "$(printf '{"user":"%s","file":"%s","permissions":"%s","access_key_count":%s,"secret_key_count":%s}' \
                 "$_uname" "$(json_escape "$_awsf")" "$_aws_perms" "$_has_key" "$_has_secret")" \
             "T1552.001"
@@ -163,7 +166,7 @@ while IFS=: read -r _uname _ _ _ _ _home _; do
                  "${_home}/.config/gcloud/application_default_credentials.json"; do
         if [ -f "$_gcpf" ]; then
             add_finding "$(_id)" "$CAT" "gcp_credentials" \
-                "GCP credential file for ${_uname}: ${_gcpf}" "true" "high" \
+                "GCP credential file for ${_uname}: ${_gcpf}" "false" "low" \
                 "$(printf '{"user":"%s","file":"%s","meta":"%s"}' \
                     "$_uname" "$(json_escape "$_gcpf")" \
                     "$(json_escape "$(ls -la "$_gcpf" 2>/dev/null)")")" \
@@ -174,7 +177,7 @@ while IFS=: read -r _uname _ _ _ _ _home _; do
     # Azure
     if [ -d "${_home}/.azure" ]; then
         add_finding "$(_id)" "$CAT" "azure_credentials" \
-            "Azure CLI credentials directory for ${_uname}" "true" "high" \
+            "Azure CLI credentials directory for ${_uname}" "false" "low" \
             "$(printf '{"user":"%s","dir":"%s","listing":"%s"}' \
                 "$_uname" "$(json_escape "${_home}/.azure")" \
                 "$(json_escape "$(ls -la "${_home}/.azure" 2>/dev/null)")")" \
@@ -184,12 +187,24 @@ while IFS=: read -r _uname _ _ _ _ _home _; do
     # .netrc (plaintext credentials)
     if [ -f "${_home}/.netrc" ]; then
         _netrc_perms=$(stat_perms "${_home}/.netrc")
-        add_finding "$(_id)" "$CAT" "netrc_file" \
-            ".netrc (plaintext credentials) for ${_uname} (perms=${_netrc_perms})" \
-            "true" "critical" \
-            "$(printf '{"user":"%s","file":"%s","permissions":"%s"}' \
-                "$_uname" "$(json_escape "${_home}/.netrc")" "$_netrc_perms")" \
-            "T1552.001"
+        # .netrc holds plaintext creds; it should be 600. Group/other access is
+        # the real exposure -- mere presence is a low-severity note.
+        _netrc_go=$(printf '%s' "$_netrc_perms" | sed -n 's/^[0-7]*\([0-7][0-7]\)$/\1/p')
+        if [ -n "$_netrc_go" ] && [ "$_netrc_go" != "00" ]; then
+            add_finding "$(_id)" "$CAT" "netrc_file" \
+                ".netrc (plaintext credentials) is group/other-readable for ${_uname} (perms=${_netrc_perms})" \
+                "true" "high" \
+                "$(printf '{"user":"%s","file":"%s","permissions":"%s"}' \
+                    "$_uname" "$(json_escape "${_home}/.netrc")" "$_netrc_perms")" \
+                "T1552.001"
+        else
+            add_finding "$(_id)" "$CAT" "netrc_file" \
+                ".netrc present for ${_uname} (perms=${_netrc_perms}; note plaintext credential store)" \
+                "false" "low" \
+                "$(printf '{"user":"%s","file":"%s","permissions":"%s"}' \
+                    "$_uname" "$(json_escape "${_home}/.netrc")" "$_netrc_perms")" \
+                "T1552.001"
+        fi
     fi
 
     # Docker config (can contain registry credentials)
@@ -197,7 +212,7 @@ while IFS=: read -r _uname _ _ _ _ _home _; do
         _has_auths=$(grep -c '"auths"' "${_home}/.docker/config.json" 2>/dev/null || echo 0)
         add_finding "$(_id)" "$CAT" "docker_credentials" \
             "Docker config with registry credentials for ${_uname}" \
-            "$([ "$_has_auths" -gt 0 ] && echo true || echo false)" "medium" \
+            "false" "low" \
             "$(printf '{"user":"%s","auths_count":%s}' "$_uname" "$_has_auths")" \
             "T1552.001"
     fi
@@ -206,8 +221,8 @@ while IFS=: read -r _uname _ _ _ _ _home _; do
     if [ -r "${_home}/.git-credentials" ]; then
         _git_cred_lines=$(wc -l < "${_home}/.git-credentials" 2>/dev/null)
         add_finding "$(_id)" "$CAT" "git_credentials" \
-            "Git credential store for ${_uname}: ${_git_cred_lines} entries" \
-            "true" "high" \
+            "Git credential store present for ${_uname}: ${_git_cred_lines} entries (note plaintext token store)" \
+            "false" "low" \
             "$(printf '{"user":"%s","file":"%s","entry_count":%s}' \
                 "$_uname" "$(json_escape "${_home}/.git-credentials")" "${_git_cred_lines:-0}")" \
             "T1552.001"
@@ -223,8 +238,11 @@ for _envf in /etc/environment /etc/default/docker /etc/profile \
     _sensitive=$(grep -iE '(password|passwd|secret|api_key|token|credential|aws_|PRIVATE_KEY)' \
         "$_envf" 2>/dev/null | grep -v '^#' | head -10)
     if [ -n "$_sensitive" ]; then
+        # .env / environment files legitimately hold app secrets (DB passwords,
+        # API keys) on normal app servers -- record as an exposure note, not an
+        # incident. World-readable variants are caught by the file-perms checks.
         add_finding "$(_id)" "$CAT" "env_file_credentials" \
-            "Potential credentials in system file: ${_envf}" "true" "critical" \
+            "Secrets present in config/env file: ${_envf} (review exposure)" "false" "low" \
             "$(printf '{"file":"%s","matches":"%s"}' \
                 "$(json_escape "$_envf")" "$(json_escape "$_sensitive")")" \
             "T1552.001"
@@ -242,8 +260,8 @@ while IFS=: read -r _uname _ _ _ _ _home _; do
             "$_histf" 2>/dev/null | head -5)
         if [ -n "$_imds" ]; then
             add_finding "$(_id)" "$CAT" "cloud_metadata_access" \
-                "Cloud metadata service access in history for ${_uname}" \
-                "true" "high" \
+                "Cloud metadata service access in history for ${_uname} (normal on cloud instances; review context)" \
+                "false" "low" \
                 "$(printf '{"user":"%s","history":"%s","imds_calls":"%s"}' \
                     "$_uname" "$(json_escape "$_histf")" "$(json_escape "$_imds")")" \
                 "T1552.005"

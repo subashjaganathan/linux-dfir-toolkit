@@ -65,10 +65,11 @@ cmd_available auditctl && _has_auditd="yes"
 cmd_available ausearch && _has_ausearch="yes"
 
 if [ "$_has_auditd" = "no" ] && [ ! -f "$_AUDIT_LOG" ]; then
-    # auditd entirely absent -- a visibility gap worth recording
+    # auditd is not installed by default on Debian/Ubuntu/Kali, so its absence
+    # is a visibility-gap NOTE, not attacker activity -- recorded, not scored.
     add_finding "$(_id)" "$CAT" "auditd_absent" \
-        "Linux Audit framework (auditd) is NOT installed/present -- highest-fidelity execution record unavailable" \
-        "true" "medium" \
+        "Linux Audit framework (auditd) is NOT installed/present -- highest-fidelity execution record unavailable (common default; visibility gap)" \
+        "false" "low" \
         '{"auditctl":false,"audit_log_present":false}' \
         "T1562.001"
     log_warn "auditd not present -- recording visibility gap and exiting collector"
