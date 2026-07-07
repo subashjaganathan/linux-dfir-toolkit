@@ -44,7 +44,14 @@ CAPABILITY ADDITIONS (v1.x):
                        VirusTotal/MISP lookup).
   - collect.sh       : --root DIR (mounted-image / dead-disk mode, sets
                        DFIR_ROOT); --sign (GPG-sign the manifest);
-                       --timeout N (per-collector hard timeout).
+                       --timeout N (per-collector hard timeout);
+                       --extra-logs LIST (app-log paths/globs outside /var/log,
+                       env DFIR_EXTRA_LOG_PATHS).
+  - 16_logcollect    : collects application logs OUTSIDE /var/log per
+                       NIST SP 800-92 -- standards-based defaults +
+                       auto-discovery (Tools/extra_logs.conf, analyst-editable)
+                       + --extra-logs. Each file hashed; cap + truncation
+                       recorded. Honors --root for dead-disk.
   - Report           : Correlation Highlights (indicators shared across >=2
                        collectors = one high-confidence incident), Forensic
                        Timeline, and Log Collection Status sections.
