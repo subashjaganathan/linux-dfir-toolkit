@@ -320,9 +320,11 @@ add_finding "$(_id)" "$CAT" "log_source_status" \
 # -- SECTION 5: LOG TAMPER INDICATORS -----------------------------------------
 log_info "Checking core logs for clearing/tamper indicators..."
 # Zero-length core logs that normally have content can indicate clearing.
+# NOTE: wtmp/btmp/lastlog are intentionally EXCLUDED -- an empty btmp (no failed
+# logins) or empty wtmp is the normal default state, not evidence of clearing.
+# Only text logs that should always have boot/service content are checked.
 _zeroed=""
-for _core in /var/log/auth.log /var/log/secure /var/log/syslog /var/log/messages \
-             /var/log/wtmp /var/log/btmp; do
+for _core in /var/log/auth.log /var/log/secure /var/log/syslog /var/log/messages; do
     _corep=$(rp "$_core")
     [ -f "$_corep" ] || continue
     _csz=$(stat_size "$_corep")

@@ -387,10 +387,13 @@ while IFS= read -r _mount_line; do
     _mpoint=$(printf '%s' "$_mount_line" | awk '{print $2}')
     _mtype=$(printf '%s' "$_mount_line" | awk '{print $3}')
 
-    # tmpfs outside expected locations
+    # tmpfs outside expected locations. Modern systemd creates many legitimate
+    # tmpfs mounts under /run (credentials, service private dirs, snapd) -- these
+    # are normal and must not be flagged.
     if [ "$_mtype" = "tmpfs" ]; then
         case "$_mpoint" in
             /tmp|/run|/dev/shm|/run/lock|/sys/fs/cgroup*|/run/user/*) : ;;  # expected
+            /run/credentials/*|/run/systemd/*|/run/snapd/*|/run/qemu/*|/var/lib/*/shm) : ;;
             *)
                 _suspicious_mounts="${_suspicious_mounts}${_mount_line}|"
                 ;;

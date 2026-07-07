@@ -223,31 +223,61 @@ if [ "$IS_ROOT" = "1" ]; then
             _ldp_val=$(printf '%s' "$_proc_env" | grep '^LD_PRELOAD=' | head -1 | cut -d= -f2-)
             [ -z "$_ldp_val" ] && continue
             _comm=$(cat "${_pid_dir}comm" 2>/dev/null | tr -d '\0')
-            # LD_PRELOAD is used legitimately by many libraries (snap, fakeroot,
-            # libgtk3-nocsd, libeatmydata, profilers, accessibility, AV shims).
-            # Only flag as CRITICAL when the preloaded library lives in a
-            # suspicious/writable path; a standard system-lib path is INFO.
-            _ldp_susp="false"
+            # LD_PRELOAD is used legitimately by many programs. Classify each
+            # preloaded library into: critical (writable/user-controlled path =
+            # real injection), review (unattributable, non-package), or benign
+            # (known-good basename, standard-dir + package-owned, or a bare name
+            # that resolves via the process's own maps to a package-owned lib).
+            # This avoids false criticals on Firefox (libmozsandbox.so), snap,
+            # eatmydata, fakeroot, profilers, accessibility shims, etc.
+            _ldp_class="benign"
             for _lib in $_ldp_val; do
-                case "$_lib" in
-                    /tmp/*|/dev/shm/*|/var/tmp/*|/run/shm/*|/home/*|./*|../*|[!/]*)
-                        _ldp_susp="true" ;;
-                    /lib/*|/lib64/*|/usr/lib/*|/usr/lib64/*|/usr/local/lib/*|/snap/*|/usr/libexec/*)
-                        : ;;  # standard library locations - expected
-                    /*)
-                        _ldp_susp="true" ;;  # absolute path outside standard libs
+                _base=$(basename "$_lib" 2>/dev/null)
+                # 1) known-legitimate preload libraries (by basename)
+                case "$_base" in
+                    libmozsandbox.so|libgtk3-nocsd.so*|libeatmydata.so*|libfakeroot*.so*|\
+                    libpcprofile.so|libSegFault.so|libnss_*.so*|snapd-preload*.so*|\
+                    libjemalloc.so*|libtcmalloc*.so*|libnvidia-*.so*|libcuda*.so*|\
+                    libudev.so*|libgtk3-nocsd*|libasan.so*|libtsan.so*|libhugetlbfs.so*)
+                        continue ;;
                 esac
+                case "$_lib" in
+                    # 2) writable / user-controlled locations = genuine injection
+                    /tmp/*|/dev/shm/*|/var/tmp/*|/run/shm/*|/home/*|./*|../*)
+                        _ldp_class="critical"; continue ;;
+                    # 3) standard library dirs: benign if package-owned, else review
+                    /lib/*|/lib64/*|/usr/lib/*|/usr/lib64/*|/usr/local/lib/*|/snap/*|/usr/libexec/*)
+                        [ -n "$(check_pkg_owned "$_lib" 2>/dev/null)" ] && continue
+                        [ "$_ldp_class" = "benign" ] && _ldp_class="review"; continue ;;
+                    # 4) any other absolute path: benign if package-owned, else review
+                    /*)
+                        [ -n "$(check_pkg_owned "$_lib" 2>/dev/null)" ] && continue
+                        [ "$_ldp_class" = "benign" ] && _ldp_class="review"; continue ;;
+                esac
+                # 5) bare name: resolve via the process's own maps, then pkg-check
+                _resolved=$(awk '{print $6}' "${_pid_dir}maps" 2>/dev/null | grep -E "/${_base}$" | head -1)
+                if [ -n "$_resolved" ] && [ -n "$(check_pkg_owned "$_resolved" 2>/dev/null)" ]; then
+                    continue
+                fi
+                [ "$_ldp_class" != "critical" ] && _ldp_class="review"
             done
-            if [ "$_ldp_susp" = "true" ]; then
+            if [ "$_ldp_class" = "critical" ]; then
                 add_finding "$(_id)" "$CAT" "ld_preload_injection" \
-                    "LD_PRELOAD points to a non-standard/writable path in PID=${_pid} (${_comm}): ${_ldp_val}" \
+                    "LD_PRELOAD from a writable/user-controlled path in PID=${_pid} (${_comm}): ${_ldp_val}" \
                     "true" "critical" \
+                    "$(printf '{"pid":"%s","comm":"%s","ld_preload":"%s"}' \
+                        "$_pid" "$(json_escape "$_comm")" "$(json_escape "$_ldp_val")")" \
+                    "T1574.006"
+            elif [ "$_ldp_class" = "review" ]; then
+                add_finding "$(_id)" "$CAT" "ld_preload_unattributed" \
+                    "LD_PRELOAD library not attributable to a package in PID=${_pid} (${_comm}) -- review: ${_ldp_val}" \
+                    "true" "medium" \
                     "$(printf '{"pid":"%s","comm":"%s","ld_preload":"%s"}' \
                         "$_pid" "$(json_escape "$_comm")" "$(json_escape "$_ldp_val")")" \
                     "T1574.006"
             else
                 add_finding "$(_id)" "$CAT" "ld_preload_present" \
-                    "LD_PRELOAD set to standard library path in PID=${_pid} (${_comm}) -- expected for some libs" \
+                    "LD_PRELOAD set to a known/package-owned library in PID=${_pid} (${_comm}) -- expected" \
                     "false" "info" \
                     "$(printf '{"pid":"%s","comm":"%s","ld_preload":"%s"}' \
                         "$_pid" "$(json_escape "$_comm")" "$(json_escape "$_ldp_val")")" \
