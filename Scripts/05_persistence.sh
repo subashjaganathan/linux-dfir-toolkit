@@ -81,15 +81,30 @@ add_finding "$(_id)" "$CAT" "system_crontabs" \
     "T1053.003"
 
 # Scan for suspicious cron entries
-# Use heredoc (not pipe) so add_finding runs in the current shell, not a subshell
+# Use heredoc (not pipe) so add_finding runs in the current shell, not a subshell.
+# Stock, package-owned cron files (e.g. /etc/cron.daily/apt-compat, which uses
+# 'eval $(apt-config ...)') are NOT flagged -- only non-package cron content is.
+_cron_src=""
 while IFS= read -r _cline; do
     [ -z "$_cline" ] && continue
-    printf '%s' "$_cline" | grep -q '^===' && continue
+    case "$_cline" in
+        "==="*) _cron_src=$(printf '%s' "$_cline" | sed 's/^=== //; s/ ===$//; s#/$##'); continue ;;
+    esac
+    # grep -r prefixes directory entries as "path:content" -- split off the source
+    _line_src="$_cron_src"
+    case "$_cline" in
+        /*:*) _line_src=$(printf '%s' "$_cline" | cut -d: -f1)
+              _cline=$(printf '%s' "$_cline" | cut -d: -f2-) ;;
+    esac
     if _cron_suspicious "$_cline"; then
+        # Suppress stock, package-owned cron files (distro-shipped, not attacker)
+        if [ -n "$_line_src" ] && [ -f "$_line_src" ] && [ -n "$(check_pkg_owned "$_line_src" 2>/dev/null)" ]; then
+            continue
+        fi
         add_finding "$(_id)" "$CAT" "suspicious_cron" \
-            "Suspicious system cron entry: ${_cline}" \
+            "Suspicious cron entry (${_line_src:-crontab}): ${_cline}" \
             "true" "high" \
-            "$(printf '{"entry":"%s"}' "$(json_escape "$_cline")")" \
+            "$(printf '{"source":"%s","entry":"%s"}' "$(json_escape "$_line_src")" "$(json_escape "$_cline")")" \
             "T1053.003"
     fi
 done <<CRONEOF
@@ -337,13 +352,25 @@ fi
 # -- SECTION 10: PAM MODULES (backdoor / credential-harvest vector) -----------
 log_info "Checking PAM configuration and modules..."
 _pam_conf=""
-[ -d /etc/pam.d ] && _pam_conf=$(grep -rEn '(pam_exec|pam_python|pam_permit)' /etc/pam.d/ 2>/dev/null)
+# pam_permit is a standard module present in most stock configs (common-session,
+# common-auth) -- it is NOT flagged. Only pam_exec/pam_python (which run external
+# code) are of interest, and only as HIGH when the script lives in a writable/
+# user-controlled path; otherwise it is a low-severity review note.
+[ -d /etc/pam.d ] && _pam_conf=$(grep -rEn '(pam_exec|pam_python)' /etc/pam.d/ 2>/dev/null)
 if [ -n "$_pam_conf" ]; then
-    add_finding "$(_id)" "$CAT" "pam_config" \
-        "PAM config references pam_exec/pam_python/pam_permit -- review for backdoor/cred-harvest" \
-        "true" "high" \
-        "$(printf '{"matches":"%s"}' "$(json_escape "$_pam_conf")")" \
-        "T1556.003,T1543"
+    if printf '%s' "$_pam_conf" | grep -qiE '(/tmp/|/dev/shm/|/var/tmp/|/home/|/run/shm/)'; then
+        add_finding "$(_id)" "$CAT" "pam_config" \
+            "PAM pam_exec/pam_python runs a script from a writable path -- possible credential-harvest backdoor" \
+            "true" "high" \
+            "$(printf '{"matches":"%s"}' "$(json_escape "$_pam_conf")")" \
+            "T1556.003,T1543"
+    else
+        add_finding "$(_id)" "$CAT" "pam_config" \
+            "PAM references pam_exec/pam_python (review; benign in many stock configs)" \
+            "false" "low" \
+            "$(printf '{"matches":"%s"}' "$(json_escape "$_pam_conf")")" \
+            "T1556.003"
+    fi
 fi
 # PAM shared objects modified recently or outside standard security dir
 _pam_so=$(find /lib/security /lib64/security /usr/lib/security \
@@ -367,12 +394,22 @@ for _ud in /etc/udev/rules.d /lib/udev/rules.d /run/udev/rules.d; do
 done
 _udev=$(printf '%s' "$_udev" | grep -v '^$')
 if [ -n "$_udev" ]; then
-    # Flag only rules that run something outside standard udev helper paths
-    _udev_susp=$(grep -rEh 'RUN[+ ]?=|PROGRAM[+ ]?=' $_udev 2>/dev/null | \
-        grep -iE '(/tmp/|/dev/shm/|/home/|/var/tmp/|bash|/bin/sh|nc |python|perl|curl|wget)' | head -20)
+    # Only flag rules that execute a program from a WRITABLE / user-controlled
+    # path. Stock rules that call /bin/sh, python, or udev helpers are normal;
+    # matching those substrings produced false positives. Package-owned rule
+    # files are skipped entirely (distro-shipped, not attacker-authored).
+    _udev_susp=""
+    for _urf in $_udev; do
+        [ -f "$_urf" ] || continue
+        [ -n "$(check_pkg_owned "$_urf" 2>/dev/null)" ] && continue   # stock rule file
+        _hit=$(grep -Eh 'RUN[+ ]?=|PROGRAM[+ ]?=' "$_urf" 2>/dev/null | \
+            grep -iE '(/tmp/|/dev/shm/|/home/|/var/tmp/|/run/shm/)' | head -10)
+        [ -n "$_hit" ] && _udev_susp="${_udev_susp}${_urf}: ${_hit}
+"
+    done
     if [ -n "$_udev_susp" ]; then
         add_finding "$(_id)" "$CAT" "udev_rule_exec" \
-            "udev rule executes a suspicious/writable-path program -- device-triggered persistence" \
+            "udev rule executes a program from a writable path -- device-triggered persistence" \
             "true" "high" \
             "$(printf '{"rules":"%s"}' "$(json_escape "$_udev_susp")")" \
             "T1546"

@@ -168,10 +168,15 @@ if [ -s "$_BODYFILE" ]; then
         {
             path=$2; mtime=$9+0; ctime=$10+0
             # future mtime (more than 1 day ahead) = tampered clock or timestomp
+            # (checked everywhere -- a future timestamp is never legitimate)
             if (mtime > now + 86400) { print "FUTURE_MTIME " path; next }
-            # ctime much later than mtime (> 30 days) in sensitive locations
+            # ctime much later than mtime (> 30 days) ONLY in writable/attacker-
+            # favored locations. Package-managed dirs (/usr,/lib,/bin,/etc) are
+            # excluded: dpkg/rpm preserve upstream build mtime while ctime is the
+            # install time, so a large mtime<<ctime gap there is the NORMAL state
+            # for legitimately packaged files (a major false-positive source).
             gap = ctime - mtime
-            if (gap > 2592000 && path ~ /\/(etc|bin|sbin|usr\/bin|usr\/sbin|usr\/local|lib|tmp|var\/www|root|home)\//)
+            if (gap > 2592000 && path ~ /\/(tmp|dev\/shm|var\/tmp|var\/www|srv|opt|root|home)\//)
                 print "MTIME<<CTIME(" int(gap/86400) "d) " path
         }' "$_BODYFILE" 2>/dev/null | head -100)
     _stomp_count=$(printf '%s' "$_stomp" | grep -c . 2>/dev/null | tr -d ' ')
