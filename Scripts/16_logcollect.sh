@@ -113,6 +113,113 @@ else
     log_skip "tar not available -- per-file inventory captured but no archive bundle"
 fi
 
+# -- SECTION 2c: EXTERNAL APPLICATION LOGS (outside /var/log) ------------------
+# NIST SP 800-92: collect from ALL log sources, not only /var/log. Many apps
+# (Tomcat/JBoss, PostgreSQL, Docker, Node/PM2, in-house services) log under
+# /opt, /srv, /usr/local, /data, or a user's home. This section preserves
+# those, honoring: --extra-logs / DFIR_EXTRA_LOG_PATHS (per-run), the
+# standards-based defaults + auto-discovery in Tools/extra_logs.conf.
+log_info "Collecting application logs OUTSIDE /var/log (standards-based + discovery)..."
+
+# Load standards-based defaults (analyst-editable; excluded from integrity list)
+_EXTRA_CONF="${TOOLKIT_ROOT}/Tools/extra_logs.conf"
+[ -r "$_EXTRA_CONF" ] && . "$_EXTRA_CONF"
+_EXTLOG_MAX="${DFIR_EXTLOG_MAX:-${SIG_EXTLOG_MAX_FILES:-20000}}"
+case "$_EXTLOG_MAX" in ''|*[!0-9]*) _EXTLOG_MAX=20000 ;; esac
+_DISCOVERY_DEPTH="${SIG_LOG_DISCOVERY_DEPTH:-6}"
+case "$_DISCOVERY_DEPTH" in ''|*[!0-9]*) _DISCOVERY_DEPTH=6 ;; esac
+
+# Merge candidate GLOBS: per-run (highest priority) + config defaults.
+# DFIR_EXTRA_LOG_PATHS accepts space- OR colon-separated entries.
+_ext_user=$(printf '%s' "${DFIR_EXTRA_LOG_PATHS:-}" | tr ':' ' ')
+_ext_globs="$_ext_user ${SIG_EXTRA_LOG_GLOBS:-}"
+
+# Build the raw candidate FILE list (newline-delimited, absolute paths).
+_cand_list="${_RAW_DIR}/.extlog_candidates.$$"
+: > "$_cand_list" 2>/dev/null
+
+# 1) Explicit + default globs (files taken directly; dirs walked for all files)
+for _g in $_ext_globs; do
+    [ -z "$_g" ] && continue
+    _rg=$(rp "$_g")
+    # Unquoted expansion so shell globs (*) resolve; ls -d lists matches
+    for _m in $(ls -d $_rg 2>/dev/null); do
+        if [ -f "$_m" ]; then
+            printf '%s\n' "$_m" >> "$_cand_list" 2>/dev/null
+        elif [ -d "$_m" ]; then
+            find "$_m" -xdev -type f 2>/dev/null >> "$_cand_list" 2>/dev/null
+        fi
+    done
+done
+
+# 2) Auto-discovery of *.log / *.out under known roots (opt-out: DFIR_DISCOVER_LOGS=0)
+if [ "${DFIR_DISCOVER_LOGS:-1}" != "0" ]; then
+    for _root in ${SIG_LOG_DISCOVERY_ROOTS:-/opt /srv /app /data /usr/local /home /root}; do
+        _rr=$(rp "$_root")
+        [ -d "$_rr" ] || continue
+        find "$_rr" -xdev -maxdepth "$_DISCOVERY_DEPTH" -type f \
+            \( -name '*.log' -o -name '*.log.[0-9]*' -o -name '*.out' \
+               -o -name '*.err' -o -name '*.log.gz' \) 2>/dev/null >> "$_cand_list" 2>/dev/null
+    done
+fi
+
+# De-duplicate, drop anything already covered under /var/log, apply the cap.
+_vl=$(rp /var/log)
+_ext_files="${_RAW_DIR}/external_logs_inventory_${DFIR_CASE}.txt"
+_ext_dir="${_RAW_DIR}/external_logs"
+mkdir -p "$_ext_dir" 2>/dev/null
+: > "$_ext_files" 2>/dev/null
+
+_ext_count=0; _ext_bytes=0; _ext_truncated="false"
+if [ -s "$_cand_list" ]; then
+    _deduped=$(sort -u "$_cand_list" 2>/dev/null | grep -v "^${_vl}/" 2>/dev/null)
+    _seen=0
+    printf '%s\n' "$_deduped" | while IFS= read -r _f; do
+        [ -z "$_f" ] && continue
+        [ -f "$_f" ] && [ -r "$_f" ] || continue
+        _seen=$((_seen + 1))
+        [ "$_seen" -gt "$_EXTLOG_MAX" ] && break
+        # Logical path (strip dead-disk root prefix if present) preserves structure
+        _logical="$_f"
+        [ -n "${DFIR_ROOT:-}" ] && _logical="${_f#"$DFIR_ROOT"}"
+        _dest="${_ext_dir}${_logical}"
+        mkdir -p "$(dirname "$_dest")" 2>/dev/null
+        if cp -p "$_f" "$_dest" 2>/dev/null; then
+            _h=$(sha256_file "$_dest")
+            _s=$(stat_size "$_dest")
+            printf '%s  %s  %s\n' "${_h:-unreadable}" "${_s:-0}" "$_logical" >> "$_ext_files" 2>/dev/null
+        fi
+    done
+    # Recompute counts from the inventory (the while ran in a subshell)
+    _ext_count=$(grep -c . "$_ext_files" 2>/dev/null | tr -d ' '); _ext_count=${_ext_count:-0}
+    _ext_bytes=$(awk '{s+=$2} END{printf "%d", s+0}' "$_ext_files" 2>/dev/null); _ext_bytes=${_ext_bytes:-0}
+    _cand_total=$(sort -u "$_cand_list" 2>/dev/null | grep -vc "^${_vl}/" 2>/dev/null | tr -d ' ')
+    [ "${_cand_total:-0}" -gt "$_EXTLOG_MAX" ] 2>/dev/null && _ext_truncated="true"
+fi
+rm -f "$_cand_list" 2>/dev/null
+
+if [ "$_ext_count" -gt 0 ] 2>/dev/null; then
+    add_finding "$(_id)" "$CAT" "external_logs_collected" \
+        "Application logs collected from OUTSIDE /var/log: ${_ext_count} files, ${_ext_bytes} bytes (each hashed)" \
+        "false" "info" \
+        "$(printf '{"file_count":%d,"total_bytes":%d,"inventory":"%s","dir":"%s","truncated":%s,"cap":%d}' \
+            "$_ext_count" "$_ext_bytes" "$(json_escape "$_ext_files")" \
+            "$(json_escape "$_ext_dir")" "$_ext_truncated" "$_EXTLOG_MAX")" \
+        "T1005"
+    log_info "  external logs: ${_ext_count} files preserved under ${_ext_dir}"
+    if [ "$_ext_truncated" = "true" ]; then
+        log_warn "External-log count hit cap (${_EXTLOG_MAX}) -- collection is TRUNCATED (raise SIG_EXTLOG_MAX_FILES)"
+        add_finding "$(_id)" "$CAT" "external_logs_truncated" \
+            "External application-log collection hit the ${_EXTLOG_MAX}-file cap; increase SIG_EXTLOG_MAX_FILES in Tools/extra_logs.conf for full coverage." \
+            "false" "medium" \
+            "$(printf '{"cap":%d,"collected":%d}' "$_EXTLOG_MAX" "$_ext_count")" \
+            "T1005"
+    fi
+else
+    log_info "  no application logs found outside /var/log (or none readable)"
+    rmdir "$_ext_dir" 2>/dev/null || true
+fi
+
 # -- SECTION 3: BINARY LOGIN RECORDS (raw artifacts) --------------------------
 log_info "Preserving raw binary login records (wtmp/btmp/lastlog/utmp)..."
 _bin_dir="${_RAW_DIR}/binary_logs"

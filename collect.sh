@@ -57,6 +57,7 @@ _ARG_ARCHIVE=0
 _ARG_TIMEOUT=600          # per-collector hard timeout (seconds); 0 disables
 _ARG_ROOT=""              # mounted-image root prefix for dead-disk triage
 _ARG_SIGN=0               # GPG-sign the collection manifest
+_ARG_EXTRA_LOGS=""        # extra application-log paths/globs outside /var/log
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -80,6 +81,8 @@ while [ $# -gt 0 ]; do
         --root)              _ARG_ROOT="$2";         shift 2 ;;
         --root=*)            _ARG_ROOT="${1#*=}";    shift   ;;
         --sign)              _ARG_SIGN=1;            shift   ;;
+        --extra-logs)        _ARG_EXTRA_LOGS="$2";   shift 2 ;;
+        --extra-logs=*)      _ARG_EXTRA_LOGS="${1#*=}"; shift ;;
         --debug)             export DFIR_DEBUG=1;    shift   ;;
         -h|--help)
             printf 'Usage: %s [options]\n' "$0" >&2
@@ -95,6 +98,7 @@ while [ $# -gt 0 ]; do
             printf '  --timeout N        Per-collector timeout in seconds (default 600; 0=off)\n' >&2
             printf '  --root DIR         Dead-disk mode: target a mounted image root (env: DFIR_ROOT)\n' >&2
             printf '  --sign             GPG-sign the collection manifest (needs gpg + a secret key)\n' >&2
+            printf '  --extra-logs LIST  Extra app-log paths/globs outside /var/log (env: DFIR_EXTRA_LOG_PATHS)\n' >&2
             printf '  --no-report        Skip HTML report generation\n' >&2
             printf '  --debug            Verbose debug logging\n' >&2
             exit 0
@@ -122,6 +126,13 @@ if [ -n "$_ARG_ROOT" ]; then
     fi
     export DFIR_ROOT="${_ARG_ROOT%/}"
     log_warn "DEAD-DISK MODE: targeting mounted image root ${DFIR_ROOT} (filesystem collectors)"
+fi
+
+# Extra application-log locations outside /var/log (merged with the standards-
+# based defaults in Tools/extra_logs.conf by the log collector).
+if [ -n "$_ARG_EXTRA_LOGS" ]; then
+    export DFIR_EXTRA_LOG_PATHS="$_ARG_EXTRA_LOGS"
+    log_info "Extra log paths requested: ${DFIR_EXTRA_LOG_PATHS}"
 fi
 
 detect_distro
