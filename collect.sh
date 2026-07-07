@@ -213,6 +213,7 @@ ALL_COLLECTORS="
 10:10_containers.sh:Docker Podman containers images mounts namespaces
 11:11_threat_hunt.sh:Webshells reverse shells crypto miners rootkit paths YARA
 12:12_ai_detection.sh:LLM tools model files AI-assisted attack indicators
+18:18_browser.sh:Browser history downloads extensions credential stores Chromium Firefox
 17:17_timeline.sh:MACB bodyfile filesystem timeline timestomping detection
 "
 # Packet capture (13) is opt-in only via --with-pcap (it blocks for the

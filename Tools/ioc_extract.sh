@@ -9,6 +9,13 @@
 #   - Builds a unified forensic timeline sorted by timestamp
 #   - Outputs: IOC_<CASE>_<TS>.json + TIMELINE_<CASE>_<TS>.json
 #
+# Optional VirusTotal enrichment (OFF by default -- preserves air-gapped
+# operation). Enable by exporting DFIR_VT_API_KEY. Tunables:
+#   DFIR_VT_MAX   (default 20)  max indicators to look up (rate-limit guard)
+#   DFIR_VT_SLEEP (default 1)   seconds between lookups (public API = 4/min)
+# Enriches file hashes first, then public IPs, then domains. Results are added
+# to IOC_<CASE>.json under "enrichment" (ranked malicious-first).
+#
 # Requires: python3
 # =============================================================================
 
@@ -46,6 +53,11 @@ if [ -z "$_PY" ]; then
 fi
 
 log_info "Extracting IOCs from Evidence in: $DFIR_OUTPUT"
+if [ -n "${DFIR_VT_API_KEY:-}" ]; then
+    log_warn "VirusTotal enrichment ENABLED (DFIR_VT_API_KEY set) -- network calls will be made (max ${DFIR_VT_MAX:-20})"
+else
+    log_info "VirusTotal enrichment disabled (offline). Export DFIR_VT_API_KEY to enable."
+fi
 
 "$_PY" - "$DFIR_OUTPUT" "$DFIR_CASE" "$DFIR_INV" << 'PYEOF'
 import os, sys, json, glob, re, datetime
@@ -163,6 +175,71 @@ for jf in json_files:
             for p in paths:
                 iocs['suspicious_paths'].add(p)
 
+# ---- OPTIONAL VirusTotal enrichment (opt-in; OFF unless DFIR_VT_API_KEY set) --
+# Air-gapped by default: no network call is made unless an API key is provided.
+# Priority order: file hashes first (most decisive), then public IPs, then
+# domains -- capped and rate-limited to respect the API. Uses only the Python
+# standard library (urllib); no third-party dependency.
+enrichment = {'performed': False, 'note': 'set DFIR_VT_API_KEY to enable VirusTotal enrichment', 'results': []}
+_vt_key = os.environ.get('DFIR_VT_API_KEY', '').strip()
+if _vt_key:
+    import urllib.request, time
+    try:
+        _vt_max   = int(os.environ.get('DFIR_VT_MAX', '20'))
+    except ValueError:
+        _vt_max = 20
+    try:
+        _vt_sleep = float(os.environ.get('DFIR_VT_SLEEP', '1'))
+    except ValueError:
+        _vt_sleep = 1.0
+
+    # Prioritized worklist: (kind, endpoint, value)
+    _work = []
+    for h in sorted(iocs['sha256_hashes']): _work.append(('file', 'files', h))
+    for h in sorted(iocs['md5_hashes']):    _work.append(('file', 'files', h))
+    for ip in sorted(iocs['ip_addresses']): _work.append(('ip', 'ip_addresses', ip))
+    for d in sorted(iocs['domains']):       _work.append(('domain', 'domains', d))
+
+    def _vt_lookup(endpoint, value):
+        url = 'https://www.virustotal.com/api/v3/%s/%s' % (endpoint, value)
+        req = urllib.request.Request(url, headers={'x-apikey': _vt_key,
+                                                   'Accept': 'application/json'})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode('utf-8', 'replace'))
+
+    _done = 0
+    for kind, endpoint, value in _work:
+        if _done >= _vt_max:
+            enrichment['note'] = 'reached DFIR_VT_MAX=%d; increase to enrich more' % _vt_max
+            break
+        rec = {'kind': kind, 'indicator': value}
+        try:
+            j = _vt_lookup(endpoint, value)
+            attr = j.get('data', {}).get('attributes', {})
+            stats = attr.get('last_analysis_stats', {}) or {}
+            rec['malicious']   = stats.get('malicious', 0)
+            rec['suspicious']  = stats.get('suspicious', 0)
+            rec['harmless']    = stats.get('harmless', 0)
+            rec['undetected']  = stats.get('undetected', 0)
+            rec['reputation']  = attr.get('reputation')
+            if attr.get('meaningful_name'): rec['name'] = attr.get('meaningful_name')
+            rec['status'] = 'ok'
+        except Exception as ex:
+            # 404 = not found in VT (common, benign); other = network/quota error
+            rec['status'] = 'not_found_or_error'
+            rec['detail'] = str(ex)[:160]
+        enrichment['results'].append(rec)
+        _done += 1
+        if _done < len(_work) and _done < _vt_max:
+            time.sleep(_vt_sleep)
+
+    enrichment['performed'] = True
+    enrichment['looked_up'] = _done
+    # Rank malicious first for the analyst
+    enrichment['results'].sort(key=lambda r: r.get('malicious', 0), reverse=True)
+    _flagged = sum(1 for r in enrichment['results'] if r.get('malicious', 0) > 0)
+    print('VirusTotal enrichment: %d looked up, %d flagged malicious' % (_done, _flagged))
+
 # Build IOC output
 ioc_output = {
     'metadata': {
@@ -172,7 +249,9 @@ ioc_output = {
         'tool_version': '1.0.0',
         'source_files': len(json_files),
         'total_suspicious': len(suspicious_findings),
+        'vt_enrichment': enrichment['performed'],
     },
+    'enrichment': enrichment,
     'iocs': {
         'ip_addresses': sorted(iocs['ip_addresses']),
         'domains': sorted(iocs['domains']),

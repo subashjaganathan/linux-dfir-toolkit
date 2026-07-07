@@ -79,6 +79,7 @@ ROSTER = [
     ('containers',    'Containers'),
     ('threat_hunt',   'Threat Hunting'),
     ('ai_detection',  'AI / LLM Detection'),
+    ('browser',       'Browser Forensics'),
     ('packet_capture','Packet Capture (opt-in)'),
 ]
 
@@ -385,23 +386,106 @@ for tf in sorted(glob.glob(os.path.join(evidence_dir, 'TIMELINE_*.json'))):
 if timeline_events:
     total_ev = len(timeline_events)
     susp_ev = [e for e in timeline_events if e.get('is_suspicious')]
-    # Chronological; show suspicious events as the investigative timeline, cap the rest
+    # Chronological; interactive client-side search/filter over a larger cap.
     shown = sorted(timeline_events, key=lambda e: e.get('timestamp',''))
-    CAP = 400
+    CAP = 2000
     H.append('<div class="section" id="timeline"><h2>Forensic Timeline</h2>')
     H.append(f'<p style="color:#94a3b8;font-size:0.9em">{total_ev} events across all collectors '
              f'({len(susp_ev)} suspicious). Times are UTC (see chain of custody for clock-sync status). '
              f'{"Showing first "+str(CAP)+" chronologically." if total_ev>CAP else ""}</p>')
-    H.append('<table><tr><th>Timestamp (UTC)</th><th>Severity</th><th>Collector</th><th>Event</th><th>MITRE</th></tr>')
+    # Interactive controls (vanilla JS, no external dependencies -- air-gapped safe)
+    H.append(
+        '<div class="tl-controls" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0">'
+        '<input id="tlSearch" type="text" placeholder="Search timeline (text, collector, MITRE, path, IP)..." '
+        'style="flex:1;min-width:240px;padding:8px 10px;background:#0f172a;border:1px solid #334155;'
+        'border-radius:6px;color:#e2e8f0;font-size:0.9em">'
+        '<span style="color:#94a3b8;font-size:0.85em">Severity:</span>'
+        '<button class="tl-filter tl-active" data-sev="all" onclick="tlFilter(this)">All</button>'
+        '<button class="tl-filter" data-sev="critical" onclick="tlFilter(this)">Critical</button>'
+        '<button class="tl-filter" data-sev="high" onclick="tlFilter(this)">High</button>'
+        '<button class="tl-filter" data-sev="medium" onclick="tlFilter(this)">Medium</button>'
+        '<button class="tl-filter" data-sev="suspicious" onclick="tlFilter(this)">Suspicious only</button>'
+        '<button class="tl-filter" onclick="tlExportCsv()">Export CSV</button>'
+        '<span id="tlCount" style="color:#64748b;font-size:0.82em;margin-left:auto"></span>'
+        '</div>'
+        '<style>.tl-filter{padding:6px 12px;background:#1e293b;border:1px solid #334155;border-radius:6px;'
+        'color:#cbd5e1;font-size:0.82em;cursor:pointer}.tl-filter:hover{background:#334155}'
+        '.tl-active{background:#2563eb;border-color:#2563eb;color:#fff}'
+        '#tlTable tr.tl-hidden{display:none}</style>')
+    H.append('<table id="tlTable"><thead><tr><th>Timestamp (UTC)</th><th>Severity</th><th>Collector</th>'
+             '<th>Event</th><th>MITRE</th></tr></thead><tbody>')
     for e in shown[:CAP]:
+        sev = str(e.get('severity','info'))
+        susp = '1' if e.get('is_suspicious') else '0'
         cls = ' class="suspicious"' if e.get('is_suspicious') else ''
         tags = ''.join(f'<span class="mitre-tag">{html.escape(t)}</span>' for t in e.get('mitre',[]))
-        H.append(f'<tr{cls}><td style="font-family:monospace;font-size:0.8em">{html.escape(str(e.get("timestamp","")))}</td>'
-                 f'<td>{sev_badge(e.get("severity","info"))}</td>'
+        # data-* attributes drive client-side filtering; data-text is the search haystack
+        hay = html.escape((str(e.get('timestamp',''))+' '+str(e.get('collector',''))+' '+
+                           str(e.get('description',''))+' '+' '.join(e.get('mitre',[]))).lower())
+        H.append(f'<tr{cls} data-sev="{html.escape(sev)}" data-susp="{susp}" data-text="{hay}">'
+                 f'<td style="font-family:monospace;font-size:0.8em">{html.escape(str(e.get("timestamp","")))}</td>'
+                 f'<td>{sev_badge(sev)}</td>'
                  f'<td>{html.escape(str(e.get("collector","")))}</td>'
-                 f'<td>{html.escape(str(e.get("description",""))[:160])}</td>'
+                 f'<td>{html.escape(str(e.get("description",""))[:200])}</td>'
                  f'<td>{tags}</td></tr>')
-    H.append('</table></div>')
+    H.append('</tbody></table>')
+    # Filtering + CSV export logic (self-contained)
+    H.append(
+        '<script>(function(){'
+        'var sev="all";'
+        'function apply(){'
+        'var q=(document.getElementById("tlSearch").value||"").toLowerCase();'
+        'var rows=document.querySelectorAll("#tlTable tbody tr");var shown=0;'
+        'rows.forEach(function(r){'
+        'var okS=(sev==="all")||(sev==="suspicious"?r.getAttribute("data-susp")==="1":r.getAttribute("data-sev")===sev);'
+        'var okQ=!q||(r.getAttribute("data-text")||"").indexOf(q)>-1;'
+        'if(okS&&okQ){r.classList.remove("tl-hidden");shown++;}else{r.classList.add("tl-hidden");}});'
+        'var c=document.getElementById("tlCount");if(c)c.textContent=shown+" of "+rows.length+" events shown";}'
+        'window.tlFilter=function(btn){sev=btn.getAttribute("data-sev")||sev;'
+        'if(btn.hasAttribute("data-sev")){document.querySelectorAll(".tl-filter[data-sev]").forEach(function(b){b.classList.remove("tl-active");});btn.classList.add("tl-active");}'
+        'apply();};'
+        'window.tlExportCsv=function(){'
+        'var rows=document.querySelectorAll("#tlTable tbody tr");var out=["Timestamp,Severity,Collector,Event,MITRE"];'
+        'rows.forEach(function(r){if(r.classList.contains("tl-hidden"))return;'
+        'var c=r.querySelectorAll("td");var f=[];for(var i=0;i<c.length;i++){'
+        'var t=(c[i].innerText||"").replace(/"/g,\'""\').replace(/\\s+/g," ").trim();f.push(\'"\'+t+\'"\');}'
+        'out.push(f.join(","));});'
+        'var blob=new Blob([out.join("\\n")],{type:"text/csv"});var a=document.createElement("a");'
+        'a.href=URL.createObjectURL(blob);a.download="timeline_export.csv";a.click();};'
+        'var s=document.getElementById("tlSearch");if(s)s.addEventListener("input",apply);apply();'
+        '})();</script>')
+    H.append('</div>')
+
+# ---- Threat Intelligence Enrichment (from IOC_<case>.json, if VT was run) ----
+vt = None
+for jf in sorted(glob.glob(os.path.join(evidence_dir, 'IOC_*.json'))):
+    try:
+        idata = json.load(open(jf, errors='replace'))
+        vt = idata.get('enrichment')
+    except Exception:
+        pass
+if vt and vt.get('performed'):
+    results = vt.get('results', [])
+    flagged = [r for r in results if r.get('malicious', 0) > 0]
+    H.append('<div class="section" id="threatintel"><h2>Threat Intelligence Enrichment</h2>')
+    H.append(f'<p style="color:#94a3b8;font-size:0.9em">VirusTotal: {vt.get("looked_up",0)} indicator(s) looked up, '
+             f'<span style="color:#f87171">{len(flagged)} flagged malicious</span>. '
+             f'Enrichment is advisory intelligence, not evidence.</p>')
+    if results:
+        H.append('<table><tr><th>Indicator</th><th>Type</th><th>Malicious</th><th>Suspicious</th>'
+                 '<th>Reputation</th><th>Name / Note</th></tr>')
+        for r in sorted(results, key=lambda x: x.get('malicious',0), reverse=True):
+            mal = r.get('malicious', 0)
+            cls = ' class="suspicious"' if mal > 0 else ''
+            note = html.escape(str(r.get('name', r.get('detail', ''))))[:80]
+            H.append(f'<tr{cls}><td style="font-family:monospace;font-size:0.8em">{html.escape(str(r.get("indicator","")))}</td>'
+                     f'<td>{html.escape(str(r.get("kind","")))}</td>'
+                     f'<td style="color:{"#f87171" if mal>0 else "#94a3b8"}">{mal}</td>'
+                     f'<td>{r.get("suspicious",0)}</td>'
+                     f'<td>{html.escape(str(r.get("reputation","")))}</td>'
+                     f'<td>{note}</td></tr>')
+        H.append('</table>')
+    H.append('</div>')
 
 # ---- Per-Collector Detail ----
 H.append('<div class="section" id="detail"><h2>Collector Detail</h2>')

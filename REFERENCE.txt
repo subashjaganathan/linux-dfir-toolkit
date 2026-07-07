@@ -52,9 +52,23 @@ CAPABILITY ADDITIONS (v1.x):
                        auto-discovery (Tools/extra_logs.conf, analyst-editable)
                        + --extra-logs. Each file hashed; cap + truncation
                        recorded. Honors --root for dead-disk.
+  - 18_browser       : Browser forensics (Chromium: Chrome/Chromium/Edge/
+                       Brave/Opera/Vivaldi + Firefox incl. snap/flatpak) across
+                       ALL user profiles. Preserves History/Cookies/Login Data/
+                       places.sqlite/logins.json (raw, hashed) for offline
+                       Hindsight/dumpzilla. Flags broad-permission extensions,
+                       executable downloads, permissive credential stores.
+                       Uses sqlite3 for history/download extraction if present;
+                       raw evidence preserved either way. Honors --root.
+  - ioc_extract      : optional VirusTotal enrichment (OFF unless
+                       DFIR_VT_API_KEY set -- preserves air-gapped default).
+                       Enriches hashes, then IPs, then domains; DFIR_VT_MAX /
+                       DFIR_VT_SLEEP tunables; results in IOC_<case>.json.
   - Report           : Correlation Highlights (indicators shared across >=2
-                       collectors = one high-confidence incident), Forensic
-                       Timeline, and Log Collection Status sections.
+                       collectors = one high-confidence incident); interactive
+                       SEARCHABLE Forensic Timeline (severity filter + CSV
+                       export, vanilla JS/offline); Threat Intelligence
+                       Enrichment section (VT hits); Log Collection Status.
 
 STANDALONE TOOLS (run deliberately, not auto-invoked by collect.sh):
        Tools/disk_acquire.sh        Forensic disk imaging (dcfldd/dc3dd/dd)
