@@ -477,6 +477,10 @@ init_collector() {
     _FINDINGS_MEDIUM=0
     _FINDINGS_LOW=0
     _FINDINGS_INFO=0
+    _SUSP_CRITICAL=0
+    _SUSP_HIGH=0
+    _SUSP_MEDIUM=0
+    _SUSP_LOW=0
     log_info "Collector '${_COLLECTOR_NAME}' started at ${_COLLECTOR_START}"
 }
 
@@ -545,7 +549,17 @@ add_finding() {
         *)        _FINDINGS_INFO=$((_FINDINGS_INFO + 1))     ;;
     esac
 
+    # Separate severity tally counting ONLY suspicious findings -- this drives
+    # the risk score, so purely informational captures (credential files that
+    # exist, logs collected, inventories) never inflate it regardless of the
+    # display severity used for sorting.
     if [ "$is_suspicious" = "true" ]; then
+        case "$severity" in
+            critical) _SUSP_CRITICAL=$((_SUSP_CRITICAL + 1)) ;;
+            high)     _SUSP_HIGH=$((_SUSP_HIGH + 1))     ;;
+            medium)   _SUSP_MEDIUM=$((_SUSP_MEDIUM + 1)) ;;
+            low)      _SUSP_LOW=$((_SUSP_LOW + 1))       ;;
+        esac
         log_susp "[$severity] $id: $description"
     else
         log_debug "[$severity] $id: $description"
@@ -558,7 +572,8 @@ add_finding() {
 # =============================================================================
 calc_risk_score() {
     local score
-    score=$(( (_FINDINGS_CRITICAL * 40) + (_FINDINGS_HIGH * 20) + (_FINDINGS_MEDIUM * 10) + (_FINDINGS_LOW * 5) ))
+    # Only SUSPICIOUS findings contribute to the risk score.
+    score=$(( (_SUSP_CRITICAL * 40) + (_SUSP_HIGH * 20) + (_SUSP_MEDIUM * 10) + (_SUSP_LOW * 5) ))
     [ "$score" -gt 100 ] && score=100
     echo "$score"
 }

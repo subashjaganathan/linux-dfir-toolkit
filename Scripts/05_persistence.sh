@@ -372,13 +372,22 @@ if [ -n "$_pam_conf" ]; then
             "T1556.003"
     fi
 fi
-# PAM shared objects modified recently or outside standard security dir
-_pam_so=$(find /lib/security /lib64/security /usr/lib/security \
+# PAM shared objects modified recently. A routine libpam/security update leaves
+# these newer than /etc/passwd, so package-owned modules are excluded -- only a
+# PAM .so NOT owned by any package (attacker-dropped) is the real signal.
+_pam_so_all=$(find /lib/security /lib64/security /usr/lib/security \
     /lib/x86_64-linux-gnu/security /usr/lib/x86_64-linux-gnu/security \
     -name 'pam_*.so' -newer /etc/passwd 2>/dev/null | head -30)
+_pam_so=""
+for _ps in $_pam_so_all; do
+    [ -n "$(check_pkg_owned "$_ps" 2>/dev/null)" ] && continue   # legit package update
+    _pam_so="${_pam_so}${_ps}
+"
+done
+_pam_so=$(printf '%s' "$_pam_so" | grep -v '^$')
 if [ -n "$_pam_so" ]; then
     add_finding "$(_id)" "$CAT" "pam_module_recent" \
-        "Recently modified PAM module(s) .so -- possible malicious PAM (credential capture)" \
+        "Recently modified NON-package PAM module(s) .so -- possible malicious PAM (credential capture)" \
         "true" "high" \
         "$(printf '{"modules":"%s"}' "$(json_escape "$_pam_so")")" \
         "T1556.003"
@@ -474,8 +483,10 @@ _git_hooks=$(find /var/www /srv /opt /home -type d -name hooks -path '*/.git/*' 
     find "$_hd" -type f ! -name '*.sample' -perm -100 2>/dev/null
 done | head -40)
 if [ -n "$_git_hooks" ]; then
+    # Active git hooks are ubiquitous on developer hosts (husky, pre-commit,
+    # CI). Record for review but do not treat as an alert by default.
     add_finding "$(_id)" "$CAT" "git_hooks" \
-        "Active (non-sample) git hooks found -- can execute on git operations" "true" "medium" \
+        "Active (non-sample) git hooks found -- can execute on git operations (common on dev hosts; review)" "false" "low" \
         "$(printf '{"hooks":"%s"}' "$(json_escape "$_git_hooks")")" \
         "T1546"
 fi

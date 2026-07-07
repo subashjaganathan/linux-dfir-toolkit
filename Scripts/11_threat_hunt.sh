@@ -214,15 +214,19 @@ fi
 # -- SECTION 5: SUPPLY CHAIN / PACKAGE TAMPERING ------------------------------
 log_info "Checking package integrity..."
 if [ "$PKG_MGR" = "dpkg" ] && cmd_available debsums; then
-    _failed_pkg=$(debsums -c 2>/dev/null | head -20)
+    # Exclude /etc config files: admins legitimately edit conffiles, so debsums
+    # flags them by design -- that is not tampering of a shipped binary.
+    _failed_pkg=$(debsums -c 2>/dev/null | grep -v '^/etc/' | head -20)
     if [ -n "$_failed_pkg" ]; then
         add_finding "$(_id)" "$CAT" "package_tampering" \
-            "Package integrity check failures (debsums)" "true" "high" \
+            "Package integrity check failures on shipped files (debsums, excl. /etc conffiles)" "true" "high" \
             "$(printf '{"failed_files":"%s"}' "$(json_escape "$_failed_pkg")")" \
             "T1036,T1014"
     fi
 elif [ "$PKG_MGR" = "rpm" ] && cmd_available rpm; then
-    _failed_pkg=$(rpm -Va 2>/dev/null | grep -E '^...[57]' | head -20)
+    # '5'=checksum differs; exclude 'c' config files (rpm marks them) to avoid
+    # flagging admin-edited configs as tampering.
+    _failed_pkg=$(rpm -Va 2>/dev/null | grep -E '^..5' | grep -v ' c ' | head -20)
     if [ -n "$_failed_pkg" ]; then
         add_finding "$(_id)" "$CAT" "package_tampering" \
             "RPM package integrity check failures" "true" "high" \
@@ -237,7 +241,7 @@ _cron_network=$(grep -r -iE '(wget|curl|nc[[:space:]]|ncat[[:space:]]|/dev/tcp)'
     /etc/cron* /var/spool/cron* 2>/dev/null | grep -v '^#' | head -20)
 if [ -n "$_cron_network" ]; then
     add_finding "$(_id)" "$CAT" "cron_network_caller" \
-        "Cron jobs making network connections detected" "true" "high" \
+        "Cron jobs making network connections (review; stock crons like apt/certbot use curl/wget)" "true" "medium" \
         "$(printf '{"entries":"%s"}' "$(json_escape "$_cron_network")")" \
         "T1053,T1071"
 fi
@@ -253,7 +257,7 @@ if cmd_available find; then
         done | head -10)
     if [ -n "$_recent_elf" ]; then
         add_finding "$(_id)" "$CAT" "recent_elf_binaries" \
-            "Recently created ELF binaries in user-writable locations" "true" "high" \
+            "Recently created ELF binaries in user-writable locations (review; normal on dev/build/Kali hosts)" "true" "medium" \
             "$(printf '{"files":"%s"}' "$(json_escape "$_recent_elf")")" \
             "T1027,T1059"
     fi

@@ -231,9 +231,11 @@ if [ -r /etc/passwd ] && cmd_available find; then
     # Check passwd modification time as proxy for account creation
     _passwd_mtime=$(find /etc/passwd -maxdepth 0 -newer /etc/group 2>/dev/null)
     if [ -n "$_passwd_mtime" ]; then
+        # passwd newer than group happens on any useradd/passwd change or package
+        # that adds a user -- a weak proxy. Record for review, not as an alert.
         add_finding "$(_id)" "$CAT" "recent_account_creation" \
-            "/etc/passwd modified more recently than /etc/group -- possible new account creation" \
-            "true" "medium" \
+            "/etc/passwd modified more recently than /etc/group -- review recent account changes (correlate with logs)" \
+            "false" "low" \
             "$(printf '{"passwd_stat":"%s"}' "$(json_escape "$(ls -la /etc/passwd 2>/dev/null)")")" \
             "T1136"
     fi
