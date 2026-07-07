@@ -1,5 +1,5 @@
 ================================================================================
-LINUX DFIR TOOLKIT v1.6.0 - COMPLETE REFERENCE
+LINUX DFIR TOOLKIT v1.0.0 - COMPLETE REFERENCE
 ================================================================================
 Standards: RFC 3227 | NIST SP 800-61 | NIST SP 800-86 | ISO/IEC 27037 |
            ISO/IEC 27035 | MITRE ATT&CK
@@ -30,7 +30,7 @@ ORDER  SCRIPT                VOLATILITY TIER
 13     13_packet_capture.sh  OPT-IN: Timed PCAP (--with-pcap), blocks
 17     17_timeline.sh        TIER 3: MACB bodyfile / filesystem timeline
 
-CAPABILITY ADDITIONS (v1.x):
+KEY CAPABILITIES:
   - 17_timeline.sh   : Sleuth Kit bodyfile (MACB) for mactime/Plaso super-
                        timeline; timestomping detection (mtime<<ctime, future
                        mtime); honors --root for dead-disk triage.

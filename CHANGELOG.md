@@ -2,70 +2,53 @@
 
 All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
-## v1.6.0
-- **Locale normalization**: force `LC_ALL=C` / `LANG=C` so date output, sort
-  collation, awk decimal point, and grep classes are deterministic regardless
-  of the target host's language/region (fixes latent parsing bugs on non-English systems).
-- **Tool self-integrity** (`Tools/verify_toolkit.sh`): generate/verify a
-  `SHA256SUMS.toolkit` manifest to prove the collection tool itself was not
-  modified before running. `collect.sh` also records all tool-script hashes in
-  each run's collection manifest.
-- **Detection regression test** (`Tools/selftest_detections.sh`): unit-tests
-  the detection functions against known-bad and benign fixtures (21 assertions).
-- Fix found by the regression test: Python reverse-shell detection now matches
-  variable-based sockets (`s=socket.socket(); s.connect(...)`), not only the
-  literal `socket.connect`.
-- Added `CHANGELOG.md`.
-
-## v1.5.0
-- Per-collector timeout (`--timeout N`, default 600s) so one slow/hung collector
-  cannot stall the whole run; timeouts recorded in the manifest.
-- Externalized detection signatures to `Tools/signatures.conf` (suspicious ports,
-  mining ports, rootkit module names + kallsyms patterns, miner regex, LLM ports,
-  rootkit tripwire paths, entropy thresholds) -- update IOCs without editing code;
-  built-in defaults used if the file is absent.
-
-## v1.4.2
-- Report Evidence Inventory now recurses the full evidence tree (lists the
-  /var/log archive, PCAP, RAM image, and preserved artifacts with SHA256).
-
-## v1.4.1
-- Added container log collection (`docker logs` / `podman logs` + json-log inventory).
-- Added cloud-init / cloud-provider agent log collection.
-
-## v1.4.0
-- New collector `16_logcollect.sh`: complete raw `/var/log` preservation
-  (full inventory hashed, tar of the whole tree incl. rotated/compressed logs,
-  raw wtmp/btmp/lastlog/utmp, full journald export, tamper detection).
-- Fixed: syslog-family logs now collected on systemd hosts (were non-systemd only).
-
-## v1.3.2
-- Eliminated false positives found in live Kali testing (system-account home
-  files, LD_PRELOAD, kallsyms, /dev files, deleted-open files, hidden tmp files,
-  sysctl duplication).
-
-## v1.3.1
-- Recalibrated over-aggressive detections (memory RWX, systemd units, motd,
-  recent binaries, brute force, unsigned modules, SSH keys, NOPASSWD, LLM ports)
-  to remove false positives on healthy hosts while keeping genuine signals.
-
-## v1.3.0
-- New collectors `14_auditd.sh` (audit framework) and `15_applogs.sh`
-  (web/db/mail logs, lastlog/faillog, cron/boot, package history).
-
-## v1.2.1
-- Clock-synchronization capture and live-collection impact statement in the
-  chain of custody (ISO/IEC 27037 time accuracy, NIST SP 800-86).
-
-## v1.2.0
-- Artifact preservation (`preserve_artifacts.sh`) and evidence archiving
-  (`--archive`); package inventory in `01_system_info.sh`.
-
-## v1.1.0
-- Closed memory/network/disk gaps (`00_memory.sh`, `13_packet_capture.sh`,
-  `disk_acquire.sh`); cross-distro hardening (BusyBox/old-RHEL portable);
-  fixed a critical `json_escape` perl-fallback bug.
-
 ## v1.0.0
-- Initial release: 12 collectors, master runner, IOC extraction, forensic
-  timeline, self-contained HTML report, chain of custody, MITRE ATT&CK mapping.
+
+Initial public release.
+
+**Collection (19 collectors, RFC 3227 order of volatility)**
+- Volatile state: memory stats + writable-executable (injection) regions,
+  `/dev/shm`/tmpfs, deleted-but-open files, optional full RAM image
+  (AVML/LiME/kcore); network connections, ports, ARP, DNS, routing; full
+  process tree with deleted-binary and `/proc` map analysis.
+- Users & authentication, persistence (cron, systemd units/timers, rc.local,
+  shell RCs, `ld.so.preload`, SSH keys, PAM, udev, per-user systemd, XDG
+  autostart, `~/.ssh/rc`, `~/.forward`, git hooks).
+- Complete log preservation: auth/journald/syslog family, shell history (all
+  users), wtmp/btmp; auditd (status, rules, execve/account/login events,
+  aureport); web/db/mail/cron/boot/package/cloud-init logs; full raw `/var/log`
+  tree (all rotated/compressed logs) hashed and inventoried, plus application
+  logs **outside** `/var/log` per NIST SP 800-92 (standards-based defaults +
+  auto-discovery + `--extra-logs`), each with a per-source
+  COLLECTED/UNREADABLE/ABSENT status table.
+- Filesystem artifacts (SUID/SGID, world-writable, recent, orphaned), kernel
+  modules + eBPF enumeration + rootkit tripwires, credentials, containers
+  (Docker/Podman + logs), threat hunting (webshells, reverse shells, miners,
+  rootkits, optional YARA), AI/LLM attack indicators, MACB filesystem timeline
+  (Sleuth Kit bodyfile) with timestomping detection, and browser forensics
+  (Chromium family + Firefox across all profiles).
+
+**Forensic soundness**
+- Read-only collection; SHA256 on every output file; chain of custody (case,
+  investigator, host, UTC time, clock-sync status, distro, findings hash)
+  embedded in every JSON.
+- Tool self-integrity manifest (`verify_toolkit.sh` / `SHA256SUMS.toolkit`) and
+  detection regression self-test (`selftest_detections.sh`, 21 assertions).
+- Optional GPG signing of the collection manifest (`--sign`); dead-disk /
+  mounted-image mode (`--root`); per-collector timeout (`--timeout`).
+- Locale normalization (`LC_ALL=C`) for deterministic parsing across hosts.
+
+**Analysis & output**
+- Self-contained HTML incident report: risk score, MITRE ATT&CK heatmap,
+  correlation highlights, interactive searchable/filterable forensic timeline
+  with CSV export, log-collection status, and threat-intelligence enrichment.
+- IOC extraction with optional VirusTotal enrichment (opt-in via
+  `DFIR_VT_API_KEY`; off by default to preserve air-gapped operation).
+- Standalone tools: forensic disk imaging, artifact preservation, evidence
+  archiving.
+
+**Standards:** RFC 3227, NIST SP 800-61, NIST SP 800-86, NIST SP 800-92,
+ISO/IEC 27037, ISO/IEC 27035, MITRE ATT&CK.
+
+**Compatibility:** Zero-dependency pure bash; Ubuntu/Debian, RHEL/CentOS/Rocky,
+Amazon Linux, Kali, Alpine, Arch; runs air-gapped, root or non-root.
