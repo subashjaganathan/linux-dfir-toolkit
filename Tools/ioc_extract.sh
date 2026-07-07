@@ -11,10 +11,14 @@
 #
 # Optional VirusTotal enrichment (OFF by default -- preserves air-gapped
 # operation). Enable by exporting DFIR_VT_API_KEY. Tunables:
-#   DFIR_VT_MAX   (default 20)  max indicators to look up (rate-limit guard)
-#   DFIR_VT_SLEEP (default 1)   seconds between lookups (public API = 4/min)
-# Enriches file hashes first, then public IPs, then domains. Results are added
-# to IOC_<CASE>.json under "enrichment" (ranked malicious-first).
+#   DFIR_VT_TIER  (default public)  'public' = 4 lookups/min (default sleep 16s);
+#                                   'premium' drops default sleep to 1s
+#   DFIR_VT_MAX   (default 20)      max indicators to look up (rate-limit guard)
+#   DFIR_VT_SLEEP (default 16/1)    seconds between lookups (overrides tier)
+# Enriches file hashes first, then public IPs, then domains. Handles HTTP 404
+# (not-found, benign), 401/403 (bad key -> stops), 429 (rate-limit -> backs off
+# then stops). Only HASH/IP/DOMAIN LOOKUPS are made -- no files are ever
+# uploaded. Results added to IOC_<CASE>.json under "enrichment" (malicious-first).
 #
 # Requires: python3
 # =============================================================================
@@ -183,14 +187,20 @@ for jf in json_files:
 enrichment = {'performed': False, 'note': 'set DFIR_VT_API_KEY to enable VirusTotal enrichment', 'results': []}
 _vt_key = os.environ.get('DFIR_VT_API_KEY', '').strip()
 if _vt_key:
-    import urllib.request, time
+    import urllib.request, urllib.error, time
     try:
         _vt_max   = int(os.environ.get('DFIR_VT_MAX', '20'))
     except ValueError:
         _vt_max = 20
     try:
-        _vt_sleep = float(os.environ.get('DFIR_VT_SLEEP', '1'))
+        _vt_sleep = float(os.environ.get('DFIR_VT_SLEEP', '16'))
     except ValueError:
+        _vt_sleep = 16.0
+    # Public API allows 4 lookups/min; 'premium'/'paid' tier lifts that. When
+    # DFIR_VT_TIER=premium and the user did not set an explicit sleep, drop the
+    # inter-request delay so large IOC sets enrich fast.
+    _vt_tier = os.environ.get('DFIR_VT_TIER', 'public').strip().lower()
+    if _vt_tier in ('premium', 'paid', 'enterprise') and 'DFIR_VT_SLEEP' not in os.environ:
         _vt_sleep = 1.0
 
     # Prioritized worklist: (kind, endpoint, value)
@@ -207,12 +217,16 @@ if _vt_key:
         with urllib.request.urlopen(req, timeout=20) as resp:
             return json.loads(resp.read().decode('utf-8', 'replace'))
 
-    _done = 0
+    _done = 0            # successful/attempted lookups that count against the cap
+    _consec_429 = 0
+    _abort = False
     for kind, endpoint, value in _work:
-        if _done >= _vt_max:
-            enrichment['note'] = 'reached DFIR_VT_MAX=%d; increase to enrich more' % _vt_max
+        if _abort or _done >= _vt_max:
+            if _done >= _vt_max:
+                enrichment['note'] = 'reached DFIR_VT_MAX=%d; raise it to enrich more' % _vt_max
             break
         rec = {'kind': kind, 'indicator': value}
+        _sleep_after = True
         try:
             j = _vt_lookup(endpoint, value)
             attr = j.get('data', {}).get('attributes', {})
@@ -224,17 +238,43 @@ if _vt_key:
             rec['reputation']  = attr.get('reputation')
             if attr.get('meaningful_name'): rec['name'] = attr.get('meaningful_name')
             rec['status'] = 'ok'
+            _consec_429 = 0
+        except urllib.error.HTTPError as he:
+            if he.code == 404:
+                rec['status'] = 'not_found'      # not in VT -- benign/common
+                _consec_429 = 0
+            elif he.code in (401, 403):
+                rec['status'] = 'auth_error'
+                enrichment['note'] = ('VirusTotal auth failed (HTTP %d) -- check DFIR_VT_API_KEY. '
+                                      'Enrichment stopped.' % he.code)
+                enrichment['results'].append(rec)
+                _abort = True
+                break
+            elif he.code == 429:
+                rec['status'] = 'rate_limited'
+                _consec_429 += 1
+                enrichment['results'].append(rec)
+                # Back off (public API = 4/min). Give up after repeated limiting.
+                time.sleep(max(_vt_sleep, 20.0))
+                if _consec_429 >= 5:
+                    enrichment['note'] = ('repeatedly rate-limited (HTTP 429) -- stopping. Raise '
+                                          'DFIR_VT_SLEEP or set DFIR_VT_TIER=premium.')
+                    _abort = True
+                    break
+                continue                          # do not count against the cap
+            else:
+                rec['status'] = 'http_error'; rec['detail'] = 'HTTP %d' % he.code
+                _consec_429 = 0
         except Exception as ex:
-            # 404 = not found in VT (common, benign); other = network/quota error
-            rec['status'] = 'not_found_or_error'
-            rec['detail'] = str(ex)[:160]
+            rec['status'] = 'error'; rec['detail'] = str(ex)[:160]
         enrichment['results'].append(rec)
         _done += 1
-        if _done < len(_work) and _done < _vt_max:
+        if _sleep_after and _done < _vt_max and (kind, endpoint, value) != _work[-1]:
             time.sleep(_vt_sleep)
 
     enrichment['performed'] = True
     enrichment['looked_up'] = _done
+    enrichment['tier'] = _vt_tier
     # Rank malicious first for the analyst
     enrichment['results'].sort(key=lambda r: r.get('malicious', 0), reverse=True)
     _flagged = sum(1 for r in enrichment['results'] if r.get('malicious', 0) > 0)
