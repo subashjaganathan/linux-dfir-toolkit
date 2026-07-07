@@ -1,17 +1,17 @@
 <div align="center">
 
-# Linux DFIR Toolkit v1.6.0
+# Linux DFIR Toolkit v1.0.0
 
 ### Professional Linux Incident Response Evidence Collection Toolkit
 
-*Sibling of the [Windows DFIR Toolkit](https://github.com/DFIR-Hawk/windows-dfir-toolkit) -- same philosophy, output format, and standards.*
+*Sibling of the [Windows DFIR Toolkit](https://github.com/subashjaganathan/windows-dfir-toolkit) -- same philosophy, output format, and standards.*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Shell: Bash](https://img.shields.io/badge/Shell-Bash%204%2B-green.svg)](https://www.gnu.org/software/bash/)
 [![Platform: Linux](https://img.shields.io/badge/Platform-Linux-blue.svg)](https://kernel.org/)
 [![Standard: RFC 3227](https://img.shields.io/badge/Standard-RFC%203227-orange.svg)](https://www.rfc-editor.org/rfc/rfc3227)
 [![MITRE ATT&CK](https://img.shields.io/badge/MITRE-ATT%26CK-red.svg)](https://attack.mitre.org/)
-[![Version](https://img.shields.io/badge/Version-1.6.0-brightgreen.svg)](https://github.com/DFIR-Hawk/linux-dfir-toolkit/releases)
+[![Version](https://img.shields.io/badge/Version-1.0.0-brightgreen.svg)](https://github.com/subashjaganathan/linux-dfir-toolkit/releases)
 
 **Read-only, zero-dependency, forensically sound evidence collection for Linux.**
 **Collects AND detects in a single pass. Court-ready JSON with chain of custody on every file.**
@@ -24,7 +24,7 @@
 
 A compromised Linux host needs evidence collected fast, without altering the
 system, in a form that holds up later. Run one command and ~2 minutes later you
-have: structured JSON evidence from 17 collectors (each finding mapped to MITRE
+have: structured JSON evidence from 19 collectors (each finding mapped to MITRE
 ATT&CK), the complete `/var/log` tree preserved and hashed, a self-contained
 HTML incident report with a risk score, a forensic timeline, and an IOC file --
 every artifact SHA256-hashed with an embedded chain of custody. Pure bash, no
@@ -77,7 +77,7 @@ Three reasons it exists:
 
 ```bash
 # 1. Transfer and unzip on the target (or run from USB / read-only media)
-unzip linux-dfir-toolkit-v1.6.0.zip
+unzip linux-dfir-toolkit-v1.0.0.zip
 cd linux-dfir-toolkit
 
 # 2. Make executable
@@ -163,7 +163,7 @@ sudo bash Scripts/02_network.sh --case IR-001 --investigator analyst --output /t
 
 ## What it collects
 
-17 collectors run in RFC 3227 order of volatility (most volatile first).
+19 collectors run in RFC 3227 order of volatility (most volatile first).
 
 | # | Collector | Collects |
 |---|---|---|
@@ -347,7 +347,7 @@ state this toolkit collects, ~70%; adding the memory and disk images it captures
 ## License & credits
 
 **MIT License.** Developed by **Subash J** ([LinkedIn](https://www.linkedin.com/in/subash-j/)).
-Windows companion: [windows-dfir-toolkit](https://github.com/DFIR-Hawk/windows-dfir-toolkit).
+Windows companion: [windows-dfir-toolkit](https://github.com/subashjaganathan/windows-dfir-toolkit).
 
 Built to: RFC 3227, NIST SP 800-61, NIST SP 800-86, ISO/IEC 27037, ISO/IEC 27035, MITRE ATT&CK.
 
