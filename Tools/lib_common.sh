@@ -382,9 +382,36 @@ ps_all() {
 # Priority: python3 (reliable) -> perl -> awk fallback
 # Escapes a raw string for safe embedding as a JSON string VALUE (no outer quotes)
 # =============================================================================
+_is_plain_ascii() {
+    local LC_ALL=C
+    case "$1" in
+        *[!$'\t\n\r'\ -~]*) return 1 ;;
+    esac
+    return 0
+}
+
+_has_control_char() {
+    local LC_ALL=C
+    case "$1" in
+        *[$'\001'-$'\037']*) return 0 ;;
+    esac
+    return 1
+}
+
 json_escape() {
     local input="$1"
     local _py
+    # Fast path: plain printable ASCII needs no interpreter. This covers nearly
+    # every value and avoids forking python several times per finding.
+    if [ "${#input}" -le 65536 ] && _is_plain_ascii "$input"; then
+        input=${input//\\/\\\\}
+        input=${input//\"/\\\"}
+        input=${input//$'\n'/\\n}
+        input=${input//$'\t'/\\t}
+        input=${input//$'\r'/\\r}
+        printf '%s' "$input"
+        return
+    fi
     _py=$(python_cmd)
     if [ -n "$_py" ]; then
         printf '%s' "$input" | "$_py" -c '
@@ -404,12 +431,14 @@ s/\t/\\t/g;
 s/\r/\\r/g;
 s/\x0c/\\f/g;
 s/\x08/\\b/g;
+s/([\x00-\x07\x0b\x0e-\x1f\x7f])/sprintf("\\u%04x", ord($1))/ge;
 # Inline newlines become \n literals; keep final newline to end perl record
 if (!eof) { chomp; $_ .= "\\n" }
 ' 2>/dev/null && return
     fi
     # Pure awk fallback (POSIX - handles common cases)
-    printf '%s' "$input" | awk '
+    # Control characters other than tab/newline/CR are illegal in JSON strings.
+    printf '%s' "$input" | tr -d '\000-\010\013\014\016-\037' | awk '
     BEGIN { first=1 }
     {
         if (!first) printf "\\n"
@@ -445,19 +474,38 @@ json_obj() {
 # Build a JSON array of strings from a newline-delimited input string
 # Usage: lines_to_json_array "$multiline_string"
 lines_to_json_array() {
-    local input="$1"
-    printf '%s' "$input" | awk '
-    BEGIN { printf "["; first=1 }
-    {
-        if (!first) printf ","
-        first = 0
-        # Escape backslash and double-quote
-        gsub(/\\/, "\\\\")
-        gsub(/"/, "\\\"")
-        printf "\"%s\"", $0
-    }
-    END { printf "]" }
-    '
+    local _line _first=1
+    printf '['
+    while IFS= read -r _line || [ -n "$_line" ]; do
+        [ "$_first" -eq 1 ] || printf ','
+        _first=0
+        printf '"%s"' "$(json_escape "$_line")"
+    done <<LINES_EOF
+$1
+LINES_EOF
+    printf ']'
+}
+
+# Validate a JSON file with whatever parser the host has.
+# Returns: 0 = valid, 1 = INVALID, 2 = no parser available (not checked)
+json_file_valid() {
+    local _py; _py=$(python_cmd)
+    if [ -n "$_py" ]; then
+        "$_py" -c '
+import io, json, sys
+json.load(io.open(sys.argv[1], encoding="utf-8"))
+' "$1" >/dev/null 2>&1 && return 0
+        return 1
+    fi
+    if cmd_available jq; then
+        jq -e . "$1" >/dev/null 2>&1 && return 0
+        return 1
+    fi
+    if cmd_available perl && perl -MJSON::PP -e 1 >/dev/null 2>&1; then
+        perl -MJSON::PP -e 'local $/; open(F, "<", $ARGV[0]) or exit 1; decode_json(<F>)' "$1" >/dev/null 2>&1 && return 0
+        return 1
+    fi
+    return 2
 }
 
 # =============================================================================
@@ -503,6 +551,14 @@ add_finding() {
     local _dj_default='{}'; local data_json="${7:-$_dj_default}"
     local mitre_csv="${8:-}"
     local ts; ts=$(iso_timestamp)
+
+    # A raw control character here means a collector interpolated unescaped
+    # command output. One bad value would make the WHOLE evidence file
+    # unparseable, so keep the text (escaped) and mark the finding instead.
+    if _has_control_char "$data_json"; then
+        log_warn "Finding $id: malformed data block preserved as raw text"
+        data_json="{\"raw\":\"$(json_escape "$data_json")\",\"malformed_source\":true}"
+    fi
 
     # Build MITRE array: "T1082","T1614"
     local mitre_arr=""
@@ -650,6 +706,13 @@ emit_json() {
         log_error "Failed to write output file: $out_file"
         return 1
     }
+
+    # Never report success for evidence that no tool can parse.
+    local _jrc=0; json_file_valid "$out_file" || _jrc=$?
+    if [ "$_jrc" -eq 1 ]; then
+        log_error "Collector '${collector}' wrote INVALID JSON (file kept): $out_file"
+        return 1
+    fi
 
     # Hash the final written file for external verification
     local file_hash; file_hash=$(sha256_file "$out_file")

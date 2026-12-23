@@ -169,7 +169,7 @@ add_finding "$(_id)" "$CAT" "login_history" \
 
 # Count failed logins
 if [ -n "$_lastb" ]; then
-    _fail_count=$(printf '%s' "$_lastb" | grep -vc 'begins\|wtmp\|btmp\|^$' || echo 0)
+    _fail_count=$(printf '%s' "$_lastb" | grep -vc 'begins\|wtmp\|btmp\|^$' || true); _fail_count=${_fail_count:-0}
     if [ "$_fail_count" -gt 50 ]; then
         add_finding "$(_id)" "$CAT" "brute_force_indicator" \
             "High number of failed logins in btmp: ${_fail_count} failures" \

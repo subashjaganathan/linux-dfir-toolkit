@@ -245,7 +245,7 @@ for _rcf in $_rc_files; do
     fi
 
     # High entropy content in shell scripts
-    _rc_entropy_label=$(classify_entropy "$_rcf" "script")
+    classify_entropy "$_rcf" "script" >/dev/null; _rc_entropy_label=$ENTROPY_LAST_LABEL
     if [ "$_rc_entropy_label" = "script-obfuscated" ]; then
         add_finding "$(_id)" "$CAT" "obfuscated_rc_file" \
             "High entropy (obfuscated) shell RC file: ${_rcf} (entropy=${ENTROPY_LAST_VALUE})" \
@@ -277,7 +277,7 @@ while IFS=: read -r _uname _ _uid _ _ _home _; do
     for _auth_file in "${_home}/.ssh/authorized_keys" "${_home}/.ssh/authorized_keys2"; do
         [ -r "$_auth_file" ] || continue
         _auth_content=$(cat "$_auth_file" 2>/dev/null)
-        _key_count=$(grep -c '^ssh-\|^ecdsa\|^sk-ssh' "$_auth_file" 2>/dev/null || echo 0)
+        _key_count=$(grep -c '^ssh-\|^ecdsa\|^sk-ssh' "$_auth_file" 2>/dev/null || true); _key_count=${_key_count:-0}
 
         add_finding "$(_id)" "$CAT" "authorized_keys" \
             "SSH authorized_keys for ${_uname}: ${_key_count} key(s)" \

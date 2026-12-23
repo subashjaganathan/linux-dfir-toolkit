@@ -212,6 +212,10 @@ Tools/selftest_detections.sh
   webshell, entropy, ELF, tripwire, and sysctl detection. Exit non-zero on any
   failure. Run after editing lib_detect.sh or signatures.conf.
 
+Tools/selftest_output.sh
+  Evidence output regression test: escaping backends, zero counts, malformed
+  data blocks and entropy results. Run after editing lib_common.sh.
+
 Reports/generate_report.sh
   Builds the self-contained HTML incident report from all JSON evidence +
   the collection manifest. Zero external resources (air-gap safe). Requires
