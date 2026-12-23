@@ -25,6 +25,7 @@ jobs:
           bash Tools/selftest_output.sh
           bash test/test_forensic_paths.sh
           bash test/test_hawk.sh
+          bash test/test_hardening.sh
           sudo bash test/test_options.sh
       - name: Pack
         run: |

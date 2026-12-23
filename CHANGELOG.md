@@ -14,6 +14,11 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 - Findings link to NIST CSF 2.0 and SP 800-53 Rev. 5. Retired ATT&CK IDs replaced (v20.1).
 - Release archives with `SHA256SUMS.txt`.
 
+**Security**
+- A Python module or program planted in the current folder, or in a `PATH` folder that everyone
+  can write to, can no longer run with the collector's rights.
+- Evidence is readable by the collecting user only.
+
 **Less noise**
 - Unreadable log files are reported as a limit, no longer as a suspicious finding.
 
