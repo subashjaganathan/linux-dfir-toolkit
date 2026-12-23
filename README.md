@@ -1,6 +1,6 @@
 <div align="center">
 
-# Linux DFIR Toolkit v1.1.1
+# Linux DFIR Toolkit v1.2.0
 
 ### Professional Linux Incident Response Evidence Collection Toolkit
 
@@ -11,10 +11,10 @@
 [![Platform: Linux](https://img.shields.io/badge/Platform-Linux-blue.svg)](https://kernel.org/)
 [![Standard: RFC 3227](https://img.shields.io/badge/Standard-RFC%203227-orange.svg)](https://www.rfc-editor.org/rfc/rfc3227)
 [![MITRE ATT&CK](https://img.shields.io/badge/MITRE-ATT%26CK-red.svg)](https://attack.mitre.org/)
-[![Version](https://img.shields.io/badge/Version-1.1.1-brightgreen.svg)](https://github.com/subashjaganathan/linux-dfir-toolkit/releases)
+[![Version](https://img.shields.io/badge/Version-1.2.0-brightgreen.svg)](https://github.com/subashjaganathan/linux-dfir-toolkit/releases)
 
-**Read-only, zero-dependency, forensically sound evidence collection for Linux.**
-**Collects AND detects in a single pass. Court-ready JSON with chain of custody on every file.**
+**Evidence collection for Linux with no dependencies, designed to support sound forensic practice.**
+**Collects AND detects in a single pass. JSON output with a hash and origin details for every file.**
 
 </div>
 
@@ -68,8 +68,8 @@ sudo bash collect.sh --case IR-2026-001 --investigator "J. Smith" --output /mnt/
 
 Three reasons it exists:
 
-1. **Zero dependency** -- pure bash using tools already present on any Linux host (`ps`, `ss`, `find`, `awk`, `od`). Run it from read-only media.
-2. **Court-ready** -- SHA256 on every output file; chain of custody (case, investigator, host, UTC time, clock-sync status, distro, findings hash) embedded in every JSON.
+1. **Zero dependency** -- pure bash using tools already present on any Linux host (`ps`, `ss`, `find`, `awk`, `od`). Can run from read-only media.
+2. **Verifiable** -- SHA256 on every output file; chain of custody (case, investigator, host, UTC time, clock-sync status, distro, findings hash) embedded in every JSON.
 3. **Collect *and* detect** -- every collector analyses as it collects; each finding carries `is_suspicious`, `severity`, and `mitre_techniques[]`. You get a risk score in minutes.
 
 ---
@@ -137,7 +137,7 @@ sudo bash collect.sh [options]
   --output DIR         Evidence output directory(env: DFIR_OUTPUT)
   --collectors LIST    Run only these, e.g. 00,02,03,06
   --profile NAME       triage or full (default full)
-  --full-memory        Capture a full RAM image (needs AVML/LiME + root)
+  --full-memory        Capture a full RAM image (needs root; put AVML in Tools/)
   --with-pcap          Run a timed packet capture (blocks; needs root)
   --pcap-duration N    Packet capture seconds (default 60)
   --preserve           Copy flagged suspicious files into Artifacts/ (+SHA256)
@@ -195,13 +195,14 @@ does not prove who made it, so record the hashes, or add `--sign`.
 
 ## What it collects
 
-20 collectors run in RFC 3227 order of volatility (most volatile first).
+22 collectors run in RFC 3227 order of volatility (most volatile first).
 
 | # | Collector | Collects |
 |---|---|---|
 | 00 | Memory | Memory stats, writable+executable (injection) regions, /dev/shm + tmpfs, deleted-but-open files, optional full RAM image |
 | 01 | System info | Kernel, distro, uptime, mounts, env, sysctl, dmesg, package inventory |
 | 02 | Network | Listening ports, connections, ARP, DNS, /etc/hosts, routing, interfaces |
+| 21 | Live state | Tracked connections, local sockets, shared memory, sign-in sessions, SSH agents, resolver state, disks and volumes, saved networks (never passwords), sysstat files, **file capabilities** |
 | 03 | Processes | Full process tree, deleted-binary processes, /proc maps, open sockets |
 | 04 | Users | passwd, shadow metadata, groups, sudoers, login history, UID-0 accounts |
 | 05 | Persistence | Cron, systemd units/timers, rc.local, shell RCs, ld.so.preload, SSH keys, at jobs |
@@ -216,9 +217,16 @@ does not prove who made it, so record the hashes, or add `--sign`.
 | 11 | Threat hunt | Webshells, crypto miners, rootkit artifacts, reverse-shell tools |
 | 12 | AI detection | LLM processes/models, AI-assisted attacks, prompt injection |
 | 18 | Browser | History, downloads, extensions and credential stores (Chromium family, Firefox) |
+| 20 | Attack patterns | Joins commands from histories, sudo, audit log and processes: password theft, movement, data theft, ransomware preparation, mass encryption |
 | 17 | Timeline | MACB bodyfile and timestomping checks |
 | 19 | Forensic paths | Module autoload, systemd generators, network / package / login / boot hooks, polkit, D-Bus, cloud-init, Python and git hooks, SSH config, firewall and shares, **remote-control tools and tunnels**, USB history, recent and deleted files, crash dumps, io_uring use |
 | 13 | Packet capture | Opt-in (`--with-pcap`) timed PCAP + live connection snapshot |
+
+**Prepare for memory capture.** Nothing is downloaded on the target. Beforehand, download `avml` from
+[Microsoft's AVML releases](https://github.com/microsoft/avml/releases) on your own computer and save it as
+`Tools/avml` on your USB drive (for ARM machines `Tools/avml-aarch64`). If the drive does not allow programs to
+run, the toolkit starts AVML from memory instead of copying it to the disk. The evidence records which
+copy was used and its SHA-256. Without AVML or LiME only a partial kernel view is saved.
 
 **Standalone acquisition tools** (run deliberately, not auto-invoked):
 
@@ -229,8 +237,26 @@ does not prove who made it, so record the hashes, or add `--sign`.
 | `Tools/preserve_artifacts.sh` | Copy flagged malware into a hashed quarantine |
 | `Tools/ioc_extract.sh` | Extract IPs, hashes, domains, paths, MITRE from all findings |
 
-This covers all three forensic pillars: **memory**, **network capture**, and
-**disk imaging**, alongside complete live-state and log collection.
+### Lost at power-off, or stored
+
+| Kind | Evidence | Where it is read | Collector |
+|---|---|---|---|
+| Lost | Processes, open files, deleted programs, memory maps | `/proc` | 00, 03 |
+| Lost | Connections, ports, ARP, routes, tracked connections, local sockets | `/proc/net`, `ss`, `ip`, `conntrack` | 02, 21 |
+| Lost | Sessions, SSH agents, shared memory, resolver state | `loginctl`, `/tmp/ssh-*`, `/proc/sysvipc`, `resolvectl` | 04, 21 |
+| Lost | Kernel modules, eBPF, io_uring | `/proc/modules`, `/sys/module` | 08, 19 |
+| Lost | Full memory | `--full-memory` copies it, `hawk.sh memory` examines it with Volatility 3 | 00 |
+| Stored | Accounts, sudo, sign-ins | `/etc/passwd`, `/etc/shadow` (state only), `/var/log/wtmp`, `btmp`, `lastlog` | 04, 06, 15 |
+| Stored | Everything that starts by itself | cron, systemd, `/etc/profile.d`, shell files, PAM, udev, boot, git and Python hooks | 05, 19 |
+| Stored | Logs | `/var/log`, journal, audit log; the whole folder is also saved | 06, 14, 15, 16 |
+| Stored | Commands typed | history files of every user | 06, 20 |
+| Stored | Files | SUID, capabilities, recent, hidden, web folders, all file times | 07, 11, 17, 21 |
+| Stored | Keys and cloud logins | places and rights only, never the secret | 09 |
+| Stored | Browser, trash, recent files, USB | home folders, kernel log | 18, 19 |
+
+**Not collected:** the content of deleted files and unallocated space (take a disk image with
+`Tools/disk_acquire.sh`), keyring contents and passwords (on purpose), firmware, and logs the
+system was never set to write. A source that is missing or gave nothing is named in the evidence.
 
 ---
 
@@ -293,6 +319,10 @@ so you can run it on your own computer instead of the target.
 ./hawk.sh ask "What starts after a restart?" /mnt/evidence
 ./hawk.sh compare /cases/monday /cases/friday         # new, gone and changed
 ./hawk.sh platform /cases -o all.html                 # one page for every machine
+./hawk.sh note /cases/srv1 --by Asha --finding PERS-004 --decision expected --comment "Backup job, CHG-7"
+./hawk.sh note /cases/srv1 --by Ravi --review          # a second person confirms
+./hawk.sh platform /cases -o report.docx               # the same as an editable Word report
+./hawk.sh memory /cases/srv1.lime -o /cases/memory     # needs Volatility 3
 ./hawk.sh ui /cases                                   # easy web page, this computer only
 ./hawk.sh mcp --root /cases                           # read-only MCP server for AI assistants
 ```
@@ -332,7 +362,7 @@ API key on a machine you think is compromised: run this step on your own compute
 
 | Principle | Implementation |
 |---|---|
-| Read-only | No writes to the target; output only to the path you specify |
+| Low impact | Does not edit or delete files on the target; writes only to the output path. Running it still changes memory, access times and some logs, and the report says so |
 | Zero dependency | POSIX tools only; `python3`/`python` optional (HTML report + IOC) |
 | Fail-safe | Each collector runs isolated with a timeout; one failure never stops the rest |
 | Forensic integrity | SHA256 of findings embedded before write; output file hashed and logged |
@@ -428,6 +458,6 @@ for the complete per-collector technical reference.
 
 **Legal:** For authorized incident response and forensic investigation only.
 Always obtain proper authorization before running on any system.
-Evidence collection is read-only -- no system modifications are made.
+The collector does not edit or delete files on the target. Any live collection leaves small traces: see the custody section of the report.
 
 </div>

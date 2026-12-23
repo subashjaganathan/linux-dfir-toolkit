@@ -2,6 +2,30 @@
 
 All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
+## v1.2.0
+
+- Collector 20: joins commands from histories, sudo, the audit log and processes into attack patterns.
+- **Fixed: a case number with a slash (`2026/014`) made every collector fail, and the run still ended with
+  "success".** Unusual characters now become `_`, and `collect.sh` ends with code 2 when a collector fails.
+- Memory capture uses AVML from the toolkit's own `Tools` folder, also from a USB drive that does not
+  allow programs to run. When AVML fails, the next method is tried.
+- Collector 21: tracked connections, local sockets, sessions, SSH agents, shared memory, resolver
+  state, disks, saved networks without passwords, and programs with root powers through file capabilities.
+- Findings carry the time of the event, and say what kind of time it is.
+- `hawk.sh note` for scope, decisions and a review by a second person; Word report; `hawk.sh memory`
+  for Volatility 3; machines are linked by name, internal address and account.
+- **Fixed: some persistence and process findings were hidden.** The package check answered "from a
+  package" for every file, and findings from systemd units were lost. Both now work and are tested.
+- "Success after failed sign-ins" now needs the success to come after the failures.
+- The report opens with what was found, other explanations, what to do and when, and what is not known.
+- Fewer false alarms: normal mounts of Windows Subsystem for Linux and containers, a private DNS
+  server and a recent start are no longer called suspicious. Files in memory-only folders are
+  flagged only when they are programs or scripts.
+- "Disconnect the machine" is advised for critical results. For weaker ones: ask the owner first.
+- The report no longer claims more than a program can know. The custody section says what the hashes
+  show, what running a collection changes on the machine, and has signature lines for the people
+  who handled the evidence.
+
 ## v1.1.1
 
 - Windows cases show the date of the collection, not the date of a later analysis.

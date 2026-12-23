@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 04_users.sh - Users, Groups and Login History Collector
-# Linux DFIR Toolkit v1.1.1
+# Linux DFIR Toolkit v1.2.0
 #
 # Collects: /etc/passwd, /etc/shadow metadata (no content), /etc/group,
 #           sudoers, last/lastb output, w/who, UID 0 accounts,
@@ -65,7 +65,7 @@ if [ -n "$_uid0_accounts" ]; then
         "Non-root accounts with UID 0 detected: ${_uid0_accounts}" \
         "true" "critical" \
         "$(printf '{"accounts":"%s"}' "$(json_escape "$_uid0_accounts")")" \
-        "T1136,T1078"
+        "T1136,T1078" "file:/etc/passwd"
 fi
 
 # Accounts with valid shells (interactive accounts)
@@ -82,7 +82,7 @@ if [ -n "$_empty_pass" ]; then
         "Accounts with empty password in /etc/passwd: ${_empty_pass}" \
         "true" "critical" \
         "$(printf '{"accounts":"%s"}' "$(json_escape "$_empty_pass")")" \
-        "T1078"
+        "T1078" "file:/etc/passwd"
 fi
 
 # -- SECTION 2: /etc/shadow METADATA (no content) -----------------------------
@@ -237,7 +237,7 @@ if [ -r /etc/passwd ] && cmd_available find; then
             "/etc/passwd modified more recently than /etc/group -- review recent account changes (correlate with logs)" \
             "false" "low" \
             "$(printf '{"passwd_stat":"%s"}' "$(json_escape "$(ls -la /etc/passwd 2>/dev/null)")")" \
-            "T1136"
+            "T1136" "file:/etc/passwd"
     fi
 fi
 

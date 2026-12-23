@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 06_logs.sh - Log Collector
-# Linux DFIR Toolkit v1.1.1
+# Linux DFIR Toolkit v1.2.0
 #
 # Collects: auth.log/secure, journald (last 24h), bash_history (all users),
 #           wtmp/btmp/utmp via last/lastb/who, sudo usage, failed logins
@@ -50,6 +50,11 @@ CAT="logs"
 _seq=0
 _id() { _seq=$((_seq+1)); printf 'LOG-%03d' "$_seq"; }
 _run() { eval "$*" 2>/dev/null || true; }
+# Time of a command, if this shell history keeps times ("#1766034000" above it, or zsh ": 1766034000:0;").
+_hist_when() {
+    printf '%s\n' "$1" | awk -v c="$2" '/^#[0-9]+$/ { t = substr($0, 2); next }
+        $0 == c { if (match($0, /^: [0-9]+:/)) t = substr($0, 3, RLENGTH - 3); if (t != "") print "at:" t; exit } { t = "" }'
+}
 
 # -- SECTION 1: AUTH LOG -------------------------------------------------------
 log_info "Collecting auth log..."
@@ -118,31 +123,32 @@ if [ -n "$_auth_content" ]; then
             "T1110,T1589"
     fi
 
-    # Successful brute force = an IP that FAILED auth and LATER SUCCEEDED.
-    # Correlating on the source IP removes the false positive of normal SSH bot
-    # noise (failures) plus a legitimate admin login (success from a different IP).
-    _fail_ips=$(printf '%s' "$_auth_content" | \
-        grep -iE '(failed password|invalid user|failed publickey)' | \
-        grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | sort -u)
-    _ok_ips=$(printf '%s' "$_auth_content" | \
-        grep -iE '(accepted password|accepted publickey)' | \
-        grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | sort -u)
-    _both_ips=""
-    if [ -n "$_fail_ips" ] && [ -n "$_ok_ips" ]; then
-        _tmpf="${DFIR_OUTPUT}/.authfail_$$"; _tmpo="${DFIR_OUTPUT}/.authok_$$"
-        printf '%s\n' "$_fail_ips" > "$_tmpf"; printf '%s\n' "$_ok_ips" > "$_tmpo"
-        # IPs present in BOTH failed and accepted sets
-        _both_ips=$(grep -xF -f "$_tmpf" "$_tmpo" 2>/dev/null | grep -v '^$')
-        rm -f "$_tmpf" "$_tmpo" 2>/dev/null
-    fi
-    if [ -n "$_both_ips" ]; then
-        add_finding "$(_id)" "$CAT" "success_after_brute_force" \
-            "Source IP(s) that FAILED then SUCCEEDED authentication -- possible successful brute force: $(printf '%s' "$_both_ips" | tr '\n' ' ')" \
-            "true" "critical" \
-            "$(printf '{"correlated_ips":"%s","total_failures":%s}' \
-                "$(json_escape "$_both_ips")" "$_fail_total")" \
-            "T1110,T1078"
-    fi
+    # Successful brute force: at least 5 wrong passwords from one address, and AFTER them a
+    # sign-in from the same address. One typing mistake followed by a normal sign-in is not one.
+    _signins=$(printf '%s\n' "$_auth_content" | read_signins)
+    _shown=0
+    while IFS='|' read -r _what _ip _n _suser _how _line; do
+        case "$_what" in
+            BROKEN)
+                add_finding "$(_id)" "$CAT" "success_after_brute_force" \
+                    "Wrong passwords, then a sign-in from the same address: ${_n} failures from ${_ip}, then in as ${_suser}" \
+                    "true" "critical" \
+                    "$(json_obj source_ip "$_ip" user "$_suser" failures "$_n" method "$_how" log_line "$_line")" \
+                    "T1110,T1078" "log:${_line}" ;;
+            NEWUSER)
+                add_finding "$(_id)" "$CAT" "account_created" \
+                    "Account created: ${_suser}$([ "$_n" = "1" ] && echo ' (after the suspicious sign-in above)')" \
+                    "$([ "$_n" = "1" ] && echo true || echo false)" "$([ "$_n" = "1" ] && echo high || echo info)" \
+                    "$(json_obj user "$_suser" log_line "$_line")" "T1136.001" "log:${_line}" ;;
+            SIGNIN)
+                _shown=$((_shown + 1)); [ "$_shown" -gt 30 ] && continue
+                add_finding "$(_id)" "$CAT" "remote_signin" \
+                    "Sign-in as ${_suser} from ${_ip} (${_how}), ${_n} time(s), last one shown" "false" "info" \
+                    "$(json_obj source_ip "$_ip" user "$_suser" method "$_how" count "$_n")" "T1021.004" "log:${_line}" ;;
+        esac
+    done <<SIGNINS_EOF
+$_signins
+SIGNINS_EOF
 fi
 
 # -- SECTION 2: JOURNALD (system logs) ----------------------------------------
@@ -206,7 +212,7 @@ while IFS=: read -r _uname _ _ _ _ _home _shell; do
                         "true" "medium" \
                         "$(printf '{"user":"%s","file":"%s","size":%s,"shell":"%s"}' \
                             "$_uname" "$(json_escape "$_hist_file")" "$_hist_size" "$(json_escape "$_shell")")" \
-                        "T1070.003" ;;
+                        "T1070.003" "file:${_hist_file}" ;;
             esac
             continue
         fi
@@ -232,7 +238,7 @@ while IFS=: read -r _uname _ _ _ _ _home _shell; do
                 "true" "high" \
                 "$(printf '{"user":"%s","file":"%s","commands":"%s"}' \
                     "$_uname" "$(json_escape "$_hist_file")" "$(json_escape "$_sensitive")")" \
-                "T1059,T1070"
+                "T1059,T1070" "$(_hist_when "$_hist_content" "$(printf '%s' "$_sensitive" | head -1)")"
         fi
 
         # Credentials in history
@@ -293,7 +299,7 @@ if [ -n "$_sudo_log" ]; then
         add_finding "$(_id)" "$CAT" "dangerous_sudo_commands" \
             "Dangerous sudo commands detected in logs" "true" "high" \
             "$(printf '{"commands":"%s"}' "$(json_escape "$_sudo_dangerous")")" \
-            "T1078.003,T1685"
+            "T1078.003,T1685" "log:$(printf '%s' "$_sudo_dangerous" | head -1)"
     fi
 fi
 

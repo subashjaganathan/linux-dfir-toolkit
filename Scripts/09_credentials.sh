@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 09_credentials.sh - Credential Exposure Collector
-# Linux DFIR Toolkit v1.1.1
+# Linux DFIR Toolkit v1.2.0
 #
 # Collects: SSH keys (public keys only, metadata for private),
 #           AWS/GCP/Azure credential files, .netrc, git configs,

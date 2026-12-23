@@ -56,7 +56,6 @@ _next() { _seq=$((_seq+1)); _ID=$(printf 'PATH-%03d' "$_seq"); }   # not in $():
 _MAX_FILES=300          # per group
 _SHELLISH='(curl|wget)[[:space:]].*(\||-o|-O|&&|;)|base64[[:space:]]+(-d|--decode)|/dev/(tcp|udp)/|(^|[^A-Za-z0-9_])/(tmp|var/tmp|dev/shm)/[^[:space:]"]*|mkfifo|[^A-Za-z]nc(at)?[[:space:]]+-|eval[[:space:]].*\$\(|python[23]?[[:space:]]+-c|LD_PRELOAD='
 
-_logical() { if [ -n "${DFIR_ROOT:-}" ]; then printf '%s' "${1#"$DFIR_ROOT"}"; else printf '%s' "$1"; fi; }
 
 # List regular files (and links) for a set of patterns below the evidence root.
 _files() {
@@ -75,33 +74,6 @@ _files() {
         done
     done | sort -u | head -n "$_MAX_FILES"
     set -f
-}
-
-# Is this file exactly what its package installed?  -> clean | changed | unowned
-# "clean" is the only state that is trusted. The package list of this machine says
-# nothing about a mounted image, so there every file counts as unowned.
-_VERIFIED=" "; _CHANGED=""
-_pkg_state() {
-    local _f="$1" _own _pkg
-    if [ -n "${DFIR_ROOT:-}" ]; then _STATE=unowned; return; fi
-    _own=$(check_pkg_owned "$_f")
-    # A link made by an install script: judge the program it points to.
-    if [ "$_own" = "unowned" ] && [ -L "$_f" ]; then
-        _f=$(readlink -f "$_f" 2>/dev/null); [ -n "$_f" ] && _own=$(check_pkg_owned "$_f")
-    fi
-    if [ "$_own" = "unowned" ]; then _STATE=unowned; return; fi
-    _pkg="${_own#*:}"
-    case "$_VERIFIED" in
-        *" $_pkg "*) ;;
-        *)  _VERIFIED="${_VERIFIED}${_pkg} "
-            case "$_own" in
-                dpkg:*) _CHANGED="${_CHANGED}
-$(dpkg -V "$_pkg" 2>/dev/null | grep -E '^..5' | sed 's/^.\{9\}[[:space:]]*\(c \)\{0,1\}[[:space:]]*//')" ;;
-                rpm:*)  _CHANGED="${_CHANGED}
-$(rpm -V --nodeps "$_pkg" 2>/dev/null | grep -E '^..5' | sed 's/^.\{9\}[[:space:]]*\([a-z] \)\{0,1\}[[:space:]]*//')" ;;
-            esac ;;
-    esac
-    if printf '%s\n' "$_CHANGED" | grep -qxF "$_f"; then _STATE=changed; else _STATE=clean; fi
 }
 
 # One inventory line per file: path | sha256 | owner | mtime
@@ -147,7 +119,7 @@ _group() {
         if [ -n "$_why" ]; then
             _next; add_finding "$_ID" "$CAT" "$_sub" \
                 "${_label}: $(_logical "$_f") starts by itself and ${_why}" "true" "high" \
-                "$(json_obj path "$(_logical "$_f")" details "$(_describe "$_f")")" "$_tid"
+                "$(json_obj path "$(_logical "$_f")" details "$(_describe "$_f")")" "$_tid" "file:${_f}"
         fi
         # Package files use temporary folders legitimately, so an unchanged one is trusted.
         if [ -n "$_bad" ] || [ "$_mode" = "hooks" ]; then
@@ -156,15 +128,15 @@ _group() {
             if [ -n "$_bad" ]; then
                 _next; add_finding "$_ID" "$CAT" "$_sub" \
                     "${_label}: suspicious command in $(_logical "$_f")" "true" "high" \
-                    "$(json_obj path "$(_logical "$_f")" matched "$_bad" package_state "$_STATE" details "$(_describe "$_f")")" "$_tid"
+                    "$(json_obj path "$(_logical "$_f")" matched "$_bad" package_state "$_STATE" details "$(_describe "$_f")")" "$_tid" "file:${_f}"
             elif [ "$_STATE" = "changed" ]; then
                 _next; add_finding "$_ID" "$CAT" "$_sub" \
                     "${_label}: $(_logical "$_f") was changed after its package installed it" "true" "medium" \
-                    "$(json_obj path "$(_logical "$_f")" details "$(_describe "$_f")")" "$_tid"
+                    "$(json_obj path "$(_logical "$_f")" details "$(_describe "$_f")")" "$_tid" "file:${_f}"
             elif [ "${PKG_MGR:-unknown}" != "unknown" ] && [ -z "${DFIR_ROOT:-}" ]; then
                 _next; add_finding "$_ID" "$CAT" "$_sub" \
                     "${_label}: $(_logical "$_f") does not belong to any package (check that an administrator added it)" \
-                    "true" "low" "$(json_obj path "$(_logical "$_f")" details "$(_describe "$_f")")" "$_tid"
+                    "true" "low" "$(json_obj path "$(_logical "$_f")" details "$(_describe "$_f")")" "$_tid" "file:${_f}"
             fi
         fi
     done <<LIST_EOF
@@ -236,7 +208,7 @@ _flag_lines() {         # SUB SEVERITY MITRE DESCRIPTION REGEX PATTERNS...
         _pkg_state "$(_logical "$_f")"
         [ "$_STATE" = "clean" ] && continue
         _next; add_finding "$_ID" "$CAT" "$_sub" "${_desc}: $(_logical "$_f")" "true" "$_sev" \
-            "$(json_obj path "$(_logical "$_f")" matched "$_hit")" "$_tid"
+            "$(json_obj path "$(_logical "$_f")" matched "$_hit")" "$_tid" "file:${_f}"
     done <<FLAG_EOF
 $(_files "$@")
 FLAG_EOF

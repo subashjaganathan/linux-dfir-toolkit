@@ -60,7 +60,7 @@ import os, sys, json, glob, html, datetime, hashlib
 evidence_dir = os.environ.get('DFIR_OUTPUT', './Evidence')
 case_num     = os.environ.get('DFIR_CASE', 'UNKNOWN')
 investigator = os.environ.get('DFIR_INV', 'Unknown')
-tool_version = os.environ.get('DFIR_TOOL_VERSION', '1.1.1')
+tool_version = os.environ.get('DFIR_TOOL_VERSION', '1.2.0')
 
 # Canonical collector roster (friendly names) for the status table
 ROSTER = [
@@ -227,7 +227,7 @@ rc = risk_color(overall_risk)
 critical_count = sum(1 for f in all_findings if f.get('severity')=='critical')
 high_count     = sum(1 for f in all_findings if f.get('severity')=='high')
 medium_count   = sum(1 for f in all_findings if f.get('severity')=='medium')
-H.append(f'''<div class="section" id="summary"><h2>Executive Summary</h2>
+H.append(f'''<div class="section" id="summary"><h2>Key Figures</h2>
 <div class="grid3">
   <div class="card gauge"><h3>Overall Risk</h3>
     <div class="score" style="color:{rc}">{overall_risk}<span style="font-size:0.35em">/100</span></div>
@@ -244,6 +244,24 @@ H.append(f'''<div class="section" id="summary"><h2>Executive Summary</h2>
   <div class="card"><h3>Collectors Failed</h3><div class="big" style="color:{'#dc2626' if failed else '#475569'}">{failed}</div></div>
   <div class="card"><h3>MITRE Techniques</h3><div class="big">{len(mitre_map)}</div></div>
 </div></div>''')
+
+# ---- What happened, what to do next (same rules as hawk.sh summary) ----
+try:
+    sys.path.insert(0, os.path.join(os.environ['DFIR_SCRIPT_DIR'], 'Tools'))
+    import hawk_core
+    _case = next(c for c in hawk_core.load(evidence_dir) if c['tool'] == 'Linux DFIR Toolkit')
+    _a = hawk_core.analyse(_case)
+    H.append('<style>#brief .mut{color:#94a3b8;font-size:0.85em}#brief ul{padding-left:20px}#brief li{margin:6px 0}#brief h3{margin:18px 0 6px}'
+             '#brief .b{padding:2px 7px;border-radius:4px;font-size:0.72em;font-weight:700;color:#fff;background:#475569}'
+             '#brief .critical{background:#dc2626}#brief .high{background:#ea580c}#brief .medium{background:#b45309}</style>'
+             '<div class="section" id="brief"><h2>What Happened</h2><div class="card">'
+             f'<p style="font-size:1.15em;font-weight:600">{html.escape(_a["headline"])}</p>'
+             f'<p class="mut">How sure: {html.escape(_a["confidence"])}</p>' + hawk_core.briefing_html(_a) +
+             '<p class="mut">Written by rules in the toolkit from the findings below. A person must confirm it '
+             'before it is used. For event times see the Forensic Timeline.</p></div></div>')
+except Exception as exc:
+    H.append(f'<div class="section"><h2>What Happened</h2><div class="card"><p>This page could not be made: '
+             f'{html.escape(str(exc))}. The findings below are complete.</p></div></div>')
 
 # ---- Collection Status ----
 H.append('<div class="section" id="status"><h2>Collection Status</h2>')
@@ -275,7 +293,21 @@ if host_info:
 H.append('<div class="section" id="coc"><h2>Chain of Custody</h2><div class="coc">')
 for k, v in coc.items():
     H.append(f'{html.escape(str(k)):<24}: {html.escape(str(v))}\n')
-H.append('</div></div>')
+H.append('</div>')
+# What the tool can state, what running it changed, and room for the people who
+# handled the evidence. A program cannot vouch for the last part.
+H.append('''<p style="margin:14px 0 6px"><strong>What this record shows.</strong> Every evidence file was
+hashed (SHA256) when it was written, so a later change can be detected. It is designed to support a chain of
+custody. It does not replace one: who held the evidence, where, and when must be written down by people.</p>
+<p style="margin:6px 0"><strong>What the collection itself changes.</strong> The toolkit does not edit or delete
+files on the machine it examines, but a running machine is never left exactly as it was: the collector starts
+processes and uses memory, reading files can update their last-access times, commands can add entries to system
+logs, and the evidence is written to the output folder. If that folder is on the examined disk, it can overwrite
+deleted data.</p>
+<table><tr><th>Step</th><th>Name</th><th>Date and time (UTC)</th><th>Signature</th></tr>''')
+for _step in ('Collected by', 'Handed over to', 'Checked by'):
+    H.append(f'<tr><td>{_step}</td><td style="height:30px"></td><td></td><td></td></tr>')
+H.append('</table></div>')
 
 # ---- MITRE ATT&CK Heatmap ----
 if mitre_map:
@@ -320,18 +352,26 @@ if _correlated:
                  f'<td>{html.escape(", ".join(sorted(colls)))}</td></tr>')
     H.append('</table></div>')
 
+def when_cell(f):
+    t = str(f.get('event_time') or '')
+    if not t:
+        return '<span style="color:#94a3b8">not known</span>'
+    kind = str(f.get('event_time_kind') or '')
+    return html.escape(t[:19].replace('T', ' ')) + ('<div style="color:#94a3b8;font-size:0.85em">%s</div>' % html.escape(kind) if kind != 'event' else '')
+
 # ---- Suspicious Findings ----
 order = ['critical','high','medium','low','info']
 susp = [f for f in all_findings if f.get('is_suspicious')]
 if susp:
     H.append('<div class="section" id="suspicious"><h2>Suspicious Findings</h2><table>'
-             '<tr><th>ID</th><th>Severity</th><th>Category</th><th>Description</th><th>MITRE</th></tr>')
+             '<tr><th>ID</th><th>Severity</th><th>Category</th><th>Description</th><th>When (UTC)</th><th>MITRE</th></tr>')
     for f in sorted(susp, key=lambda x: order.index(x.get('severity','info')) if x.get('severity','info') in order else 5):
         tags = ''.join(f'<span class="mitre-tag">{html.escape(t)}</span>' for t in f.get('mitre_techniques',[]))
         H.append(f'<tr class="suspicious"><td>{html.escape(f.get("id","?"))}</td><td>{sev_badge(f.get("severity","info"))}</td>'
                  f'<td>{html.escape(f.get("category","?"))}/{html.escape(f.get("subcategory","?"))}</td>'
-                 f'<td>{html.escape(f.get("description",""))}</td><td>{tags}</td></tr>')
-    H.append('</table></div>')
+                 f'<td>{html.escape(f.get("description",""))}</td><td>{when_cell(f)}</td><td>{tags}</td></tr>')
+    H.append('</table><p style="color:#94a3b8;font-size:0.82em">Only findings with a known event time show one. '
+             '"File last changed" is the last change of the file or its rights, which can be later than the attack.</p></div>')
 else:
     H.append('<div class="section"><h2>Suspicious Findings</h2><div class="card">'
              'No suspicious indicators were flagged in this collection.</div></div>')
@@ -392,7 +432,7 @@ if timeline_events:
     CAP = 2000
     H.append('<div class="section" id="timeline"><h2>Forensic Timeline</h2>')
     H.append(f'<p style="color:#94a3b8;font-size:0.9em">{total_ev} events across all collectors '
-             f'({len(susp_ev)} suspicious). Times are UTC (see chain of custody for clock-sync status). '
+             f'({len(susp_ev)} suspicious). Where no event time is known, the row shows when the collector saw it and says so. Times are UTC (see chain of custody for clock-sync status). '
              f'{"Showing first "+str(CAP)+" chronologically." if total_ev>CAP else ""}</p>')
     # Interactive controls (vanilla JS, no external dependencies -- air-gapped safe)
     H.append(
@@ -424,7 +464,8 @@ if timeline_events:
         hay = html.escape((str(e.get('timestamp',''))+' '+str(e.get('collector',''))+' '+
                            str(e.get('description',''))+' '+' '.join(e.get('mitre',[]))).lower())
         H.append(f'<tr{cls} data-sev="{html.escape(sev)}" data-susp="{susp}" data-text="{hay}">'
-                 f'<td style="font-family:monospace;font-size:0.8em">{html.escape(str(e.get("timestamp","")))}</td>'
+                 f'<td style="font-family:monospace;font-size:0.8em">{html.escape(str(e.get("timestamp","")))}'
+                 f'<div style="color:#94a3b8">{html.escape("" if e.get("time_kind") in (None, "event") else str(e.get("time_kind")))}</div></td>'
                  f'<td>{sev_badge(sev)}</td>'
                  f'<td>{html.escape(str(e.get("collector","")))}</td>'
                  f'<td>{html.escape(str(e.get("description",""))[:200])}</td>'
@@ -540,9 +581,9 @@ H.append('</table></div>')
 # ---- Footer (author credit: Subash J only) ----
 H.append(f'''<footer><div class="container">
   <strong>Linux DFIR Toolkit v{html.escape(tool_version)}</strong> &nbsp;|&nbsp; Developed by Subash J<br>
-  Standards: RFC 3227 &middot; NIST SP 800-61 &middot; NIST SP 800-86 &middot; ISO/IEC 27037 &middot; ISO/IEC 27035 &middot; MITRE ATT&amp;CK<br>
+  Method follows guidance in: RFC 3227 &middot; NIST SP 800-61 &middot; NIST SP 800-86 &middot; ISO/IEC 27037 &middot; ISO/IEC 27035 &middot; MITRE ATT&amp;CK (not a certification)<br>
   Report generated {now_str} &nbsp;|&nbsp; Case {html.escape(case_num)}<br>
-  <span style="color:#475569">This report is computer-generated from read-only forensic collection. Handle as case evidence.</span>
+  <span style="color:#475569">This report was generated by a program and has not been reviewed by a person unless signed above. Handle as case evidence.</span>
 </div></footer></div></body></html>''')
 
 report_path = os.path.join(evidence_dir, f'IR_Report_{case_num}_{datetime.datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")}.html')

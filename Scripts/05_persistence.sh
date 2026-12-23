@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 05_persistence.sh - Persistence Mechanisms Collector
-# Linux DFIR Toolkit v1.1.1
+# Linux DFIR Toolkit v1.2.0
 #
 # Collects: all crontabs (system + per-user), systemd services/timers,
 #           rc.local/init.d, shell RC files (.bashrc/.profile/.zshrc),
@@ -56,7 +56,7 @@ _cron_suspicious() {
     local line="$1"
     # Encoded payloads, wget/curl piping to shell, base64 decode, /tmp execution
     printf '%s' "$line" | grep -qiE \
-        '(base64[[:space:]]+-d|base64[[:space:]]+--decode|wget[[:space:]]+.*(|sh|bash|python)|curl[[:space:]]+.*(|sh|bash)|/tmp/[a-zA-Z]|/dev/shm/|bash[[:space:]]+-[ic][[:space:]]+|python[23]?[[:space:]]+-c|perl[[:space:]]+-e|eval[[:space:]]+\$|echo[[:space:]]+.*\|[[:space:]]*bash|\|[[:space:]]*sh[[:space:]]*$)'
+        '(base64[[:space:]]+-d|base64[[:space:]]+--decode|(wget|curl)[[:space:]].*\|[[:space:]]*(sudo[[:space:]]+)?(ba|da|z)?sh|(wget|curl)[[:space:]].*\|[[:space:]]*python|/var/tmp/|/tmp/[a-zA-Z]|/dev/shm/|bash[[:space:]]+-i[[:space:]]+|python[23]?[[:space:]]+-c|perl[[:space:]]+-e|eval[[:space:]]+\$|echo[[:space:]]+.*\|[[:space:]]*bash|\|[[:space:]]*sh[[:space:]]*$)'
 }
 
 # -- SECTION 1: SYSTEM CRONTABS -----------------------------------------------
@@ -98,14 +98,14 @@ while IFS= read -r _cline; do
     esac
     if _cron_suspicious "$_cline"; then
         # Suppress stock, package-owned cron files (distro-shipped, not attacker)
-        if [ -n "$_line_src" ] && [ -f "$_line_src" ] && [ -n "$(check_pkg_owned "$_line_src" 2>/dev/null)" ]; then
+        if [ -n "$_line_src" ] && [ -f "$_line_src" ] && is_pkg_clean "$_line_src"; then
             continue
         fi
         add_finding "$(_id)" "$CAT" "suspicious_cron" \
             "Suspicious cron entry (${_line_src:-crontab}): ${_cline}" \
             "true" "high" \
             "$(printf '{"source":"%s","entry":"%s"}' "$(json_escape "$_line_src")" "$(json_escape "$_cline")")" \
-            "T1053.003"
+            "T1053.003" "file:${_line_src}"
     fi
 done <<CRONEOF
 $(printf '%b' "$_all_cron_content")
@@ -134,7 +134,7 @@ if [ -d "$_user_cron_dir" ] && [ "$IS_ROOT" = "1" ]; then
                     "Suspicious cron entry for user ${_uname}: ${_cline}" \
                     "true" "high" \
                     "$(printf '{"user":"%s","entry":"%s"}' "$_uname" "$(json_escape "$_cline")")" \
-                    "T1053.003"
+                    "T1053.003" "file:${_ucron}"
             fi
         done <<UCRONEOF
 $_ucontent
@@ -175,17 +175,20 @@ if [ "$IS_SYSTEMD" = "1" ]; then
     # Scan unit file contents for suspicious commands
     for _unit_dir in /etc/systemd/system /lib/systemd/system; do
         [ -d "$_unit_dir" ] || continue
-        find "$_unit_dir" -name "*.service" -newer /etc/passwd 2>/dev/null | while read -r _uf; do
+        while IFS= read -r _uf; do
+            [ -n "$_uf" ] || continue
             _uf_content=$(cat "$_uf" 2>/dev/null)
-            if printf '%s' "$_uf_content" | grep -qiE 'ExecStart.*(base64|/tmp/|wget|curl.*sh|/dev/shm)'; then
+            if printf '%s' "$_uf_content" | grep -qiE 'ExecStart.*(base64|/tmp/|wget|curl.*sh|/dev/shm)' && ! is_pkg_clean "$_uf"; then
                 add_finding "$(_id)" "$CAT" "suspicious_systemd_unit" \
                     "Suspicious ExecStart in new systemd unit: $(basename "$_uf")" \
                     "true" "critical" \
                     "$(printf '{"unit_file":"%s","content":"%s"}' \
                         "$(json_escape "$_uf")" "$(json_escape "$_uf_content")")" \
-                    "T1543.002"
+                    "T1543.002" "file:${_uf}"
             fi
-        done
+        done <<UNITS_EOF
+$(find "$_unit_dir" -name "*.service" -newer /etc/passwd 2>/dev/null)
+UNITS_EOF
     done
 else
     log_skip "Systemd not available -- checking SysV init scripts"
@@ -209,7 +212,7 @@ for _rc in /etc/rc.local /etc/rc.d/rc.local; do
         "$([ "$_rc_suspicious" = "true" ] && echo "medium" || echo "info")" \
         "$(printf '{"file":"%s","content":"%s"}' \
             "$(json_escape "$_rc")" "$(json_escape "$_rc_content")")" \
-        "T1037.004"
+        "T1037.004" "file:${_rc}"
 done
 
 # -- SECTION 5: SHELL RC FILE BACKDOORS ---------------------------------------
@@ -241,7 +244,7 @@ for _rcf in $_rc_files; do
             "true" "critical" \
             "$(printf '{"file":"%s","content":"%s"}' \
                 "$(json_escape "$_rcf")" "$(json_escape "$_rcf_content")")" \
-            "T1546.004"
+            "T1546.004" "file:${_rcf}"
     fi
 
     # High entropy content in shell scripts
@@ -252,7 +255,7 @@ for _rcf in $_rc_files; do
             "true" "high" \
             "$(printf '{"file":"%s","entropy":"%s","threshold":"%s"}' \
                 "$(json_escape "$_rcf")" "$ENTROPY_LAST_VALUE" "$ENTROPY_SCRIPT_THRESHOLD")" \
-            "T1546.004,T1027"
+            "T1546.004,T1027" "file:${_rcf}"
     fi
 done
 
@@ -268,7 +271,7 @@ if [ -f /etc/ld.so.preload ]; then
         "$(printf '{"content":"%s","file_meta":"%s"}' \
             "$(json_escape "$_ldso_preload")" \
             "$(json_escape "$(ls -la /etc/ld.so.preload 2>/dev/null)")")" \
-        "T1574.006"
+        "T1574.006" "file:/etc/ld.so.preload"
 fi
 
 # -- SECTION 7: SSH AUTHORIZED KEYS -------------------------------------------
@@ -285,7 +288,7 @@ while IFS=: read -r _uname _ _uid _ _ _home _; do
             "$(printf '{"user":"%s","file":"%s","key_count":%s,"content":"%s"}' \
                 "$_uname" "$(json_escape "$_auth_file")" \
                 "$_key_count" "$(json_escape "$_auth_content")")" \
-            "T1098.004"
+            "T1098.004" "file:${_auth_file}"
 
         # Check for command= restrictions that look like backdoors
         while IFS= read -r _key_line; do
@@ -297,7 +300,7 @@ while IFS=: read -r _uname _ _uid _ _ _home _; do
                     "true" "critical" \
                     "$(printf '{"user":"%s","key_line":"%s"}' \
                         "$_uname" "$(json_escape "$_key_line")")" \
-                    "T1098.004,T1059"
+                    "T1098.004,T1059" "file:${_auth_file}"
             fi
         done <<EOF
 $_auth_content
@@ -346,7 +349,7 @@ if [ -n "$_motd_bad" ]; then
         "true" "high" \
         "$(printf '{"motd":"%s","backdoor_scripts":"%s"}' \
             "$(json_escape "$_motd")" "$(json_escape "${_motd_bad%;}")")" \
-        "T1037"
+        "T1037" "file:${_motd_bad%%;*}"
 fi
 
 # -- SECTION 10: PAM MODULES (backdoor / credential-harvest vector) -----------
@@ -380,7 +383,7 @@ _pam_so_all=$(find /lib/security /lib64/security /usr/lib/security \
     -name 'pam_*.so' -newer /etc/passwd 2>/dev/null | head -30)
 _pam_so=""
 for _ps in $_pam_so_all; do
-    [ -n "$(check_pkg_owned "$_ps" 2>/dev/null)" ] && continue   # legit package update
+    is_pkg_clean "$_ps" && continue   # legit package update
     _pam_so="${_pam_so}${_ps}
 "
 done
@@ -390,7 +393,7 @@ if [ -n "$_pam_so" ]; then
         "Recently modified NON-package PAM module(s) .so -- possible malicious PAM (credential capture)" \
         "true" "high" \
         "$(printf '{"modules":"%s"}' "$(json_escape "$_pam_so")")" \
-        "T1556.003"
+        "T1556.003" "file:$(printf '%s' "$_pam_so" | head -1)"
 fi
 
 # -- SECTION 11: UDEV RULES (device-triggered execution) ----------------------
@@ -410,7 +413,7 @@ if [ -n "$_udev" ]; then
     _udev_susp=""
     for _urf in $_udev; do
         [ -f "$_urf" ] || continue
-        [ -n "$(check_pkg_owned "$_urf" 2>/dev/null)" ] && continue   # stock rule file
+        is_pkg_clean "$_urf" && continue   # stock rule file
         _hit=$(grep -Eh 'RUN[+ ]?=|PROGRAM[+ ]?=' "$_urf" 2>/dev/null | \
             grep -iE '(/tmp/|/dev/shm/|/home/|/var/tmp/|/run/shm/)' | head -10)
         [ -n "$_hit" ] && _udev_susp="${_udev_susp}${_urf}: ${_hit}
@@ -421,7 +424,7 @@ if [ -n "$_udev" ]; then
             "udev rule executes a program from a writable path -- device-triggered persistence" \
             "true" "high" \
             "$(printf '{"rules":"%s"}' "$(json_escape "$_udev_susp")")" \
-            "T1546"
+            "T1546" "file:${_udev_susp%%:*}"
     fi
 fi
 
@@ -437,7 +440,7 @@ while IFS=: read -r _uname _ _uid _ _ _home _; do
         [ -n "$_uu" ] && add_finding "$(_id)" "$CAT" "systemd_user_unit" \
             "Per-user systemd units for ${_uname}: ${_sud}" "true" "medium" \
             "$(printf '{"user":"%s","units":"%s"}' "$_uname" "$(json_escape "$_uu")")" \
-            "T1543.002"
+            "T1543.002" "file:$(printf '%s' "$_uu" | head -1)"
     done
 
     # XDG autostart (.desktop launched on GUI login)
@@ -452,7 +455,7 @@ while IFS=: read -r _uname _ _uid _ _ _home _; do
                 "$([ -n "$_xdg_susp" ] && echo high || echo low)" \
                 "$(printf '{"user":"%s","entries":"%s","suspicious_exec":"%s"}' \
                     "$_uname" "$(json_escape "$_xdg")" "$(json_escape "$_xdg_susp")")" \
-                "T1547.013"
+                "T1547.013" "file:$(printf '%s' "$_xdg" | head -1)"
         fi
     fi
 
@@ -462,7 +465,7 @@ while IFS=: read -r _uname _ _uid _ _ _home _; do
             "SSH ~/.ssh/rc present for ${_uname} -- runs on every SSH login" "true" "high" \
             "$(printf '{"user":"%s","content":"%s"}' \
                 "$_uname" "$(json_escape "$(cat "${_home}/.ssh/rc" 2>/dev/null)")")" \
-            "T1546,T1098.004"
+            "T1546,T1098.004" "file:${_home}/.ssh/rc"
     fi
 
     # ~/.forward (mail-triggered command execution)
@@ -473,7 +476,7 @@ while IFS=: read -r _uname _ _uid _ _ _home _; do
                 "~/.forward for ${_uname} pipes mail to a command -- mail-triggered execution" \
                 "true" "high" \
                 "$(printf '{"user":"%s","content":"%s"}' "$_uname" "$(json_escape "$_fwd")")" \
-                "T1546"
+                "T1546" "file:${_home}/.forward"
         fi
     fi
 done < "$(rp /etc/passwd)" 2>/dev/null
