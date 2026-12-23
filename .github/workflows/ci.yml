@@ -14,9 +14,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Syntax
-        run: for f in collect.sh Scripts/*.sh Tools/*.sh Reports/*.sh; do bash -n "$f"; done
+        run: for f in *.sh Scripts/*.sh Tools/*.sh Reports/*.sh test/*.sh; do bash -n "$f" || exit 1; done
       - name: ShellCheck (errors)
-        run: shellcheck -S error -s bash collect.sh Scripts/*.sh Tools/*.sh Reports/*.sh
+        run: shellcheck -S error -s bash *.sh Scripts/*.sh Tools/*.sh Reports/*.sh test/*.sh
+      - name: Shared analyst matches Hawk Malware Scan
+        shell: bash
+        run: |
+          for f in hawk_core.py hawk_knowledge.json hawk_ui.html; do
+            curl -fsSL "https://raw.githubusercontent.com/subashjaganathan/hawk-malware-scan/main/hawk_malware_scan/$f" | tr -d '\r' > "$RUNNER_TEMP/$f" || continue
+            tr -d '\r' < "Tools/$f" | cmp -s - "$RUNNER_TEMP/$f" || echo "::warning file=Tools/$f::Differs from the copy in hawk-malware-scan. Copy the newest one."
+          done
       - name: Toolkit integrity manifest is current
         run: bash Tools/verify_toolkit.sh
       - name: Profile and encryption options

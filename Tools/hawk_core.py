@@ -159,6 +159,9 @@ def _load_linux(path, docs):
     return case
 
 
+_ANALYSIS_KINDS = {"RiskFindings", "CorrelationFindings", "IOC_Matches", "IOC_ThreatIntel", "ForensicTimeline"}
+
+
 def _load_windows(path, docs):
     case = _new_case("Windows DFIR Toolkit", path)
     latest = {}
@@ -168,7 +171,9 @@ def _load_windows(path, docs):
         coc = doc.get("ChainOfCustody") or {}
         case["host"] = case["host"] or _clean(coc.get("Hostname") or doc.get("Hostname"), 120)
         case["case"] = case["case"] or _clean(coc.get("CaseNumber"), 80)
-        case["collected_at"] = max(case["collected_at"], str(coc.get("CollectedAt") or ""))
+        # Reports carry the time of the analysis, which can be days after the collection.
+        if kind not in _ANALYSIS_KINDS or set(latest) <= _ANALYSIS_KINDS:
+            case["collected_at"] = max(case["collected_at"], str(coc.get("CollectedAt") or ""))
         case["tool_version"] = case["tool_version"] or _clean(coc.get("ToolVersion"), 20)
         case["sources"].append(_clean(kind, 60))
         limits = doc.get("Limits")
@@ -387,6 +392,9 @@ def analyse(case):
         sure = {"high": "High: several strong or known-bad signs agree.",
                 "medium": "Medium: there is one strong sign, or several weaker ones.",
                 "low": "Low: the signs are weak or few."}.get(case.get("confidence"), "")
+        note = level in ("low", "medium") and any("ransom-note" in f["title"].lower().replace("_", "-") for f in sus)
+        if note:
+            head = "This reads like a ransom note. The text cannot harm you, but files on the computer it came from may be locked."
         if level == "info":
             sure = "Medium: the file was checked without running it."
     else:
@@ -415,6 +423,9 @@ def analyse(case):
         todo.append("Search other machines for the same SHA-256: %s" % case["sha256"])
         if case.get("iocs", {}).get("domain") or case.get("iocs", {}).get("ipv4"):
             todo.append("Block the listed addresses and check logs for connections to them.")
+    if is_scan and note:
+        todo += ["Disconnect the computer where this was found from the network. Do not switch it off.",
+                 "Protect your backups now, and do not pay or reply before you have help."]
     if not is_scan and level in ("high", "critical"):
         for f in [f for f in threats if _rank(f) >= 3][:3]:
             todo.append("Check %s: %s" % (f["id"], f["title"][:110]))
@@ -1192,9 +1203,9 @@ class McpServer:
             if not raw.strip():
                 continue
             try:
-                reply = self.handle(json.loads(raw.decode("utf-8")))
+                reply = self.handle(json.loads(raw.decode("utf-8-sig")))
             except (ValueError, UnicodeDecodeError):
-                reply = {"jsonrpc": "2.0", "error": {"code": -32700, "message": "Parse error"}}
+                reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
             except Exception as exc:                     # one bad request must not end the server
                 sys.stderr.write("hawk mcp: %s\n" % _clean(exc, 300))
                 reply = {"jsonrpc": "2.0", "error": {"code": -32603, "message": "Internal error"}}

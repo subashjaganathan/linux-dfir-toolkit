@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 07_files.sh - File System Artifacts Collector
-# Linux DFIR Toolkit v1.1.0
+# Linux DFIR Toolkit v1.1.1
 #
 # Collects: SUID/SGID binaries, world-writable files in sensitive directories,
 #           recently modified system binaries (72h), files with no owner,

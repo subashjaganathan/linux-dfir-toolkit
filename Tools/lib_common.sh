@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# lib_common.sh - Foundation library for Linux DFIR Toolkit v1.1.0
+# lib_common.sh - Foundation library for Linux DFIR Toolkit v1.1.1
 #
 # Provides: distro detection, privilege check, logging, chain-of-custody,
 #           JSON emission, SHA256 hashing, collector state management,
@@ -26,7 +26,7 @@ LIB_COMMON_LOADED=1
 export LC_ALL=C
 export LANG=C
 
-TOOLKIT_VERSION="1.1.0"
+TOOLKIT_VERSION="1.1.1"
 TOOLKIT_NAME="Linux DFIR Toolkit"
 
 # =============================================================================
