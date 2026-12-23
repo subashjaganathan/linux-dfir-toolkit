@@ -812,7 +812,17 @@ init_output_dir() {
 # ARGUMENT / ENV / INTERACTIVE RESOLUTION
 # Priority: CLI arg > env var > interactive prompt > sensible default
 # =============================================================================
+# The case number becomes part of file names. A slash in it ("2026/014") once made every
+# output file fail, so everything unusual becomes "_".
 resolve_case_number() {
+    local _raw _safe
+    _raw=$(_case_number_raw "$1")
+    _safe=$(printf '%s' "$_raw" | LC_ALL=C tr -c 'A-Za-z0-9._-' '_' | cut -c1-80)
+    [ "$_safe" = "$_raw" ] || log_warn "Case number '${_raw}' is written as '${_safe}' in file names and evidence"
+    printf '%s' "$_safe"
+}
+
+_case_number_raw() {
     # $1 = CLI arg value (may be empty)
     local arg="$1"
     local _default; _default="CASE-$(date -u '+%Y%m%d' 2>/dev/null || date '+%Y%m%d')"

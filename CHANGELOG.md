@@ -5,6 +5,8 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 ## Unreleased
 
 - Collector 20: joins commands from histories, sudo, the audit log and processes into attack patterns.
+- **Fixed: a case number with a slash (`2026/014`) made every collector fail, and the run still ended with
+  "success".** Unusual characters now become `_`, and `collect.sh` ends with code 2 when a collector fails.
 - Memory capture uses AVML from the toolkit's own `Tools` folder, also from a USB drive that does not
   allow programs to run. When AVML fails, the next method is tried.
 - Collector 21: tracked connections, local sockets, sessions, SSH agents, shared memory, resolver

@@ -256,7 +256,7 @@ if [ "$_FULL_MEMORY" = "1" ]; then
             _avml_sha=$(sha256_file "$_AVML")
             log_info "Capturing RAM via AVML from ${_AVML_FROM} (this may take several minutes)..."
             _mem_image="${_ram_dir}/memory.lime"
-            "$_AVML" "$_mem_image" >/dev/null 2>&1 || { log_warn "AVML failed"; rm -f "$_mem_image"; _mem_image=""; }
+            run_avml "$_mem_image" || { log_warn "AVML failed: $(printf '%s' "$_AVML_ERR" | tr '\n' ' ' | cut -c1-300)"; rm -f "$_mem_image"; _mem_image=""; }
             [ -n "$_AVML_TMP" ] && rm -rf "$_AVML_TMP"
         elif [ -n "$_AVML_NOTE" ]; then
             log_warn "$_AVML_NOTE"
