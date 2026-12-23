@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# lib_common.sh - Foundation library for Linux DFIR Toolkit v1.0.0
+# lib_common.sh - Foundation library for Linux DFIR Toolkit v1.1.0
 #
 # Provides: distro detection, privilege check, logging, chain-of-custody,
 #           JSON emission, SHA256 hashing, collector state management,
@@ -26,7 +26,7 @@ LIB_COMMON_LOADED=1
 export LC_ALL=C
 export LANG=C
 
-TOOLKIT_VERSION="1.0.0"
+TOOLKIT_VERSION="1.1.0"
 TOOLKIT_NAME="Linux DFIR Toolkit"
 
 # =============================================================================
@@ -414,7 +414,7 @@ json_escape() {
     fi
     _py=$(python_cmd)
     if [ -n "$_py" ]; then
-        printf '%s' "$input" | "$_py" -c '
+        printf '%s' "$input" | "$_py" -I -c '
 import sys, json
 data = sys.stdin.read()
 # json.dumps gives us properly escaped JSON; strip the surrounding double-quotes
@@ -491,7 +491,7 @@ LINES_EOF
 json_file_valid() {
     local _py; _py=$(python_cmd)
     if [ -n "$_py" ]; then
-        "$_py" -c '
+        "$_py" -I -c '
 import io, json, sys
 json.load(io.open(sys.argv[1], encoding="utf-8"))
 ' "$1" >/dev/null 2>&1 && return 0

@@ -1,5 +1,5 @@
 ================================================================================
-LINUX DFIR TOOLKIT v1.0.0 - COMPLETE REFERENCE
+LINUX DFIR TOOLKIT v1.1.0 - COMPLETE REFERENCE
 ================================================================================
 Standards: RFC 3227 | NIST SP 800-61 | NIST SP 800-86 | ISO/IEC 27037 |
            ISO/IEC 27035 | MITRE ATT&CK
@@ -116,13 +116,13 @@ Collects:
   - Raw tail of /var/log/audit/audit.log
 
 Detects:
-  - auditd absent / not running (visibility gap or anti-forensics) (T1562.001)
-  - No audit rules loaded (auditing effectively disabled) (T1562.001)
+  - auditd absent / not running (visibility gap or anti-forensics) (T1685)
+  - No audit rules loaded (auditing effectively disabled) (T1685)
   - Empty / cleared audit log (T1070)
   - Suspicious execve (tmp execution, interpreter shells) (T1059, T1204)
 
 Notes: ausearch/aureport extraction requires root. Records a visibility-gap
-finding when auditd is not installed (common default). MITRE: T1562.001, T1070,
+finding when auditd is not installed (common default). MITRE: T1685, T1070,
 T1059, T1078.
 
 --------------------------------------------------------------------------------
@@ -160,11 +160,11 @@ Collects (guarantees log completeness by preserving the whole surface):
   - Binary journald store (/var/log/journal) within the archive
 
 Detects:
-  - Zero-length core logs (possible clearing) (T1070.002)
+  - Zero-length core logs (possible clearing) (T1685.006)
   - World-writable log files (tamperable by any user) (T1070, T1222)
 
 Notes: Output to RawLogs_<case>/. Requires root for complete coverage.
-MITRE: T1070.002, T1005.
+MITRE: T1685.006, T1005.
 
 --------------------------------------------------------------------------------
 
@@ -260,7 +260,7 @@ Detects:
   - Insecure sysctl: ASLR=0, ptrace_scope=0, dmesg_restrict=0 (T1082)
   - Running inside a container (T1610)
 
-MITRE: T1082, T1614, T1564, T1574, T1070, T1562, T1610
+MITRE: T1082, T1614, T1564, T1574, T1070, T1685, T1610
 
 Limitations:
   - /proc/1/environ requires root
@@ -293,7 +293,7 @@ Detects:
   - Promiscuous mode network interfaces (T1040)
   - Excessive network namespaces (T1599)
 
-MITRE: T1043, T1071, T1557, T1090, T1095, T1571, T1049, T1040
+MITRE: T1071, T1557, T1090, T1095, T1571, T1049, T1040
 
 Limitations:
   - ss/netstat PIDs require root for all processes
@@ -420,7 +420,7 @@ Detects:
   - Suspicious history commands: wget|bash, nc -e, history -c, HISTFILESIZE=0 (T1059)
   - Credentials in history: -p password, AWS_SECRET, api_key= (T1552.003)
   - Dangerous sudo commands: chmod 777, setenforce 0, iptables -F (T1078.003)
-  - Journal boot count (multiple reboots = evidence clearing) (T1070.002)
+  - Journal boot count (multiple reboots = evidence clearing) (T1685.006)
 
 MITRE: T1078, T1110, T1070, T1087, T1552, T1589
 
@@ -481,15 +481,15 @@ Collects:
 Detects:
   - Known rootkit module names: diamorphine, reptile, azazel, necurs etc. (T1014)
   - Hidden modules: present in /proc/modules but missing from lsmod (T1014)
-  - Out-of-tree unsigned modules not in /lib/modules (T1014, T1215)
+  - Out-of-tree unsigned modules not in /lib/modules (T1014, T1547.006)
   - Kernel symbol addresses exposed (kptr_restrict=0) (T1082)
   - Suspicious kallsyms symbol names (T1014)
   - Kernel taint (unsigned module loaded) (T1014)
-  - Insecure sysctl values (T1082, T1562)
+  - Insecure sysctl values (T1082, T1685)
   - PID count discrepancy: /proc vs ps (hidden processes) (T1014, T1057)
   - Known rootkit file tripwire paths (T1014)
 
-MITRE: T1014, T1215, T1082, T1562
+MITRE: T1014, T1547.006, T1082, T1685
 
 Limitations:
   - lsmod/modinfo require root for full detail

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 03_processes.sh - Process Collector
-# Linux DFIR Toolkit v1.0.0
+# Linux DFIR Toolkit v1.1.0
 #
 # Collects: full process tree with arguments, /proc/*/exe symlinks,
 #           /proc/*/maps (memory mappings), /proc/*/environ,

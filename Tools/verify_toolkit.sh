@@ -31,14 +31,14 @@ esac
 
 _MANIFEST="${TOOLKIT_ROOT}/SHA256SUMS.toolkit"
 
-# Integrity-check the CODE only (*.sh). signatures.conf is intentionally
+# Integrity-check the CODE only (*.sh and the shared Tools/hawk_* files). signatures.conf is intentionally
 # analyst-editable (its whole purpose is updatable IOCs), so it is excluded
 # here -- otherwise every customized deployment would "fail" verification.
 # The runtime collection manifest still records signatures.conf's hash for
 # documentation. Evidence, git, and docs are excluded.
 _list_files() {
-    find "$TOOLKIT_ROOT" -type f -name '*.sh' \
-        -not -path '*/.git/*' 2>/dev/null | sort
+    { find "$TOOLKIT_ROOT" -type f -name '*.sh' -not -path '*/.git/*' 2>/dev/null
+      find "$TOOLKIT_ROOT/Tools" -type f -name 'hawk_*' 2>/dev/null; } | sort
 }
 
 # Compute "RELPATH  SHA256" lines for all source files

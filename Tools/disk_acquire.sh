@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # disk_acquire.sh - Forensic Disk Imaging Helper
-# Linux DFIR Toolkit v1.0.0
+# Linux DFIR Toolkit v1.1.0
 #
 # STANDALONE TOOL - never auto-run by collect.sh. Disk imaging is a deliberate
 # analyst decision (large output, takes time). Run explicitly:

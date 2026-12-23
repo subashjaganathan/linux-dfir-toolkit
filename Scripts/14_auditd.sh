@@ -16,7 +16,7 @@
 #          empty/cleared audit log, no audit rules loaded, suspicious execve
 #          (interpreters/tmp), audit config tampering
 #
-# MITRE: T1562.001 (Impair Defenses), T1070 (Indicator Removal), T1059, T1078
+# MITRE: T1685 (Impair Defenses), T1070 (Indicator Removal), T1059, T1078
 # =============================================================================
 
 set -u
@@ -71,7 +71,7 @@ if [ "$_has_auditd" = "no" ] && [ ! -f "$_AUDIT_LOG" ]; then
         "Linux Audit framework (auditd) is NOT installed/present -- highest-fidelity execution record unavailable (common default; visibility gap)" \
         "false" "low" \
         '{"auditctl":false,"audit_log_present":false}' \
-        "T1562.001"
+        "T1685"
     log_warn "auditd not present -- recording visibility gap and exiting collector"
     _output_file=$(emit_json) || { log_error "emit_json failed"; exit 1; }
     printf '%s\n' "$_output_file"
@@ -95,7 +95,7 @@ add_finding "$(_id)" "$CAT" "auditd_status" \
     "$([ "$_auditd_running" = "no" ] && echo "medium" || echo "info")" \
     "$(printf '{"present":"%s","running":"%s","ausearch":"%s","status":"%s"}' \
         "$_has_auditd" "$_auditd_running" "$_has_ausearch" "$(json_escape "$_audit_status")")" \
-    "T1562.001"
+    "T1685"
 
 # -- SECTION 2: LOADED AUDIT RULES --------------------------------------------
 if [ "$_has_auditd" = "yes" ] && [ "$IS_ROOT" = "1" ]; then
@@ -113,7 +113,7 @@ if [ "$_has_auditd" = "yes" ] && [ "$IS_ROOT" = "1" ]; then
         "$([ "$_no_rules" = "true" ] && echo "high" || echo "info")" \
         "$(printf '{"rule_count":%s,"no_rules":%s,"rules":"%s"}' \
             "${_rule_count:-0}" "$_no_rules" "$(json_escape "$_rules")")" \
-        "T1562.001"
+        "T1685"
 fi
 
 # Audit configuration files (tamper review)
@@ -129,7 +129,7 @@ if [ -n "$_audit_conf" ] || [ -n "$_rules_files" ]; then
         "Audit configuration and persistent rules captured" "false" "info" \
         "$(printf '{"auditd_conf":"%s","persistent_rules":"%s"}' \
             "$(json_escape "$_audit_conf")" "$(json_escape "$_rules_files")")" \
-        "T1562.001"
+        "T1685"
 fi
 
 # -- SECTION 3: AUDIT LOG PRESENCE / INTEGRITY --------------------------------
