@@ -246,8 +246,8 @@ if [ -n "$_uptime_seconds" ]; then
     _short_uptime=$(awk -v u="$_uptime_seconds" 'BEGIN { print (u+0 < 300) ? "yes" : "no" }')
     if [ "$_short_uptime" = "yes" ]; then
         add_finding "$(_next_id)" "$COLLECTOR_CAT" "uptime" \
-            "System uptime is less than 5 minutes -- possible recent reboot to clear volatile evidence" \
-            "true" "medium" \
+            "This machine started less than 5 minutes ago, so earlier memory contents are gone" \
+            "false" "low" \
             "$(printf '{"uptime_seconds":"%s"}' "$(json_escape "$_uptime_seconds")")" \
             "T1070,T1529"
     fi
@@ -381,6 +381,7 @@ add_finding "$(_next_id)" "$COLLECTOR_CAT" "filesystems" \
 
 # Detection: tmpfs in sensitive locations (common for in-memory malware staging)
 _suspicious_mounts=""
+_is_wsl=no; grep -qi microsoft /proc/version 2>/dev/null && _is_wsl=yes
 while IFS= read -r _mount_line; do
     [ -z "$_mount_line" ] && continue
     _mdev=$(printf '%s' "$_mount_line" | awk '{print $1}')
@@ -394,6 +395,9 @@ while IFS= read -r _mount_line; do
         case "$_mpoint" in
             /tmp|/run|/dev/shm|/run/lock|/sys/fs/cgroup*|/run/user/*) : ;;  # expected
             /run/credentials/*|/run/systemd/*|/run/snapd/*|/run/qemu/*|/var/lib/*/shm) : ;;
+            /dev|/run/user|/run/shm|/proc/*|/sys/firmware) : ;;       # containers and older systems
+            /mnt/wsl|/mnt/wslg|/mnt/wslg/*|/tmp/.X11-unix)            # made by Windows Subsystem for Linux
+                [ "$_is_wsl" = yes ] || _suspicious_mounts="${_suspicious_mounts}${_mount_line}|" ;;
             *)
                 _suspicious_mounts="${_suspicious_mounts}${_mount_line}|"
                 ;;

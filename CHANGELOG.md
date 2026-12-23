@@ -2,6 +2,17 @@
 
 All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
+## Unreleased
+
+- The report opens with what was found, other explanations, what to do and when, and what is not known.
+- Fewer false alarms: normal mounts of Windows Subsystem for Linux and containers, a private DNS
+  server and a recent start are no longer called suspicious. Files in memory-only folders are
+  flagged only when they are programs or scripts.
+- "Disconnect the machine" is advised for critical results. For weaker ones: ask the owner first.
+- The report no longer claims more than a program can know. The custody section says what the hashes
+  show, what running a collection changes on the machine, and has signature lines for the people
+  who handled the evidence.
+
 ## v1.1.1
 
 - Windows cases show the date of the collection, not the date of a later analysis.

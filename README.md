@@ -13,8 +13,8 @@
 [![MITRE ATT&CK](https://img.shields.io/badge/MITRE-ATT%26CK-red.svg)](https://attack.mitre.org/)
 [![Version](https://img.shields.io/badge/Version-1.1.1-brightgreen.svg)](https://github.com/subashjaganathan/linux-dfir-toolkit/releases)
 
-**Read-only, zero-dependency, forensically sound evidence collection for Linux.**
-**Collects AND detects in a single pass. Court-ready JSON with chain of custody on every file.**
+**Evidence collection for Linux with no dependencies, designed to support sound forensic practice.**
+**Collects AND detects in a single pass. JSON output with a hash and origin details for every file.**
 
 </div>
 
@@ -68,8 +68,8 @@ sudo bash collect.sh --case IR-2026-001 --investigator "J. Smith" --output /mnt/
 
 Three reasons it exists:
 
-1. **Zero dependency** -- pure bash using tools already present on any Linux host (`ps`, `ss`, `find`, `awk`, `od`). Run it from read-only media.
-2. **Court-ready** -- SHA256 on every output file; chain of custody (case, investigator, host, UTC time, clock-sync status, distro, findings hash) embedded in every JSON.
+1. **Zero dependency** -- pure bash using tools already present on any Linux host (`ps`, `ss`, `find`, `awk`, `od`). Can run from read-only media.
+2. **Verifiable** -- SHA256 on every output file; chain of custody (case, investigator, host, UTC time, clock-sync status, distro, findings hash) embedded in every JSON.
 3. **Collect *and* detect** -- every collector analyses as it collects; each finding carries `is_suspicious`, `severity`, and `mitre_techniques[]`. You get a risk score in minutes.
 
 ---
@@ -332,7 +332,7 @@ API key on a machine you think is compromised: run this step on your own compute
 
 | Principle | Implementation |
 |---|---|
-| Read-only | No writes to the target; output only to the path you specify |
+| Low impact | Does not edit or delete files on the target; writes only to the output path. Running it still changes memory, access times and some logs, and the report says so |
 | Zero dependency | POSIX tools only; `python3`/`python` optional (HTML report + IOC) |
 | Fail-safe | Each collector runs isolated with a timeout; one failure never stops the rest |
 | Forensic integrity | SHA256 of findings embedded before write; output file hashed and logged |
@@ -428,6 +428,6 @@ for the complete per-collector technical reference.
 
 **Legal:** For authorized incident response and forensic investigation only.
 Always obtain proper authorization before running on any system.
-Evidence collection is read-only -- no system modifications are made.
+The collector does not edit or delete files on the target. Any live collection leaves small traces: see the custody section of the report.
 
 </div>
