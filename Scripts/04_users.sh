@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 04_users.sh - Users, Groups and Login History Collector
-# Linux DFIR Toolkit v1.1.0
+# Linux DFIR Toolkit v1.1.1
 #
 # Collects: /etc/passwd, /etc/shadow metadata (no content), /etc/group,
 #           sudoers, last/lastb output, w/who, UID 0 accounts,

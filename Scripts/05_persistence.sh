@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 05_persistence.sh - Persistence Mechanisms Collector
-# Linux DFIR Toolkit v1.1.0
+# Linux DFIR Toolkit v1.1.1
 #
 # Collects: all crontabs (system + per-user), systemd services/timers,
 #           rc.local/init.d, shell RC files (.bashrc/.profile/.zshrc),

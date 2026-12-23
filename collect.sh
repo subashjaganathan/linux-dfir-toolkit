@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# collect.sh - Master Runner for Linux DFIR Toolkit v1.1.0
+# collect.sh - Master Runner for Linux DFIR Toolkit v1.1.1
 #
 # Orchestrates all collectors in RFC 3227 order of volatility:
 #   Most volatile first: memory/network/processes -> disk -> logs -> files
@@ -33,7 +33,7 @@ done
 IFS=$_old_ifs
 PATH=${_clean_path:-/usr/sbin:/usr/bin:/sbin:/bin}; export PATH
 
-TOOLKIT_VERSION="1.1.0"
+TOOLKIT_VERSION="1.1.1"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TOOLS_DIR="${SCRIPT_DIR}/Tools"
 SCRIPTS_DIR="${SCRIPT_DIR}/Scripts"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 12_ai_detection.sh - AI/LLM Threat Detection Collector
-# Linux DFIR Toolkit v1.1.0
+# Linux DFIR Toolkit v1.1.1
 #
 # Collects: running LLM inference processes (ollama, llama.cpp, localai etc.),
 #           model files (.gguf, .safetensors, .ggml, .pth, .bin),
