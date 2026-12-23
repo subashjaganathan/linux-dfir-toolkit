@@ -2,7 +2,7 @@
 
 All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
-## Unreleased
+## v1.2.0
 
 - Collector 20: joins commands from histories, sudo, the audit log and processes into attack patterns.
 - **Fixed: a case number with a slash (`2026/014`) made every collector fail, and the run still ended with

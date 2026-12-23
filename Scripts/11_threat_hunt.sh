@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 11_threat_hunt.sh - Threat Hunting Collector
-# Linux DFIR Toolkit v1.1.1
+# Linux DFIR Toolkit v1.2.0
 #
 # Collects: web root file scan, crypto miner indicators,
 #           known rootkit file paths, suspicious /dev entries,

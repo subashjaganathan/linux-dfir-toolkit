@@ -1,6 +1,6 @@
 <div align="center">
 
-# Linux DFIR Toolkit v1.1.1
+# Linux DFIR Toolkit v1.2.0
 
 ### Professional Linux Incident Response Evidence Collection Toolkit
 
@@ -11,7 +11,7 @@
 [![Platform: Linux](https://img.shields.io/badge/Platform-Linux-blue.svg)](https://kernel.org/)
 [![Standard: RFC 3227](https://img.shields.io/badge/Standard-RFC%203227-orange.svg)](https://www.rfc-editor.org/rfc/rfc3227)
 [![MITRE ATT&CK](https://img.shields.io/badge/MITRE-ATT%26CK-red.svg)](https://attack.mitre.org/)
-[![Version](https://img.shields.io/badge/Version-1.1.1-brightgreen.svg)](https://github.com/subashjaganathan/linux-dfir-toolkit/releases)
+[![Version](https://img.shields.io/badge/Version-1.2.0-brightgreen.svg)](https://github.com/subashjaganathan/linux-dfir-toolkit/releases)
 
 **Evidence collection for Linux with no dependencies, designed to support sound forensic practice.**
 **Collects AND detects in a single pass. JSON output with a hash and origin details for every file.**

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # ioc_extract.sh - IOC Extraction and Forensic Timeline Builder
-# Linux DFIR Toolkit v1.1.1
+# Linux DFIR Toolkit v1.2.0
 #
 # Post-collection pass over all JSON output:
 #   - Extracts: IP addresses, file hashes (SHA256/MD5), file paths,
