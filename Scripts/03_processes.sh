@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 03_processes.sh - Process Collector
-# Linux DFIR Toolkit v1.1.1
+# Linux DFIR Toolkit v1.2.0
 #
 # Collects: full process tree with arguments, /proc/*/exe symlinks,
 #           /proc/*/maps (memory mappings), /proc/*/environ,
@@ -115,7 +115,7 @@ for _pid_dir in /proc/[0-9]*/; do
             "$(printf '{"pid":"%s","exe":"%s","cmdline":"%s","comm":"%s"}' \
                 "$_pid" "$(json_escape "$_exe_target")" \
                 "$(json_escape "$_cmdline_raw")" "$(json_escape "$_comm")")" \
-            "T1036,T1564"
+            "T1036,T1564" "pid:${_pid}"
     fi
 
     # -- DETECT: Execution from suspicious paths -------------------------------
@@ -127,7 +127,7 @@ for _pid_dir in /proc/[0-9]*/; do
             "$(printf '{"pid":"%s","exe":"%s","cmdline":"%s","comm":"%s"}' \
                 "$_pid" "$(json_escape "$_exe_target")" \
                 "$(json_escape "$_cmdline_raw")" "$(json_escape "$_comm")")" \
-            "T1059,T1564"
+            "T1059,T1564" "pid:${_pid}"
     fi
 
     # -- DETECT: Reverse shell patterns in cmdline -----------------------------
@@ -139,7 +139,7 @@ for _pid_dir in /proc/[0-9]*/; do
             "$(printf '{"pid":"%s","exe":"%s","cmdline":"%s","comm":"%s"}' \
                 "$_pid" "$(json_escape "$_exe_target")" \
                 "$(json_escape "$_cmdline_raw")" "$(json_escape "$_comm")")" \
-            "T1059,T1071"
+            "T1059,T1071" "pid:${_pid}"
     fi
 
     # -- DETECT: Crypto miner indicators --------------------------------------
@@ -151,7 +151,7 @@ for _pid_dir in /proc/[0-9]*/; do
             "$(printf '{"pid":"%s","exe":"%s","cmdline":"%s","comm":"%s"}' \
                 "$_pid" "$(json_escape "$_exe_target")" \
                 "$(json_escape "$_cmdline_raw")" "$(json_escape "$_comm")")" \
-            "T1496"
+            "T1496" "pid:${_pid}"
     fi
 
     # -- DETECT: Comm/exe name mismatch (process masquerading) ----------------
@@ -165,7 +165,7 @@ for _pid_dir in /proc/[0-9]*/; do
                 "$(printf '{"pid":"%s","comm":"%s","exe":"%s","cmdline":"%s"}' \
                     "$_pid" "$(json_escape "$_comm")" \
                     "$(json_escape "$_exe_target")" "$(json_escape "$_cmdline_raw")")" \
-                "T1036.005"
+                "T1036.005" "pid:${_pid}"
         fi
     fi
 
@@ -245,18 +245,19 @@ if [ "$IS_ROOT" = "1" ]; then
                     # 2) writable / user-controlled locations = genuine injection
                     /tmp/*|/dev/shm/*|/var/tmp/*|/run/shm/*|/home/*|./*|../*)
                         _ldp_class="critical"; continue ;;
+                    /snap/*) continue ;;      # read-only image, checked by snapd
                     # 3) standard library dirs: benign if package-owned, else review
-                    /lib/*|/lib64/*|/usr/lib/*|/usr/lib64/*|/usr/local/lib/*|/snap/*|/usr/libexec/*)
-                        [ -n "$(check_pkg_owned "$_lib" 2>/dev/null)" ] && continue
+                    /lib/*|/lib64/*|/usr/lib/*|/usr/lib64/*|/usr/local/lib/*|/usr/libexec/*)
+                        is_pkg_clean "$_lib" && continue
                         [ "$_ldp_class" = "benign" ] && _ldp_class="review"; continue ;;
                     # 4) any other absolute path: benign if package-owned, else review
                     /*)
-                        [ -n "$(check_pkg_owned "$_lib" 2>/dev/null)" ] && continue
+                        is_pkg_clean "$_lib" && continue
                         [ "$_ldp_class" = "benign" ] && _ldp_class="review"; continue ;;
                 esac
                 # 5) bare name: resolve via the process's own maps, then pkg-check
                 _resolved=$(awk '{print $6}' "${_pid_dir}maps" 2>/dev/null | grep -E "/${_base}$" | head -1)
-                if [ -n "$_resolved" ] && [ -n "$(check_pkg_owned "$_resolved" 2>/dev/null)" ]; then
+                if [ -n "$_resolved" ] && is_pkg_clean "$_resolved"; then
                     continue
                 fi
                 [ "$_ldp_class" != "critical" ] && _ldp_class="review"
@@ -267,14 +268,14 @@ if [ "$IS_ROOT" = "1" ]; then
                     "true" "critical" \
                     "$(printf '{"pid":"%s","comm":"%s","ld_preload":"%s"}' \
                         "$_pid" "$(json_escape "$_comm")" "$(json_escape "$_ldp_val")")" \
-                    "T1574.006"
+                    "T1574.006" "pid:${_pid}"
             elif [ "$_ldp_class" = "review" ]; then
                 add_finding "$(_id)" "$CAT" "ld_preload_unattributed" \
                     "LD_PRELOAD library not attributable to a package in PID=${_pid} (${_comm}) -- review: ${_ldp_val}" \
                     "true" "medium" \
                     "$(printf '{"pid":"%s","comm":"%s","ld_preload":"%s"}' \
                         "$_pid" "$(json_escape "$_comm")" "$(json_escape "$_ldp_val")")" \
-                    "T1574.006"
+                    "T1574.006" "pid:${_pid}"
             else
                 add_finding "$(_id)" "$CAT" "ld_preload_present" \
                     "LD_PRELOAD set to a known/package-owned library in PID=${_pid} (${_comm}) -- expected" \

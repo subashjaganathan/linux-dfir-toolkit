@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# collect.sh - Master Runner for Linux DFIR Toolkit v1.1.1
+# collect.sh - Master Runner for Linux DFIR Toolkit v1.2.0
 #
 # Orchestrates all collectors in RFC 3227 order of volatility:
 #   Most volatile first: memory/network/processes -> disk -> logs -> files
@@ -33,7 +33,7 @@ done
 IFS=$_old_ifs
 PATH=${_clean_path:-/usr/sbin:/usr/bin:/sbin:/bin}; export PATH
 
-TOOLKIT_VERSION="1.1.1"
+TOOLKIT_VERSION="1.2.0"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TOOLS_DIR="${SCRIPT_DIR}/Tools"
 SCRIPTS_DIR="${SCRIPT_DIR}/Scripts"
@@ -118,7 +118,7 @@ while [ $# -gt 0 ]; do
             printf '  --output DIR       Evidence output directory (env: DFIR_OUTPUT)\n' >&2
             printf '  --collectors LIST  Comma-separated list e.g. 00,01,02\n' >&2
             printf '  --profile NAME     triage (volatile state, persistence, logs) or full (default)\n' >&2
-            printf '  --full-memory      Capture full RAM image (needs AVML/LiME + root)\n' >&2
+            printf '  --full-memory      Capture full RAM image (needs root; put avml in Tools/)\n' >&2
             printf '  --with-pcap        Run timed packet capture (blocks; needs root)\n' >&2
             printf '  --pcap-duration N  Packet capture seconds (default 60)\n' >&2
             printf '  --preserve         Copy flagged suspicious files into Artifacts/ (+SHA256)\n' >&2
@@ -217,6 +217,10 @@ fi
 _COLLECTION_START=$(iso_timestamp)
 _MANIFEST="${DFIR_OUTPUT}/COLLECTION_MANIFEST_${DFIR_CASE}.txt"
 _COLLECT_LOG="${_MANIFEST%.txt}.log"
+if ! : > "$_MANIFEST"; then
+    log_error "Cannot write to ${DFIR_OUTPUT}. Nothing was collected."
+    exit 1
+fi
 {
     printf 'LINUX DFIR TOOLKIT v%s\n' "$TOOLKIT_VERSION"
     printf 'Case Number  : %s\n' "$DFIR_CASE"
@@ -263,6 +267,7 @@ ALL_COLLECTORS="
 00:00_memory.sh:Volatile memory stats RWX maps deleted-open files RAM capture
 01:01_system_info.sh:System information kernel distro uptime mounts env sysctl
 02:02_network.sh:Network connections ports ARP DNS routing interfaces
+21:21_live_state.sh:Tracked connections sockets shared memory sessions disks networks capabilities
 03:03_processes.sh:Running processes deleted binaries memory maps
 04:04_users.sh:Users groups sudoers login history UID0 accounts
 05:05_persistence.sh:Cron systemd rc.local shell RCs LD_PRELOAD SSH keys
@@ -278,6 +283,7 @@ ALL_COLLECTORS="
 12:12_ai_detection.sh:LLM tools model files AI-assisted attack indicators
 18:18_browser.sh:Browser history downloads extensions credential stores Chromium Firefox
 19:19_forensic_paths.sh:Hooks autoload remote-control tools tunnels USB history user traces
+20:20_attack_patterns.sh:Password theft lateral movement data theft encryption signs with times
 17:17_timeline.sh:MACB bodyfile filesystem timeline timestomping detection
 "
 # Packet capture (13) is opt-in only via --with-pcap (it blocks for the
@@ -569,9 +575,12 @@ if [ "$_ARG_SIGN" = "1" ]; then
 fi
 
 printf '%s\n' "============================================================" >&2
-log_info "COLLECTION COMPLETE"
+if [ "$_FAILED" -eq 0 ]; then log_info "COLLECTION COMPLETE"; else log_error "COLLECTION INCOMPLETE: ${_FAILED} collector(s) failed"; fi
 log_info "  Collectors : ${_PASSED} passed | ${_FAILED} failed | ${_SKIPPED} skipped"
 log_info "  Output dir : ${DFIR_OUTPUT}"
 log_info "  Manifest   : ${_MANIFEST}"
 log_info "  Finished   : ${_COLLECTION_END}"
 printf '%s\n' "============================================================" >&2
+# 0 = everything collected, 1 = could not start, 2 = one or more collectors failed (same as Windows)
+[ "$_FAILED" -eq 0 ] || exit 2
+exit 0

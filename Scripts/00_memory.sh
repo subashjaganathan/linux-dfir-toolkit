@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 00_memory.sh - Volatile Memory Acquisition Collector
-# Linux DFIR Toolkit v1.1.1
+# Linux DFIR Toolkit v1.2.0
 #
 # RUNS FIRST (RFC 3227: RAM is the most volatile evidence after CPU registers).
 #
@@ -15,7 +15,7 @@
 #   - Memory-backed deleted-but-open files
 #
 # Full RAM capture (only if a tool is present AND --full-memory given):
-#   - AVML (Microsoft, static binary)  -> .lime
+#   - AVML (Microsoft, static binary)  -> .lime   put it in Tools/ or install it
 #   - LiME kernel module               -> .lime
 #   - /proc/kcore copy (fallback)      -> raw
 #
@@ -155,10 +155,25 @@ ${_found}
 "
 done
 
+# Files there are normal. Programs there are not: they leave no trace on disk.
+_tmpfs_exec=""
+for _tm in $_tmpfs_mounts; do
+    case "$_tm" in /run|/run/*|/sys/*|/dev|/mnt/wslg*) continue ;; esac
+    while IFS= read -r _tf; do
+        [ -n "$_tf" ] || continue
+        case "$(head -c 4 "$_tf" 2>/dev/null | od -An -c 2>/dev/null | tr -d ' ')" in
+            '177ELF'*|'#!'*) _tmpfs_exec="${_tmpfs_exec}${_tf}
+" ;;
+        esac
+    done <<EOF_TMPFS
+$(find "$_tm" -xdev -type f 2>/dev/null | head -500)
+EOF_TMPFS
+done
+
 add_finding "$(_id)" "$CAT" "in_memory_fs" \
-    "In-memory filesystem contents captured (/dev/shm + tmpfs)" \
-    "$([ -n "$_tmpfs_files" ] && echo true || echo false)" \
-    "$([ -n "$_tmpfs_files" ] && echo medium || echo info)" \
+    "$([ -n "$_tmpfs_exec" ] && echo "Program or script kept in memory only: $(printf '%s' "$_tmpfs_exec" | head -3 | tr '\n' ' ')" || echo "In-memory filesystem contents captured (/dev/shm + tmpfs)")" \
+    "$([ -n "$_tmpfs_exec" ] && echo true || echo false)" \
+    "$([ -n "$_tmpfs_exec" ] && echo medium || echo info)" \
     "$(printf '{"dev_shm":"%s","tmpfs_files":"%s"}' \
         "$(json_escape "$_shm_contents")" "$(json_escape "$_tmpfs_files")")" \
     "T1055,T1564"
@@ -234,11 +249,20 @@ if [ "$_FULL_MEMORY" = "1" ]; then
         _ram_dir="${DFIR_OUTPUT}/RAM_$(hostname 2>/dev/null)_$(date -u '+%Y%m%dT%H%M%SZ' 2>/dev/null)"
         mkdir -p "$_ram_dir" 2>/dev/null
         # Prefer AVML (Microsoft static binary, no kernel module needed)
-        if cmd_available avml; then
+        # A tool that fails must not stop the next one from being tried.
+        _avml_sha=""
+        if find_avml "${TOOLKIT_ROOT}/Tools"; then
             _mem_method="avml"
-            log_info "Capturing RAM via AVML (this may take several minutes)..."
+            _avml_sha=$(sha256_file "$_AVML")
+            log_info "Capturing RAM via AVML from ${_AVML_FROM} (this may take several minutes)..."
             _mem_image="${_ram_dir}/memory.lime"
-            avml "$_mem_image" >/dev/null 2>&1 || _mem_image=""
+            run_avml "$_mem_image" || { log_warn "AVML failed: $(printf '%s' "$_AVML_ERR" | tr '\n' ' ' | cut -c1-300)"; rm -f "$_mem_image"; _mem_image=""; }
+            [ -n "$_AVML_TMP" ] && rm -rf "$_AVML_TMP"
+        elif [ -n "$_AVML_NOTE" ]; then
+            log_warn "$_AVML_NOTE"
+        fi
+        if [ -n "$_mem_image" ]; then
+            :
         elif [ -e /dev/lime ] || lsmod 2>/dev/null | grep -q '^lime'; then
             _mem_method="lime"
             log_info "LiME module present; capturing via /dev/lime..."
@@ -246,7 +270,7 @@ if [ "$_FULL_MEMORY" = "1" ]; then
             cat /dev/lime > "$_mem_image" 2>/dev/null || _mem_image=""
         elif [ -r /proc/kcore ]; then
             _mem_method="kcore"
-            log_warn "No AVML/LiME -- falling back to /proc/kcore (partial, kernel view only)"
+            log_warn "No working AVML/LiME (put avml in ${TOOLKIT_ROOT}/Tools) -- falling back to /proc/kcore (partial, kernel view only)"
             _mem_image="${_ram_dir}/kcore.raw"
             # kcore is an ELF of physical memory; copy with size cap for safety
             dd if=/proc/kcore of="$_mem_image" bs=1M count=2048 2>/dev/null || _mem_image=""
@@ -258,20 +282,22 @@ if [ "$_FULL_MEMORY" = "1" ]; then
             add_finding "$(_id)" "$CAT" "ram_capture" \
                 "RAM image captured via ${_mem_method}: ${_mem_image}" \
                 "false" "info" \
-                "$(printf '{"image":"%s","method":"%s","size_bytes":%s,"sha256":"%s"}' \
-                    "$(json_escape "$_mem_image")" "$_mem_method" "$_mem_size" "$(json_escape "$_mem_hash")")" \
+                "$(printf '{"image":"%s","method":"%s","size_bytes":%s,"sha256":"%s","tool":"%s","tool_sha256":"%s"}' \
+                    "$(json_escape "$_mem_image")" "$_mem_method" "$_mem_size" "$(json_escape "$_mem_hash")" \
+                    "$([ "$_mem_method" = avml ] && json_escape "$_AVML_FROM")" "$([ "$_mem_method" = avml ] && json_escape "$_avml_sha")")" \
                 "T1003"
             log_info "RAM image: ${_mem_image} (sha256: ${_mem_hash})"
         else
             add_finding "$(_id)" "$CAT" "ram_capture" \
-                "Full RAM capture attempted (${_mem_method}) but produced no image -- install AVML or LiME for reliable acquisition" \
+                "Full RAM capture attempted (${_mem_method}) but produced no image -- put AVML in the Tools folder for reliable acquisition" \
                 "false" "info" "{}" "T1003"
         fi
     fi
 else
     # Note tool availability so the analyst knows full capture is possible
     _avail=""
-    cmd_available avml && _avail="${_avail}avml "
+    find_avml "${TOOLKIT_ROOT}/Tools" && _avail="${_avail}avml "
+    [ -n "$_AVML_TMP" ] && rm -rf "$_AVML_TMP"
     { [ -e /dev/lime ] || lsmod 2>/dev/null | grep -q '^lime'; } && _avail="${_avail}lime "
     [ -r /proc/kcore ] && _avail="${_avail}/proc/kcore "
     add_finding "$(_id)" "$CAT" "ram_capture_available" \

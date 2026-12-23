@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# lib_detect.sh - Detection library for Linux DFIR Toolkit v1.1.1
+# lib_detect.sh - Detection library for Linux DFIR Toolkit v1.2.0
 #
 # Provides: two-tier entropy analysis, package ownership check, suspicious
 #           path/process/command detection, webshell patterns, rootkit
@@ -204,6 +204,67 @@ check_pkg_owned() {
             ;;
     esac
     printf 'unowned'
+}
+
+# Path as it is on the examined system (evidence root taken off).
+_logical() { if [ -n "${DFIR_ROOT:-}" ]; then printf '%s' "${1#"$DFIR_ROOT"}"; else printf '%s' "$1"; fi; }
+
+# Is this file exactly what its package installed?  -> clean | changed | unowned
+# "clean" is the only state that is trusted. The package list of this machine says
+# nothing about a mounted image, so there every file counts as unowned.
+_VERIFIED=" "; _CHANGED=""
+_pkg_state() {
+    local _f="$1" _own _pkg
+    if [ -n "${DFIR_ROOT:-}" ]; then _STATE=unowned; return; fi
+    _own=$(check_pkg_owned "$_f")
+    # A link made by an install script: judge the program it points to.
+    if [ "$_own" = "unowned" ] && [ -L "$_f" ]; then
+        _f=$(readlink -f "$_f" 2>/dev/null); [ -n "$_f" ] && _own=$(check_pkg_owned "$_f")
+    fi
+    # /lib and /usr/lib are one folder on current systems; the package list knows one name.
+    if [ "$_own" = "unowned" ]; then
+        local _alt=""
+        case "$_f" in /usr/lib*|/usr/bin/*|/usr/sbin/*) _alt="${_f#/usr}" ;; /lib*|/bin/*|/sbin/*) _alt="/usr$_f" ;; esac
+        if [ -n "$_alt" ] && [ "$_alt" -ef "$_f" ]; then _own=$(check_pkg_owned "$_alt"); [ "$_own" != "unowned" ] && _f="$_alt"; fi
+    fi
+    if [ "$_own" = "unowned" ]; then _STATE=unowned; return; fi
+    _pkg="${_own#*:}"
+    case "$_VERIFIED" in
+        *" $_pkg "*) ;;
+        *)  _VERIFIED="${_VERIFIED}${_pkg} "
+            case "$_own" in
+                dpkg:*) _CHANGED="${_CHANGED}
+$(dpkg -V "$_pkg" 2>/dev/null | grep -E '^..5' | sed 's/^.\{9\}[[:space:]]*\(c \)\{0,1\}[[:space:]]*//')" ;;
+                rpm:*)  _CHANGED="${_CHANGED}
+$(rpm -V --nodeps "$_pkg" 2>/dev/null | grep -E '^..5' | sed 's/^.\{9\}[[:space:]]*\([a-z] \)\{0,1\}[[:space:]]*//')" ;;
+            esac ;;
+    esac
+    if printf '%s\n' "$_CHANGED" | grep -qxF "$_f"; then _STATE=changed; else _STATE=clean; fi
+}
+
+# True only for a file that is exactly what its package installed. "Owned by a package"
+# is not enough: an attacker can change a packaged file.
+is_pkg_clean() { local _STATE=""; _pkg_state "$(_logical "$1")"; [ "$_STATE" = "clean" ]; }
+
+# Reads sign-in log lines in order. Output: kind|address|count|user|method|log line
+#   BROKEN   at least 5 wrong passwords from an address, then a sign-in from it
+#   NEWUSER  an account was made (count 1: after such a sign-in)
+#   SIGNIN   every account and address that signed in, with how often
+read_signins() {
+    awk '
+    function after(word,   i) { for (i = 1; i < NF; i++) if ($i == word) return $(i + 1); return "" }
+    /Failed password/ {
+        ip = after("from"); n = 1
+        if (match($0, /repeated [0-9]+ times/)) n = substr($0, RSTART + 9, RLENGTH - 15) + 0
+        if (ip != "") fails[ip] += n
+    }
+    / Accepted / {
+        ip = after("from"); user = after("for"); how = after("Accepted"); if (ip == "") next
+        if (fails[ip] >= 5 && !(ip in told)) { told[ip] = 1; broken = 1; print "BROKEN|" ip "|" fails[ip] "|" user "|" how "|" $0 }
+        key = user "|" how; count[ip, key]++; last[ip, key] = $0; who[ip, key] = ip "|%|" key
+    }
+    /new user: name=/ { user = after("name"); if (match($0, /name=[^,]+/)) user = substr($0, RSTART + 5, RLENGTH - 5); print "NEWUSER||" (broken ? 1 : 0) "|" user "||" $0 }
+    END { for (k in who) { split(who[k], p, "|"); print "SIGNIN|" p[1] "|" count[k] "|" p[3] "|" p[4] "|" last[k] } }'
 }
 
 # =============================================================================
@@ -491,4 +552,36 @@ _KNOWN_SUID_PATHS="
 
 is_known_suid() {
     printf '%s' "$_KNOWN_SUID_PATHS" | grep -qxF "$1"
+}
+
+# The memory tool AVML: first the copy in the toolkit's own Tools folder (USB drive), then the
+# one installed on the machine. Sets _AVML (empty: none works), _AVML_FROM and _AVML_TMP.
+# A USB drive often forbids running programs. Then the tool is started from a private folder
+# in memory, so nothing is written to the disk under investigation.
+find_avml() {
+    local _dir="$1" _c _t
+    _AVML=""; _AVML_FROM=""; _AVML_TMP=""; _AVML_NOTE=""
+    for _c in "$_dir/avml-$(uname -m)" "$_dir/avml" "$_dir/avml-minimal"; do
+        [ -f "$_c" ] && [ ! -L "$_c" ] || continue
+        if "$_c" --version >/dev/null 2>&1; then _AVML="$_c"; _AVML_FROM="$_c"; return 0; fi
+        _t=$(mktemp -d /dev/shm/dfir_avml.XXXXXX 2>/dev/null) || { _AVML_NOTE="$_c cannot be started here"; continue; }
+        if cp "$_c" "$_t/avml" 2>/dev/null && chmod 700 "$_t/avml" && "$_t/avml" --version >/dev/null 2>&1; then
+            _AVML="$_t/avml"; _AVML_FROM="$_c"; _AVML_TMP="$_t"; return 0
+        fi
+        rm -rf "$_t"
+        _AVML_NOTE="$_c cannot be started here (wrong processor type, or programs are blocked)"
+    done
+    if cmd_available avml; then _AVML=$(command -v avml); _AVML_FROM="$_AVML"; return 0; fi
+    return 1
+}
+
+# Copies the memory to file $1 with the tool find_avml found. What the tool says goes to _AVML_ERR.
+# Newer versions want "avml acquire FILE", older ones "avml FILE".
+run_avml() {
+    if "$_AVML" --help 2>/dev/null | grep -q '^ *acquire '; then
+        _AVML_ERR=$("$_AVML" acquire "$1" 2>&1 >/dev/null)
+    else
+        _AVML_ERR=$("$_AVML" "$1" 2>&1 >/dev/null)
+    fi || return 1
+    [ -s "$1" ]
 }

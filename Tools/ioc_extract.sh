@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # ioc_extract.sh - IOC Extraction and Forensic Timeline Builder
-# Linux DFIR Toolkit v1.1.1
+# Linux DFIR Toolkit v1.2.0
 #
 # Post-collection pass over all JSON output:
 #   - Extracts: IP addresses, file hashes (SHA256/MD5), file paths,
@@ -109,7 +109,8 @@ for jf in json_files:
     findings = data.get('findings', [])
 
     for finding in findings:
-        ts = finding.get('timestamp', '')
+        # When it happened if known; otherwise when the collector saw it.
+        ts = finding.get('event_time') or finding.get('timestamp', '')
         desc = finding.get('description', '')
         is_susp = finding.get('is_suspicious', False)
         sev = finding.get('severity', 'info')
@@ -130,6 +131,7 @@ for jf in json_files:
                 'is_suspicious': is_susp,
                 'description': desc,
                 'mitre': mitre,
+                'time_kind': finding.get('event_time_kind') or 'seen by the collector',
             })
 
         # Track suspicious findings
