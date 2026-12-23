@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Syntax
+        run: for f in collect.sh Scripts/*.sh Tools/*.sh Reports/*.sh; do bash -n "$f"; done
+      - name: ShellCheck (errors)
+        run: shellcheck -S error -s bash collect.sh Scripts/*.sh Tools/*.sh Reports/*.sh
+      - name: Toolkit integrity manifest is current
+        run: bash Tools/verify_toolkit.sh
+
+  collect:
+    # A real root collection on each distro family. test/check_evidence.py fails on
+    # unparseable evidence, failed collectors and malformed data blocks.
+    name: Collect on ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "ubuntu:24.04", setup: "apt-get update -qq && apt-get install -yqq procps iproute2 python3 >/dev/null" }
+          - { image: "debian:12", setup: "apt-get update -qq && apt-get install -yqq procps iproute2 >/dev/null" }
+          - { image: "rockylinux/rockylinux:9", setup: "dnf -yq install procps-ng iproute findutils >/dev/null" }
+          - { image: "alpine:3", setup: "apk add -q bash" }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Collect
+        run: |
+          cat > run.sh <<'SH'
+          set -e
+          bash Tools/selftest_detections.sh
+          bash Tools/selftest_output.sh
+          # Harmless random text: exercises the high-entropy path that used to crash.
+          { echo '#!/bin/bash'; head -c 6000 /dev/urandom | base64 | tr -d '\n'; } > /tmp/entropy_seed.sh
+          touch -d '+1 minute' /tmp/entropy_seed.sh 2>/dev/null || touch /tmp/entropy_seed.sh
+          bash collect.sh --case CI --investigator ci --output /out --timeout 180
+          chmod -R a+rX /out
+          SH
+          mkdir -p out
+          docker run --rm -v "$PWD:/tk:ro" -v "$PWD/out:/out" -w /tk "${{ matrix.image }}" sh -c '${{ matrix.setup }} && bash run.sh'
+      - name: Audit the evidence
+        run: python3 test/check_evidence.py out
+      - if: failure()
+        run: tail -n 200 out/*.log

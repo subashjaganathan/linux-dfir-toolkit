@@ -154,6 +154,7 @@ fi
 # Write a session manifest immediately (collection started marker)
 _COLLECTION_START=$(iso_timestamp)
 _MANIFEST="${DFIR_OUTPUT}/COLLECTION_MANIFEST_${DFIR_CASE}.txt"
+_COLLECT_LOG="${_MANIFEST%.txt}.log"
 {
     printf 'LINUX DFIR TOOLKIT v%s\n' "$TOOLKIT_VERSION"
     printf 'Case Number  : %s\n' "$DFIR_CASE"
@@ -267,7 +268,9 @@ while IFS=: read -r _num _script _desc; do
     fi
 
     # Run collector; capture only stdout (the output file path).
-    # Stderr (log messages) flows to terminal unchanged.
+    # Stderr (log messages AND shell errors) is kept in the collection log, so a
+    # collector that dies leaves its reason in the evidence folder.
+    printf '\n===== COLLECTOR %s: %s =====\n' "$_num" "$_desc" >> "$_COLLECT_LOG"
     # Subshell isolation: exit/set -e inside a collector cannot kill this runner.
     # A per-collector timeout prevents one slow/hung collector (e.g. a full-disk
     # scan on a huge filesystem) from stalling the entire collection.
@@ -277,7 +280,7 @@ while IFS=: read -r _num _script _desc; do
             --investigator "$DFIR_INV" \
             --output "$DFIR_OUTPUT" \
             ${_extra_args:+$_extra_args} \
-            ${DFIR_DEBUG:+--debug} 2>/dev/null)
+            ${DFIR_DEBUG:+--debug} 2>>"$_COLLECT_LOG")
         _col_exit=$?
         if [ "$_col_exit" -eq 124 ] || [ "$_col_exit" -eq 137 ]; then
             log_error "  [TIMEOUT] Collector ${_num} exceeded ${_ARG_TIMEOUT}s and was terminated"
@@ -291,7 +294,7 @@ while IFS=: read -r _num _script _desc; do
             --investigator "$DFIR_INV" \
             --output "$DFIR_OUTPUT" \
             ${_extra_args:+$_extra_args} \
-            ${DFIR_DEBUG:+--debug} 2>/dev/null)
+            ${DFIR_DEBUG:+--debug} 2>>"$_COLLECT_LOG")
         _col_exit=$?
     fi
     _col_end=$(epoch_seconds)
@@ -304,7 +307,7 @@ while IFS=: read -r _num _script _desc; do
         _OUTPUT_FILES="${_OUTPUT_FILES} ${_out_file}"
         printf 'COLLECTOR %s: OK  %s  sha256:%s\n' "$_num" "$_out_file" "$_hash" >> "$_MANIFEST"
     else
-        log_error "  [FAIL] Collector ${_num} failed or produced no output (exit=${_col_exit})"
+        log_error "  [FAIL] Collector ${_num} failed or produced no output (exit=${_col_exit}) -- see $(basename "$_COLLECT_LOG")"
         _FAILED=$((_FAILED + 1))
         printf 'COLLECTOR %s: FAIL\n' "$_num" >> "$_MANIFEST"
     fi
@@ -325,7 +328,7 @@ if [ "$_ARG_WITH_PCAP" = "1" ]; then
             --investigator "$DFIR_INV" \
             --output "$DFIR_OUTPUT" \
             --duration "$_ARG_PCAP_DURATION" \
-            ${DFIR_DEBUG:+--debug} 2>/dev/null)
+            ${DFIR_DEBUG:+--debug} 2>>"$_COLLECT_LOG")
         if [ -n "$_pcap_out" ] && [ -f "$_pcap_out" ]; then
             _hash=$(sha256_file "$_pcap_out")
             log_info "  [OK] Packet capture -> $(basename "$_pcap_out")"

@@ -57,7 +57,7 @@ log_info "Scanning for SUID/SGID binaries..."
 # supported by busybox find (busybox does NOT support -perm /4000 any-bits form)
 _suid_list=$(find / -xdev -type f -perm -4000 2>/dev/null | sort)
 _sgid_list=$(find / -xdev -type f -perm -2000 2>/dev/null | sort)
-_suid_count=$(printf '%s' "$_suid_list" | grep -c . || echo 0)
+_suid_count=$(printf '%s' "$_suid_list" | grep -c . || true); _suid_count=${_suid_count:-0}
 
 add_finding "$(_id)" "$CAT" "suid_binaries" \
     "SUID binaries found: ${_suid_count}" "false" "info" \
@@ -97,7 +97,7 @@ _ww_files=$(find /etc /bin /sbin /usr/bin /usr/sbin /lib /usr/lib \
     -xdev -perm -o+w -not -type l 2>/dev/null | head -100)
 
 if [ -n "$_ww_files" ]; then
-    _ww_count=$(printf '%s' "$_ww_files" | grep -c . || echo 0)
+    _ww_count=$(printf '%s' "$_ww_files" | grep -c . || true); _ww_count=${_ww_count:-0}
     add_finding "$(_id)" "$CAT" "world_writable" \
         "World-writable files in sensitive system directories: ${_ww_count}" \
         "true" "high" \
@@ -112,7 +112,7 @@ _recent_bins=$(find /bin /sbin /usr/bin /usr/sbin /usr/local/bin /usr/local/sbin
     -xdev -type f -newer /etc/passwd -mtime -3 2>/dev/null)
 
 if [ -n "$_recent_bins" ]; then
-    _rb_count=$(printf '%s' "$_recent_bins" | grep -c . || echo 0)
+    _rb_count=$(printf '%s' "$_recent_bins" | grep -c . || true); _rb_count=${_rb_count:-0}
     # Package updates legitimately modify many system binaries, so the raw list
     # is INFORMATIONAL. The real signal is the per-binary entropy + package-
     # ownership check below (unowned + packed = flagged).
@@ -126,7 +126,7 @@ if [ -n "$_recent_bins" ]; then
     # Check entropy of recently modified system binaries
     while IFS= read -r _rb; do
         { [ -z "$_rb" ] || [ ! -r "$_rb" ]; } && continue
-        _entropy_label=$(classify_entropy "$_rb" "binary")
+        classify_entropy "$_rb" "binary" >/dev/null; _entropy_label=$ENTROPY_LAST_LABEL
         if [ "$_entropy_label" = "binary-packed" ]; then
             _pkg=$(check_pkg_owned "$_rb")
             _pkg_note=""
@@ -149,7 +149,7 @@ log_info "Scanning for orphaned files (no valid owner)..."
 _noowner=$(find / -xdev -nouser -not -path "*/proc/*" -not -path "*/sys/*" \
     2>/dev/null | head -100)
 if [ -n "$_noowner" ]; then
-    _no_count=$(printf '%s' "$_noowner" | grep -c . || echo 0)
+    _no_count=$(printf '%s' "$_noowner" | grep -c . || true); _no_count=${_no_count:-0}
     add_finding "$(_id)" "$CAT" "orphaned_files" \
         "Files with no valid owner: ${_no_count} (possible post-user-deletion artifacts)" \
         "true" "medium" \
@@ -166,7 +166,7 @@ _hidden_tmp=$(find /tmp /var/tmp /dev/shm -name ".*" -type f 2>/dev/null | \
     grep -vE '(/\.X[0-9]+-lock|/\.ICE-unix|/\.X11-unix|/\.font-unix|/\.Test-unix|/\.XIM-unix|\.lock$|/\.flatpak|/\.goutputstream|/\.com\.google|/\.mutter|/\.org\.chromium)')
 
 if [ -n "$_hidden_tmp" ]; then
-    _ht_count=$(printf '%s' "$_hidden_tmp" | grep -c . || echo 0)
+    _ht_count=$(printf '%s' "$_hidden_tmp" | grep -c . || true); _ht_count=${_ht_count:-0}
     add_finding "$(_id)" "$CAT" "hidden_files_tmp" \
         "Hidden file(s) in /tmp /var/tmp /dev/shm: ${_ht_count} (review; excludes known X11/session markers)" \
         "true" "medium" \
@@ -200,7 +200,7 @@ if [ -n "$_exec_tmp" ]; then
     # Check entropy of each
     while IFS= read -r _etf; do
         { [ -z "$_etf" ] || [ ! -r "$_etf" ]; } && continue
-        _elabel=$(classify_entropy "$_etf")
+        classify_entropy "$_etf" >/dev/null; _elabel=$ENTROPY_LAST_LABEL
         _ehash=$(sha256_file "$_etf")
         add_finding "$(_id)" "$CAT" "tmp_executable_detail" \
             "Executable in tmp: ${_etf} (entropy=${ENTROPY_LAST_VALUE}, label=${_elabel})" \

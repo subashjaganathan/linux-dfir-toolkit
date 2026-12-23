@@ -79,7 +79,7 @@ for _wroot in $_WEB_ROOTS; do
             [ -r "$_wfile" ] || continue
             if check_webshell_patterns "$_wfile"; then
                 _ws_hash=$(sha256_file "$_wfile")
-                _ws_entropy_label=$(classify_entropy "$_wfile" "script")
+                classify_entropy "$_wfile" "script" >/dev/null; _ws_entropy_label=$ENTROPY_LAST_LABEL
                 add_finding "$(_id)" "$CAT" "webshell" \
                     "Webshell pattern detected: ${_wfile}" \
                     "true" "critical" \
@@ -96,7 +96,7 @@ for _wroot in $_WEB_ROOTS; do
         find "$_wr_expanded" -type f -name "*.php" -newer /etc/passwd 2>/dev/null | \
         while IFS= read -r _rphp; do
             [ -r "$_rphp" ] || continue
-            _rlabel=$(classify_entropy "$_rphp" "script")
+            classify_entropy "$_rphp" "script" >/dev/null; _rlabel=$ENTROPY_LAST_LABEL
             if [ "$_rlabel" = "script-obfuscated" ]; then
                 add_finding "$(_id)" "$CAT" "obfuscated_web_file" \
                     "Recently modified high-entropy PHP file: ${_rphp} (entropy=${ENTROPY_LAST_VALUE})" \

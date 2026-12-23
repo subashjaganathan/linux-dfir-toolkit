@@ -304,6 +304,9 @@ bash Tools/verify_toolkit.sh            # checks scripts vs SHA256SUMS.toolkit
 
 # Prove the detection logic actually works
 bash Tools/selftest_detections.sh       # 21 assertions; exits non-zero on failure
+
+# Prove hostile host data cannot corrupt the evidence JSON
+bash Tools/selftest_output.sh
 ```
 
 `collect.sh` also records the SHA256 of every tool script in each run's

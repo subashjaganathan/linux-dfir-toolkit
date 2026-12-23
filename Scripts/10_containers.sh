@@ -64,7 +64,7 @@ _cap_dangerous() {
 
 # -- SECTION 1: DOCKER --------------------------------------------------------
 log_info "Collecting Docker container state..."
-if cmd_available docker; then
+if cmd_available docker && docker info >/dev/null 2>&1; then
     _docker_ps=$(_run 'docker ps -a --format "{{.ID}}\t{{.Image}}\t{{.Status}}\t{{.Names}}\t{{.Ports}}"')
     _docker_images=$(_run 'docker images --format "{{.Repository}}\t{{.Tag}}\t{{.ID}}\t{{.Size}}\t{{.CreatedAt}}"')
     _docker_networks=$(_run 'docker network ls')
@@ -172,7 +172,7 @@ EOF
         "T1005"
 
 else
-    log_skip "Docker not available"
+    log_skip "Docker not available (no CLI, or the daemon is not reachable)"
 fi
 
 # -- SECTION 2: PODMAN --------------------------------------------------------

@@ -163,7 +163,7 @@ classify_entropy() {
 # Usage: entropy_data_json <file>
 entropy_data_json() {
     local file="$1"
-    local label; label=$(classify_entropy "$file")
+    local label; classify_entropy "$file" >/dev/null; label=$ENTROPY_LAST_LABEL
     local pkg_owned; pkg_owned=$(check_pkg_owned "$file")
     printf '{"entropy_value":"%s","entropy_label":"%s","file_type":"%s","package_owned":"%s","threshold_used":"%s"}' \
         "$ENTROPY_LAST_VALUE" \

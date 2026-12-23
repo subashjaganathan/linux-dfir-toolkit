@@ -258,10 +258,10 @@ _proc_pid_count=$(ls /proc 2>/dev/null | grep -E '^[0-9]+$' | wc -l | tr -d ' ')
 if ps -A -o pid= >/dev/null 2>&1; then
     _ps_pid_count=$(ps -A -o pid= 2>/dev/null | grep -E '[0-9]' | wc -l | tr -d ' ')
 elif ps -e >/dev/null 2>&1; then
-    _ps_pid_count=$(ps -e 2>/dev/null | grep -cE '^[[:space:]]*[0-9]+' || echo 0)
+    _ps_pid_count=$(ps -e 2>/dev/null | grep -cE '^[[:space:]]*[0-9]+' || true); _ps_pid_count=${_ps_pid_count:-0}
 else
     # busybox ps: count data rows (minus header)
-    _ps_pid_count=$(ps 2>/dev/null | grep -cE '^[[:space:]]*[0-9]+' || echo 0)
+    _ps_pid_count=$(ps 2>/dev/null | grep -cE '^[[:space:]]*[0-9]+' || true); _ps_pid_count=${_ps_pid_count:-0}
 fi
 [ -z "$_ps_pid_count" ] && _ps_pid_count=0
 _pid_diff=$(( _proc_pid_count - _ps_pid_count ))
@@ -285,7 +285,7 @@ if cmd_available bpftool && [ "$IS_ROOT" = "1" ]; then
     _bpf_progs=$(_run 'bpftool prog show')
     _bpf_maps=$(_run 'bpftool map show')
     if [ -n "$_bpf_progs" ]; then
-        _bpf_count=$(printf '%s' "$_bpf_progs" | grep -cE '^[0-9]+:' 2>/dev/null || echo 0)
+        _bpf_count=$(printf '%s' "$_bpf_progs" | grep -cE '^[0-9]+:' 2>/dev/null || true); _bpf_count=${_bpf_count:-0}
         # Programs of type kprobe/tracepoint/xdp/sockops with a named tag can be
         # legitimate (systemd, cilium) OR stealth malware -- record for review.
         _bpf_susp="false"
