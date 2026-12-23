@@ -180,8 +180,8 @@ while IFS= read -r _dns; do
         _last_octet=$(printf '%s' "$_dns" | awk -F. '{print $4}')
         if [ "$_last_octet" != "1" ] && [ "$_last_octet" != "2" ]; then
             add_finding "$(_id)" "$CAT" "unusual_dns" \
-                "Unusual private IP DNS resolver: $_dns (non-gateway private IP)" \
-                "true" "medium" \
+                "Name lookups go to $_dns, a private address: confirm it is your own DNS server" \
+                "false" "low" \
                 "$(printf '{"dns_server":"%s"}' "$(json_escape "$_dns")")" \
                 "T1071.004,T1557"
         fi

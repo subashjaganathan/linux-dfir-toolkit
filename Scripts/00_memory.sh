@@ -155,10 +155,25 @@ ${_found}
 "
 done
 
+# Files there are normal. Programs there are not: they leave no trace on disk.
+_tmpfs_exec=""
+for _tm in $_tmpfs_mounts; do
+    case "$_tm" in /run|/run/*|/sys/*|/dev|/mnt/wslg*) continue ;; esac
+    while IFS= read -r _tf; do
+        [ -n "$_tf" ] || continue
+        case "$(head -c 4 "$_tf" 2>/dev/null | od -An -c 2>/dev/null | tr -d ' ')" in
+            '177ELF'*|'#!'*) _tmpfs_exec="${_tmpfs_exec}${_tf}
+" ;;
+        esac
+    done <<EOF_TMPFS
+$(find "$_tm" -xdev -type f 2>/dev/null | head -500)
+EOF_TMPFS
+done
+
 add_finding "$(_id)" "$CAT" "in_memory_fs" \
-    "In-memory filesystem contents captured (/dev/shm + tmpfs)" \
-    "$([ -n "$_tmpfs_files" ] && echo true || echo false)" \
-    "$([ -n "$_tmpfs_files" ] && echo medium || echo info)" \
+    "$([ -n "$_tmpfs_exec" ] && echo "Program or script kept in memory only: $(printf '%s' "$_tmpfs_exec" | head -3 | tr '\n' ' ')" || echo "In-memory filesystem contents captured (/dev/shm + tmpfs)")" \
+    "$([ -n "$_tmpfs_exec" ] && echo true || echo false)" \
+    "$([ -n "$_tmpfs_exec" ] && echo medium || echo info)" \
     "$(printf '{"dev_shm":"%s","tmpfs_files":"%s"}' \
         "$(json_escape "$_shm_contents")" "$(json_escape "$_tmpfs_files")")" \
     "T1055,T1564"
