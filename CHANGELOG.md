@@ -2,7 +2,25 @@
 
 All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
-## Unreleased
+## v1.1.0
+
+**New in this release**
+- Collector 19: autostart hooks, remote-control tools, tunnels, USB history and user traces
+  that no other collector read. Package files changed after installation are flagged.
+- A plain-language summary after every collection, and `hawk.sh` to ask questions, compare
+  two collections, combine machines in one page, open a local web page or serve an AI
+  assistant over MCP (read-only).
+- `--ai`: optional advice from Claude. Sends a masked summary only, with a preview.
+- Findings link to NIST CSF 2.0 and SP 800-53 Rev. 5. Retired ATT&CK IDs replaced (v20.1).
+- Release archives with `SHA256SUMS.txt`.
+
+**Security**
+- A Python module or program planted in the current folder, or in a `PATH` folder that everyone
+  can write to, can no longer run with the collector's rights.
+- Evidence is readable by the collecting user only.
+
+**Less noise**
+- Unreadable log files are reported as a limit, no longer as a suspicious finding.
 
 **Fixed: evidence that was silently lost or unreadable**
 - Evidence files were invalid JSON whenever a count was zero (`grep -c ... || echo 0`

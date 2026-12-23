@@ -32,6 +32,8 @@ for manifest in root.glob("COLLECTION_MANIFEST_*.txt"):
         if line.startswith("COLLECTOR") and (": FAIL" in line or ": TIMEOUT" in line):
             errors.append(line)
 
+if not any(p.stat().st_size > 100 for p in root.glob("SUMMARY_*.txt")):
+    errors.append("no plain-language summary")
 if files < 5:
     errors.append(f"only {files} evidence files found")
 errors += [f"expected finding missing: {name}" for name in sorted(expected - seen)]

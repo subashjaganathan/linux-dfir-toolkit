@@ -54,13 +54,13 @@ fi
 
 log_info "Generating HTML report from Evidence in: $DFIR_OUTPUT"
 
-"$_PY" << 'PYEOF'
+"$_PY" -I - << 'PYEOF'
 import os, sys, json, glob, html, datetime, hashlib
 
 evidence_dir = os.environ.get('DFIR_OUTPUT', './Evidence')
 case_num     = os.environ.get('DFIR_CASE', 'UNKNOWN')
 investigator = os.environ.get('DFIR_INV', 'Unknown')
-tool_version = os.environ.get('DFIR_TOOL_VERSION', '1.0.0')
+tool_version = os.environ.get('DFIR_TOOL_VERSION', '1.1.0')
 
 # Canonical collector roster (friendly names) for the status table
 ROSTER = [
@@ -80,6 +80,7 @@ ROSTER = [
     ('threat_hunt',   'Threat Hunting'),
     ('ai_detection',  'AI / LLM Detection'),
     ('browser',       'Browser Forensics'),
+    ('forensic_paths','Hooks, Remote Tools & User Traces'),
     ('packet_capture','Packet Capture (opt-in)'),
 ]
 

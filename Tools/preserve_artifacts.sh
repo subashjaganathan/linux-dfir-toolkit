@@ -56,7 +56,7 @@ log_info "Preserving flagged artifacts into: $_ARTIFACT_DIR"
 
 # Python extracts candidate paths from the JSON; bash does the actual copying
 # (so file ops are visible/auditable and use the same hashing tooling).
-_CANDIDATES=$("$_PY" - "$DFIR_OUTPUT" << 'PYEOF'
+_CANDIDATES=$("$_PY" -I - "$DFIR_OUTPUT" << 'PYEOF'
 import os, sys, json, glob, re
 ev_dir = sys.argv[1]
 paths = set()

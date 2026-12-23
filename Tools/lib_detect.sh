@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# lib_detect.sh - Detection library for Linux DFIR Toolkit v1.0.0
+# lib_detect.sh - Detection library for Linux DFIR Toolkit v1.1.0
 #
 # Provides: two-tier entropy analysis, package ownership check, suspicious
 #           path/process/command detection, webshell patterns, rootkit

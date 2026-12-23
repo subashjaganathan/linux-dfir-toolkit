@@ -19,3 +19,7 @@ Artifacts_*/
 Artifacts/
 *.tar.gz
 RawLogs_*/
+
+# Shared analysis files are code, not evidence
+!Tools/hawk_knowledge.json
+!Tools/hawk_ui.html

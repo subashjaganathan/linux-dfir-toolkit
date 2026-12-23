@@ -1,6 +1,6 @@
 <div align="center">
 
-# Linux DFIR Toolkit v1.0.0
+# Linux DFIR Toolkit v1.1.0
 
 ### Professional Linux Incident Response Evidence Collection Toolkit
 
@@ -11,7 +11,7 @@
 [![Platform: Linux](https://img.shields.io/badge/Platform-Linux-blue.svg)](https://kernel.org/)
 [![Standard: RFC 3227](https://img.shields.io/badge/Standard-RFC%203227-orange.svg)](https://www.rfc-editor.org/rfc/rfc3227)
 [![MITRE ATT&CK](https://img.shields.io/badge/MITRE-ATT%26CK-red.svg)](https://attack.mitre.org/)
-[![Version](https://img.shields.io/badge/Version-1.0.0-brightgreen.svg)](https://github.com/subashjaganathan/linux-dfir-toolkit/releases)
+[![Version](https://img.shields.io/badge/Version-1.1.0-brightgreen.svg)](https://github.com/subashjaganathan/linux-dfir-toolkit/releases)
 
 **Read-only, zero-dependency, forensically sound evidence collection for Linux.**
 **Collects AND detects in a single pass. Court-ready JSON with chain of custody on every file.**
@@ -24,8 +24,8 @@
 
 A compromised Linux host needs evidence collected fast, without altering the
 system, in a form that holds up later. Run one command and ~2 minutes later you
-have: structured JSON evidence from 19 collectors (each finding mapped to MITRE
-ATT&CK), the complete `/var/log` tree preserved and hashed, a self-contained
+have: a plain-language summary with next steps, structured JSON evidence from 20
+collectors (each finding mapped to MITRE ATT&CK), the complete `/var/log` tree preserved and hashed, a self-contained
 HTML incident report with a risk score, a forensic timeline, and an IOC file --
 every artifact SHA256-hashed with an embedded chain of custody. Pure bash, no
 packages to install, works air-gapped, runs on any major distribution.
@@ -44,6 +44,7 @@ sudo bash collect.sh --case IR-2026-001 --investigator "J. Smith" --output /mnt/
 4. [What it collects](#what-it-collects)
 5. [What it detects](#what-it-detects)
 6. [Output](#output)
+   - [Explain, ask, compare](#explain-ask-compare)
 7. [Standards compliance](#standards-compliance)
 8. [Design principles](#design-principles)
 9. [Requirements & compatibility](#requirements--compatibility)
@@ -63,7 +64,7 @@ sudo bash collect.sh --case IR-2026-001 --investigator "J. Smith" --output /mnt/
 | Velociraptor / GRR | Infrastructure | Server + agent deployment required |
 | KAPE | Free | Windows only |
 | Manual `ps`/`ss`/`find` | Free | Slow, no chain of custody, not repeatable |
-| **This toolkit** | **Free / MIT** | **None -- zero dependency, zero agent** |
+| **This toolkit** | **Free / MIT** | Needs root for full coverage; one host per run |
 
 Three reasons it exists:
 
@@ -77,7 +78,7 @@ Three reasons it exists:
 
 ```bash
 # 1. Transfer and unzip on the target (or run from USB / read-only media)
-unzip linux-dfir-toolkit-v1.0.0.zip
+unzip linux-dfir-toolkit-v1.1.0.zip
 cd linux-dfir-toolkit
 
 # 2. Make executable
@@ -143,7 +144,8 @@ sudo bash collect.sh [options]
   --archive            Bundle all evidence into a hashed .tar.gz for handover
   --encrypt-to CERT    Encrypt the archive to an X.509 certificate (implies --archive)
   --timeout N          Per-collector timeout in seconds (default 600; 0=off)
-  --no-report          Skip HTML report generation
+  --no-report          Skip the HTML report and the plain-language summary
+  --ai                 Also ask Claude for advice (see below)
   --debug              Verbose logging
 ```
 
@@ -154,7 +156,7 @@ sudo bash collect.sh [options]
 sudo bash collect.sh --case IR-001 --investigator analyst --output /mnt/usb \
      --full-memory --with-pcap --preserve --archive
 
-# Fast triage: memory, system, network, processes, users, persistence, logs, auditd
+# Fast triage: memory, system, network, processes, users, persistence, logs, auditd, hooks
 sudo bash collect.sh --profile triage --case IR-001 --investigator analyst
 
 # Your own selection of collectors
@@ -193,7 +195,7 @@ does not prove who made it, so record the hashes, or add `--sign`.
 
 ## What it collects
 
-19 collectors run in RFC 3227 order of volatility (most volatile first).
+20 collectors run in RFC 3227 order of volatility (most volatile first).
 
 | # | Collector | Collects |
 |---|---|---|
@@ -213,6 +215,9 @@ does not prove who made it, so record the hashes, or add `--sign`.
 | 10 | Containers | Docker/Podman inventory + **container logs**, privileged/escape indicators |
 | 11 | Threat hunt | Webshells, crypto miners, rootkit artifacts, reverse-shell tools |
 | 12 | AI detection | LLM processes/models, AI-assisted attacks, prompt injection |
+| 18 | Browser | History, downloads, extensions and credential stores (Chromium family, Firefox) |
+| 17 | Timeline | MACB bodyfile and timestomping checks |
+| 19 | Forensic paths | Module autoload, systemd generators, network / package / login / boot hooks, polkit, D-Bus, cloud-init, Python and git hooks, SSH config, firewall and shares, **remote-control tools and tunnels**, USB history, recent and deleted files, crash dumps, io_uring use |
 | 13 | Packet capture | Opt-in (`--with-pcap`) timed PCAP + live connection snapshot |
 
 **Standalone acquisition tools** (run deliberately, not auto-invoked):
@@ -258,7 +263,8 @@ Detection signatures (ports, rootkit names, miner patterns, etc.) live in
 
 ```
 Evidence/
-  <collector>_<CASE>_<TS>.json        # 17 evidence files, each with CoC + SHA256 + MITRE
+  SUMMARY_<CASE>.txt / .html          # plain-language result: read this first
+  <collector>_<CASE>_<TS>.json        # one evidence file per collector, each with CoC + SHA256 + MITRE
   IOC_<CASE>_<TS>.json                # extracted IPs, hashes, domains, paths
   TIMELINE_<CASE>_<TS>.json           # unified forensic timeline
   IR_Report_<CASE>_<TS>.html          # self-contained report (air-gap safe)
@@ -277,6 +283,36 @@ collection status (collected / failed), host information, chain of custody, MITR
 ATT&CK heatmap, suspicious findings, full per-collector detail, and a recursive
 evidence inventory with SHA256 of every file.
 
+### Explain, ask, compare
+
+`hawk.sh` works on finished collections. It is offline and needs Python 3.6 or newer,
+so you can run it on your own computer instead of the target.
+
+```bash
+./hawk.sh summary /mnt/evidence                       # what was found, how sure, what to do next
+./hawk.sh ask "What starts after a restart?" /mnt/evidence
+./hawk.sh compare /cases/monday /cases/friday         # new, gone and changed
+./hawk.sh platform /cases -o all.html                 # one page for every machine
+./hawk.sh ui /cases                                   # easy web page, this computer only
+./hawk.sh mcp --root /cases                           # read-only MCP server for AI assistants
+```
+
+It also reads evidence from the Windows DFIR Toolkit and reports from
+[Hawk Malware Scan](https://github.com/subashjaganathan/hawk-malware-scan).
+
+**Advice from Claude (optional).** Nothing leaves the computer unless you add `--ai`.
+
+```bash
+./hawk.sh summary /mnt/evidence --ai-preview          # shows exactly what would be sent
+export ANTHROPIC_API_KEY=...                          # your own key; your account is billed
+./hawk.sh summary /mnt/evidence --ai
+```
+
+Only suspicious findings are sent. User names, computer names, private addresses, emails and
+secrets are replaced with labels such as `USER-1` first. Masking works by pattern, so check the
+preview when a case is sensitive. The answer is marked as advice, not evidence. Do not put your
+API key on a machine you think is compromised: run this step on your own computer.
+
 ---
 
 ## Standards compliance
@@ -286,9 +322,9 @@ evidence inventory with SHA256 of every file.
 | **RFC 3227** | Order of volatility | Collectors execute most-volatile-first |
 | **NIST SP 800-86** | Forensic technique | SHA256 integrity, chain of custody, read-only, documented live-collection impact |
 | **ISO/IEC 27037** | Evidence handling | Identify / collect / preserve / document; clock-synchronization recorded for timestamp accuracy |
-| **NIST SP 800-61** | IR lifecycle | Detection, analysis, and collection phases |
+| **NIST SP 800-61 Rev. 3** | Incident response | Findings link to related NIST CSF 2.0 outcomes and SP 800-53 Rev. 5 controls (our own mapping: guidance, not proof of compliance) |
 | **ISO/IEC 27035** | Incident management | Evidence logging and documentation |
-| **MITRE ATT&CK** | Technique mapping | Every finding tagged with technique IDs |
+| **MITRE ATT&CK v20.1** | Technique mapping | Every finding tagged with technique IDs |
 
 ---
 
@@ -300,7 +336,7 @@ evidence inventory with SHA256 of every file.
 | Zero dependency | POSIX tools only; `python3`/`python` optional (HTML report + IOC) |
 | Fail-safe | Each collector runs isolated with a timeout; one failure never stops the rest |
 | Forensic integrity | SHA256 of findings embedded before write; output file hashed and logged |
-| Air-gap safe | No network calls; HTML report has zero external resources |
+| Air-gap safe | No network calls unless you add `--ai`; HTML report has zero external resources |
 | Privilege-aware | Runs root or non-root; root-only items clearly noted, never crashes |
 | Distro-agnostic | Auto-detects package manager, init system, log paths |
 | Locale-safe | Forces `LC_ALL=C` for deterministic parsing on any-language host |
@@ -355,9 +391,8 @@ This is an evidence **collection and triage** tool. It deliberately does not:
   raw evidence so an analyst can find what automation misses.
 - **Contain or remediate** -- those are response actions, out of scope.
 
-Honest coverage: logs alone investigate ~40-50% of attacks; logs + the live
-state this toolkit collects, ~70%; adding the memory and disk images it captures,
-~90-95%. The remainder needs an experienced analyst.
+Logs alone rarely show the whole attack. Live state, memory and disk images each add
+evidence that logs do not have, and the result still needs an experienced analyst.
 
 > **Tip:** enabling `auditd` on a host *before* an incident is the single biggest
 > improvement to log-based investigation -- it provides a reliable record of what executed.
@@ -371,7 +406,7 @@ state this toolkit collects, ~70%; adding the memory and disk images it captures
 | `Permission denied: Evidence/` | Output dir not writable | Use `--output /tmp/evidence` |
 | `bad interpreter: ^M` | CRLF line endings | Re-download the release zip (LF-normalized) |
 | Many SKIP messages | Running as non-root | Re-run with `sudo` for full coverage |
-| `python3 not found` | Minimal host | HTML report + IOC skipped; JSON still produced. Install python3 |
+| `python3 not found` | Minimal host | HTML report + IOC skipped; JSON and a short summary still produced. Copy the folder to a computer with Python and run `./hawk.sh summary` |
 | `auditd_absent` finding | auditd not installed (default on many distros) | Expected; install/enable auditd for execve records |
 | Collector very slow on `/` | Large filesystem (collector 07) | Use `--collectors` to triage, or rely on `--timeout` |
 

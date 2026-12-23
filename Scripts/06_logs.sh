@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 06_logs.sh - Log Collector
-# Linux DFIR Toolkit v1.0.0
+# Linux DFIR Toolkit v1.1.0
 #
 # Collects: auth.log/secure, journald (last 24h), bash_history (all users),
 #           wtmp/btmp/utmp via last/lastb/who, sudo usage, failed logins
@@ -9,7 +9,7 @@
 # Detects:  brute-force velocity (>20 failures/min window) (T1110),
 #           impossible travel (same user multiple IPs) (T1078),
 #           cleared/truncated history files (T1070.003),
-#           journald log gaps (T1070.002),
+#           journald log gaps (T1685.006),
 #           sudo commands run outside business hours,
 #           AI-assisted credential attacks (high unique-username count)
 #
@@ -156,7 +156,7 @@ if [ "$IS_SYSTEMD" = "1" ] && cmd_available journalctl; then
         "Journald: last 24h captured" "false" "info" \
         "$(printf '{"last_5000":"%s","errors_500":"%s"}' \
             "$(json_escape "$_journal_last")" "$(json_escape "$_journal_errors")")" \
-        "T1070.002"
+        "T1685.006"
 
     # Check for journal rotation/gaps (log tampering)
     _journal_boots=$(_run 'journalctl --list-boots --no-pager')
@@ -165,7 +165,7 @@ if [ "$IS_SYSTEMD" = "1" ] && cmd_available journalctl; then
         "Journal boot records: ${_boot_count} boots recorded" "false" "info" \
         "$(printf '{"boot_count":%s,"boots":"%s"}' \
             "$_boot_count" "$(json_escape "$_journal_boots")")" \
-        "T1070.002"
+        "T1685.006"
 fi
 
 # Syslog-family text logs are collected on EVERY host (not only non-systemd).
@@ -180,7 +180,7 @@ for _slog in /var/log/syslog /var/log/messages /var/log/kern.log \
         "Syslog-family log captured: ${_slog} (last 5000 lines)" "false" "info" \
         "$(printf '{"source":"%s","lines":"%s"}' \
             "$(json_escape "$_slog")" "$(json_escape "$_slog_tail")")" \
-        "T1070.002"
+        "T1685.006"
 done
 
 # -- SECTION 3: BASH HISTORY (ALL USERS) --------------------------------------
@@ -293,7 +293,7 @@ if [ -n "$_sudo_log" ]; then
         add_finding "$(_id)" "$CAT" "dangerous_sudo_commands" \
             "Dangerous sudo commands detected in logs" "true" "high" \
             "$(printf '{"commands":"%s"}' "$(json_escape "$_sudo_dangerous")")" \
-            "T1078.003,T1562"
+            "T1078.003,T1685"
     fi
 fi
 
