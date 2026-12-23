@@ -38,7 +38,7 @@ _MANIFEST="${TOOLKIT_ROOT}/SHA256SUMS.toolkit"
 # documentation. Evidence, git, and docs are excluded.
 _list_files() {
     { find "$TOOLKIT_ROOT" -type f -name '*.sh' -not -path '*/.git/*' 2>/dev/null
-      find "$TOOLKIT_ROOT/Tools" -type f -name 'hawk_*' 2>/dev/null; } | sort
+      find "$TOOLKIT_ROOT/Tools" -type f -name 'hawk_*' -not -path '*/__pycache__/*' 2>/dev/null; } | sort
 }
 
 # Compute "RELPATH  SHA256" lines for all source files
