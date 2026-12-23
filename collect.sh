@@ -118,7 +118,7 @@ while [ $# -gt 0 ]; do
             printf '  --output DIR       Evidence output directory (env: DFIR_OUTPUT)\n' >&2
             printf '  --collectors LIST  Comma-separated list e.g. 00,01,02\n' >&2
             printf '  --profile NAME     triage (volatile state, persistence, logs) or full (default)\n' >&2
-            printf '  --full-memory      Capture full RAM image (needs AVML/LiME + root)\n' >&2
+            printf '  --full-memory      Capture full RAM image (needs root; put avml in Tools/)\n' >&2
             printf '  --with-pcap        Run timed packet capture (blocks; needs root)\n' >&2
             printf '  --pcap-duration N  Packet capture seconds (default 60)\n' >&2
             printf '  --preserve         Copy flagged suspicious files into Artifacts/ (+SHA256)\n' >&2

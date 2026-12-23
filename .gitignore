@@ -24,3 +24,5 @@ RawLogs_*/
 !Tools/hawk_knowledge.json
 !Tools/hawk_ui.html
 __pycache__/
+# Memory tool, added by you
+Tools/avml*

@@ -553,3 +553,24 @@ _KNOWN_SUID_PATHS="
 is_known_suid() {
     printf '%s' "$_KNOWN_SUID_PATHS" | grep -qxF "$1"
 }
+
+# The memory tool AVML: first the copy in the toolkit's own Tools folder (USB drive), then the
+# one installed on the machine. Sets _AVML (empty: none works), _AVML_FROM and _AVML_TMP.
+# A USB drive often forbids running programs. Then the tool is started from a private folder
+# in memory, so nothing is written to the disk under investigation.
+find_avml() {
+    local _dir="$1" _c _t
+    _AVML=""; _AVML_FROM=""; _AVML_TMP=""; _AVML_NOTE=""
+    for _c in "$_dir/avml-$(uname -m)" "$_dir/avml" "$_dir/avml-minimal"; do
+        [ -f "$_c" ] && [ ! -L "$_c" ] || continue
+        if "$_c" --version >/dev/null 2>&1; then _AVML="$_c"; _AVML_FROM="$_c"; return 0; fi
+        _t=$(mktemp -d /dev/shm/dfir_avml.XXXXXX 2>/dev/null) || { _AVML_NOTE="$_c cannot be started here"; continue; }
+        if cp "$_c" "$_t/avml" 2>/dev/null && chmod 700 "$_t/avml" && "$_t/avml" --version >/dev/null 2>&1; then
+            _AVML="$_t/avml"; _AVML_FROM="$_c"; _AVML_TMP="$_t"; return 0
+        fi
+        rm -rf "$_t"
+        _AVML_NOTE="$_c cannot be started here (wrong processor type, or programs are blocked)"
+    done
+    if cmd_available avml; then _AVML=$(command -v avml); _AVML_FROM="$_AVML"; return 0; fi
+    return 1
+}

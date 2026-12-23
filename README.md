@@ -137,7 +137,7 @@ sudo bash collect.sh [options]
   --output DIR         Evidence output directory(env: DFIR_OUTPUT)
   --collectors LIST    Run only these, e.g. 00,02,03,06
   --profile NAME       triage or full (default full)
-  --full-memory        Capture a full RAM image (needs AVML/LiME + root)
+  --full-memory        Capture a full RAM image (needs root; put AVML in Tools/)
   --with-pcap          Run a timed packet capture (blocks; needs root)
   --pcap-duration N    Packet capture seconds (default 60)
   --preserve           Copy flagged suspicious files into Artifacts/ (+SHA256)
@@ -221,6 +221,12 @@ does not prove who made it, so record the hashes, or add `--sign`.
 | 17 | Timeline | MACB bodyfile and timestomping checks |
 | 19 | Forensic paths | Module autoload, systemd generators, network / package / login / boot hooks, polkit, D-Bus, cloud-init, Python and git hooks, SSH config, firewall and shares, **remote-control tools and tunnels**, USB history, recent and deleted files, crash dumps, io_uring use |
 | 13 | Packet capture | Opt-in (`--with-pcap`) timed PCAP + live connection snapshot |
+
+**Prepare for memory capture.** Nothing is downloaded on the target. Beforehand, download `avml` from
+[Microsoft's AVML releases](https://github.com/microsoft/avml/releases) on your own computer and save it as
+`Tools/avml` on your USB drive (for ARM machines `Tools/avml-aarch64`). If the drive does not allow programs to
+run, the toolkit starts AVML from memory instead of copying it to the disk. The evidence records which
+copy was used and its SHA-256. Without AVML or LiME only a partial kernel view is saved.
 
 **Standalone acquisition tools** (run deliberately, not auto-invoked):
 
