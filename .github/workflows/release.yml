@@ -26,6 +26,8 @@ jobs:
           bash test/test_forensic_paths.sh
           bash test/test_hawk.sh
           bash test/test_hardening.sh
+          bash test/test_attack_patterns.sh
+          sudo bash test/test_memory_tool.sh
           sudo bash test/test_options.sh
       - name: Pack
         run: |

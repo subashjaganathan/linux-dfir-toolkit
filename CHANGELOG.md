@@ -5,6 +5,8 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 ## Unreleased
 
 - Collector 20: joins commands from histories, sudo, the audit log and processes into attack patterns.
+- Memory capture uses AVML from the toolkit's own `Tools` folder, also from a USB drive that does not
+  allow programs to run. When AVML fails, the next method is tried.
 - Collector 21: tracked connections, local sockets, sessions, SSH agents, shared memory, resolver
   state, disks, saved networks without passwords, and programs with root powers through file capabilities.
 - Findings carry the time of the event, and say what kind of time it is.

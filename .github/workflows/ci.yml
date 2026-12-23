@@ -34,6 +34,10 @@ jobs:
         run: bash test/test_hawk.sh
       - name: Planted programs and private evidence
         run: bash test/test_hardening.sh
+      - name: Attack patterns, event times and live state
+        run: bash test/test_attack_patterns.sh
+      - name: Memory tool from the Tools folder
+        run: sudo bash test/test_memory_tool.sh
       - name: The same on the oldest supported Python
         run: docker run --rm -v "$PWD:/tk:ro" -w /tk python:3.6-slim bash test/test_hawk.sh
 
