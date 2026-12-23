@@ -217,6 +217,10 @@ fi
 _COLLECTION_START=$(iso_timestamp)
 _MANIFEST="${DFIR_OUTPUT}/COLLECTION_MANIFEST_${DFIR_CASE}.txt"
 _COLLECT_LOG="${_MANIFEST%.txt}.log"
+if ! : > "$_MANIFEST"; then
+    log_error "Cannot write to ${DFIR_OUTPUT}. Nothing was collected."
+    exit 1
+fi
 {
     printf 'LINUX DFIR TOOLKIT v%s\n' "$TOOLKIT_VERSION"
     printf 'Case Number  : %s\n' "$DFIR_CASE"
@@ -571,9 +575,12 @@ if [ "$_ARG_SIGN" = "1" ]; then
 fi
 
 printf '%s\n' "============================================================" >&2
-log_info "COLLECTION COMPLETE"
+if [ "$_FAILED" -eq 0 ]; then log_info "COLLECTION COMPLETE"; else log_error "COLLECTION INCOMPLETE: ${_FAILED} collector(s) failed"; fi
 log_info "  Collectors : ${_PASSED} passed | ${_FAILED} failed | ${_SKIPPED} skipped"
 log_info "  Output dir : ${DFIR_OUTPUT}"
 log_info "  Manifest   : ${_MANIFEST}"
 log_info "  Finished   : ${_COLLECTION_END}"
 printf '%s\n' "============================================================" >&2
+# 0 = everything collected, 1 = could not start, 2 = one or more collectors failed (same as Windows)
+[ "$_FAILED" -eq 0 ] || exit 2
+exit 0

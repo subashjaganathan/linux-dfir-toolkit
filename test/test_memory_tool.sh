@@ -10,7 +10,7 @@ export DFIR_SCRIPT_DIR="$PWD"
 . Tools/lib_common.sh; . Tools/lib_detect.sh
 left() { find /dev/shm -maxdepth 1 -name 'dfir_avml.*' 2>/dev/null | wc -l | tr -d ' '; }
 before=$(left)
-fake() { printf '#!/bin/sh\n[ "$1" = --version ] && exit %s\n%s\n' "$2" "$3" > "$1"; chmod "$4" "$1"; }
+fake() { printf '#!/bin/sh\ncase "$1" in --version) exit %s ;; --help) exit 0 ;; esac\n%s\n' "$2" "$3" > "$1"; chmod "$4" "$1"; }
 
 mkdir "$A/t" "$A/p"; fake "$A/p/avml" 0 'echo installed > "$1"' 755
 find_avml "$A/t"; is "nothing in Tools and nothing installed" "" "$_AVML"
@@ -24,6 +24,11 @@ fake "$A/t/avml" 1 '' 755; find_avml "$A/t"
 is "broken tool is refused, with a reason" "|yes" "$_AVML|$(printf '%s' "$_AVML_NOTE" | grep -q 'cannot be started' && echo yes)"
 rm "$A/t/avml"; ln -s "$A/p/avml" "$A/t/avml"; find_avml "$A/t"; is "links are not followed" "" "$_AVML"
 is "nothing left in memory" "$before" "$(left)"
+
+printf '#!/bin/sh\ncase "$1" in --version) ;; --help) echo "  acquire  Acquire" ;; acquire) echo new > "$2" ;; *) exit 9 ;; esac\n' > "$A/t/new"
+chmod 755 "$A/t/new"; _AVML="$A/t/new"; run_avml "$A/i"; is "newer version: avml acquire FILE" "0 new" "$? $(cat "$A/i")"
+fake "$A/t/old" 0 'echo old > "$1"' 755; _AVML="$A/t/old"; run_avml "$A/i"; is "older version: avml FILE" "0 old" "$? $(cat "$A/i")"
+fake "$A/t/no" 0 'echo "no access" >&2; exit 1' 755; _AVML="$A/t/no"; run_avml "$A/i2"; is "failure keeps the reason" "1 no access" "$? $_AVML_ERR"
 
 if [ "$(id -u)" = 0 ]; then
     mkdir "$A/kit"; cp -r Scripts Tools "$A/kit/"

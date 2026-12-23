@@ -31,5 +31,12 @@ check "--collectors overrides the profile" 'grep -q "1 passed" "$T/log"'
 
 run --output "$T/e" --profile triage
 check "triage runs its 9 collectors" 'grep -Eq "9 passed \| 0 failed" "$T/log"'
+# A slash in the case number once made every collector fail, silently.
+run --output "$T/f" --collectors 01,04 --case "2026/014 x"; code=$?
+check "case number with a slash: everything collected" '[ $code -eq 0 ] && grep -q "2 passed | 0 failed" "$T/log" && [ -s "$T/f/COLLECTION_MANIFEST_2026_014_x.txt" ]'
+check "... and the change is announced" 'grep -q "written as" "$T/log"'
+mkdir "$T/kit"; cp -r Scripts Tools Reports collect.sh "$T/kit/"; echo 'exit 1' > "$T/kit/Scripts/01_system_info.sh"
+bash "$T/kit/collect.sh" --case F --investigator ci --no-report --output "$T/g" --collectors 01,04 > "$T/log2" 2>&1; code=$?
+check "a failed collector gives exit code 2" '[ $code -eq 2 ] && grep -q "COLLECTION INCOMPLETE" "$T/log2"'
 [ "$fail" = 0 ] || tail -n 40 "$T/log"
 exit "$fail"

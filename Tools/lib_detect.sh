@@ -574,3 +574,14 @@ find_avml() {
     if cmd_available avml; then _AVML=$(command -v avml); _AVML_FROM="$_AVML"; return 0; fi
     return 1
 }
+
+# Copies the memory to file $1 with the tool find_avml found. What the tool says goes to _AVML_ERR.
+# Newer versions want "avml acquire FILE", older ones "avml FILE".
+run_avml() {
+    if "$_AVML" --help 2>/dev/null | grep -q '^ *acquire '; then
+        _AVML_ERR=$("$_AVML" acquire "$1" 2>&1 >/dev/null)
+    else
+        _AVML_ERR=$("$_AVML" "$1" 2>&1 >/dev/null)
+    fi || return 1
+    [ -s "$1" ]
+}
