@@ -132,8 +132,8 @@ while IFS=: read -r _uname _ _ _ _ _home _; do
         _aws_perms=$(stat_perms "$_awsf")
         _aws_content=$(cat "$_awsf" 2>/dev/null)
         # Redact actual key values for safety but note presence
-        _has_key=$(printf '%s' "$_aws_content" | grep -c 'aws_access_key_id' || echo 0)
-        _has_secret=$(printf '%s' "$_aws_content" | grep -c 'aws_secret_access_key' || echo 0)
+        _has_key=$(printf '%s' "$_aws_content" | grep -c 'aws_access_key_id' || true); _has_key=${_has_key:-0}
+        _has_secret=$(printf '%s' "$_aws_content" | grep -c 'aws_secret_access_key' || true); _has_secret=${_has_secret:-0}
 
         # Presence of a credentials file is an exposure surface to NOTE, not an
         # alert -- it is normal on developer/cloud/admin hosts. Only bad perms
@@ -209,7 +209,7 @@ while IFS=: read -r _uname _ _ _ _ _home _; do
 
     # Docker config (can contain registry credentials)
     if [ -r "${_home}/.docker/config.json" ]; then
-        _has_auths=$(grep -c '"auths"' "${_home}/.docker/config.json" 2>/dev/null || echo 0)
+        _has_auths=$(grep -c '"auths"' "${_home}/.docker/config.json" 2>/dev/null || true); _has_auths=${_has_auths:-0}
         add_finding "$(_id)" "$CAT" "docker_credentials" \
             "Docker config with registry credentials for ${_uname}" \
             "false" "low" \

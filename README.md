@@ -135,11 +135,13 @@ sudo bash collect.sh [options]
   --investigator NAME  Investigator name        (env: DFIR_INV)
   --output DIR         Evidence output directory(env: DFIR_OUTPUT)
   --collectors LIST    Run only these, e.g. 00,02,03,06
+  --profile NAME       triage or full (default full)
   --full-memory        Capture a full RAM image (needs AVML/LiME + root)
   --with-pcap          Run a timed packet capture (blocks; needs root)
   --pcap-duration N    Packet capture seconds (default 60)
   --preserve           Copy flagged suspicious files into Artifacts/ (+SHA256)
   --archive            Bundle all evidence into a hashed .tar.gz for handover
+  --encrypt-to CERT    Encrypt the archive to an X.509 certificate (implies --archive)
   --timeout N          Per-collector timeout in seconds (default 600; 0=off)
   --no-report          Skip HTML report generation
   --debug              Verbose logging
@@ -152,12 +154,40 @@ sudo bash collect.sh [options]
 sudo bash collect.sh --case IR-001 --investigator analyst --output /mnt/usb \
      --full-memory --with-pcap --preserve --archive
 
-# Fast triage (volatile + logs only)
+# Fast triage: memory, system, network, processes, users, persistence, logs, auditd
+sudo bash collect.sh --profile triage --case IR-001 --investigator analyst
+
+# Your own selection of collectors
 sudo bash collect.sh --collectors 00,02,03,06,14 --case IR-001 --investigator analyst
 
 # A single collector
 sudo bash Scripts/02_network.sh --case IR-001 --investigator analyst --output /tmp/ev
 ```
+
+### Encrypted handover
+
+Use `--encrypt-to` when evidence travels on a USB stick or through someone else's
+storage. Only the holder of the private key can open the archive; nothing on the
+target can.
+
+```bash
+# Once, on your own workstation. Keep ir-key.pem there.
+openssl req -x509 -newkey rsa:4096 -sha256 -days 1825 -subj "/CN=IR evidence" \
+     -keyout ir-key.pem -out ir-cert.pem
+
+# On the target: take only the certificate
+sudo bash collect.sh --case IR-001 --investigator analyst --output /mnt/usb/ev \
+     --encrypt-to ir-cert.pem
+
+# Back on your workstation
+openssl cms -decrypt -binary -inform DER -inkey ir-key.pem \
+     -in ev_IR-001_<time>.tar.gz.cms -out ev.tar.gz
+sha256sum ev.tar.gz      # compare with the ARCHIVE line in the manifest
+```
+
+The output folder itself stays unencrypted on the target until you remove it. The
+certificate is checked before collection starts. CMS encryption hides the evidence but
+does not prove who made it, so record the hashes, or add `--sign`.
 
 ---
 
@@ -304,6 +334,9 @@ bash Tools/verify_toolkit.sh            # checks scripts vs SHA256SUMS.toolkit
 
 # Prove the detection logic actually works
 bash Tools/selftest_detections.sh       # 21 assertions; exits non-zero on failure
+
+# Prove hostile host data cannot corrupt the evidence JSON
+bash Tools/selftest_output.sh
 ```
 
 `collect.sh` also records the SHA256 of every tool script in each run's

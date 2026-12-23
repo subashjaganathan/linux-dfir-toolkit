@@ -101,7 +101,7 @@ add_finding "$(_id)" "$CAT" "auditd_status" \
 if [ "$_has_auditd" = "yes" ] && [ "$IS_ROOT" = "1" ]; then
     log_info "Collecting loaded audit rules..."
     _rules=$(_run 'auditctl -l')
-    _rule_count=$(printf '%s' "$_rules" | grep -c . 2>/dev/null || echo 0)
+    _rule_count=$(printf '%s' "$_rules" | grep -c . 2>/dev/null || true); _rule_count=${_rule_count:-0}
     # "No rules" string means auditing is effectively off
     _no_rules="false"
     printf '%s' "$_rules" | grep -qi 'No rules' && _no_rules="true"

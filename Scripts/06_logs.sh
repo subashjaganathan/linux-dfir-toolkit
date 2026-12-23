@@ -78,7 +78,7 @@ fi
 # -- Brute force velocity analysis --------------------------------------------
 if [ -n "$_auth_content" ]; then
     _fail_total=$(printf '%s' "$_auth_content" | \
-        grep -ciE '(failed password|authentication failure|invalid user|Failed publickey)' || echo 0)
+        grep -ciE '(failed password|authentication failure|invalid user|Failed publickey)' || true); _fail_total=${_fail_total:-0}
     _unique_ips=$(printf '%s' "$_auth_content" | \
         grep -iE '(failed password|invalid user)' | \
         grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | sort -u | wc -l | tr -d ' ')
@@ -160,7 +160,7 @@ if [ "$IS_SYSTEMD" = "1" ] && cmd_available journalctl; then
 
     # Check for journal rotation/gaps (log tampering)
     _journal_boots=$(_run 'journalctl --list-boots --no-pager')
-    _boot_count=$(printf '%s' "$_journal_boots" | grep -c '^[[:space:]]*[-0-9]' || echo 0)
+    _boot_count=$(printf '%s' "$_journal_boots" | grep -c '^[[:space:]]*[-0-9]' || true); _boot_count=${_boot_count:-0}
     add_finding "$(_id)" "$CAT" "journal_boots" \
         "Journal boot records: ${_boot_count} boots recorded" "false" "info" \
         "$(printf '{"boot_count":%s,"boots":"%s"}' \
