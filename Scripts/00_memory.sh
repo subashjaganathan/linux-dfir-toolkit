@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 00_memory.sh - Volatile Memory Acquisition Collector
-# Linux DFIR Toolkit v1.1.1
+# Linux DFIR Toolkit v1.2.0
 #
 # RUNS FIRST (RFC 3227: RAM is the most volatile evidence after CPU registers).
 #

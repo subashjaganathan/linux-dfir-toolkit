@@ -60,7 +60,7 @@ import os, sys, json, glob, html, datetime, hashlib
 evidence_dir = os.environ.get('DFIR_OUTPUT', './Evidence')
 case_num     = os.environ.get('DFIR_CASE', 'UNKNOWN')
 investigator = os.environ.get('DFIR_INV', 'Unknown')
-tool_version = os.environ.get('DFIR_TOOL_VERSION', '1.1.1')
+tool_version = os.environ.get('DFIR_TOOL_VERSION', '1.2.0')
 
 # Canonical collector roster (friendly names) for the status table
 ROSTER = [
