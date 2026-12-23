@@ -1,6 +1,6 @@
 <div align="center">
 
-# Linux DFIR Toolkit v1.1.0
+# Linux DFIR Toolkit v1.1.1
 
 ### Professional Linux Incident Response Evidence Collection Toolkit
 
@@ -11,7 +11,7 @@
 [![Platform: Linux](https://img.shields.io/badge/Platform-Linux-blue.svg)](https://kernel.org/)
 [![Standard: RFC 3227](https://img.shields.io/badge/Standard-RFC%203227-orange.svg)](https://www.rfc-editor.org/rfc/rfc3227)
 [![MITRE ATT&CK](https://img.shields.io/badge/MITRE-ATT%26CK-red.svg)](https://attack.mitre.org/)
-[![Version](https://img.shields.io/badge/Version-1.1.0-brightgreen.svg)](https://github.com/subashjaganathan/linux-dfir-toolkit/releases)
+[![Version](https://img.shields.io/badge/Version-1.1.1-brightgreen.svg)](https://github.com/subashjaganathan/linux-dfir-toolkit/releases)
 
 **Read-only, zero-dependency, forensically sound evidence collection for Linux.**
 **Collects AND detects in a single pass. Court-ready JSON with chain of custody on every file.**
@@ -78,7 +78,7 @@ Three reasons it exists:
 
 ```bash
 # 1. Transfer and unzip on the target (or run from USB / read-only media)
-unzip linux-dfir-toolkit-v1.1.0.zip
+unzip linux-dfir-toolkit-v1.1.1.zip
 cd linux-dfir-toolkit
 
 # 2. Make executable

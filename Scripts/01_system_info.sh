@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 01_system_info.sh - System Information Collector
-# Linux DFIR Toolkit v1.1.0
+# Linux DFIR Toolkit v1.1.1
 #
 # Collects:
 #   - Kernel version and boot parameters
