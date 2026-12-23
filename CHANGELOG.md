@@ -2,6 +2,13 @@
 
 All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
+## v1.1.1
+
+- Windows cases show the date of the collection, not the date of a later analysis.
+- A ransom note found by Hawk Malware Scan is now explained as one.
+- Fixed: the MCP server rejected the first message from Windows programs that put a byte order
+  mark in front of it.
+
 ## v1.1.0
 
 **New in this release**

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 08_kernel.sh - Kernel Module and Integrity Collector
-# Linux DFIR Toolkit v1.1.0
+# Linux DFIR Toolkit v1.1.1
 #
 # Collects: loaded modules (lsmod), /proc/modules, /proc/kallsyms (root),
 #           module metadata (modinfo), sysctl security values,

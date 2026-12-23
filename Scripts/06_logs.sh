@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 06_logs.sh - Log Collector
-# Linux DFIR Toolkit v1.1.0
+# Linux DFIR Toolkit v1.1.1
 #
 # Collects: auth.log/secure, journald (last 24h), bash_history (all users),
 #           wtmp/btmp/utmp via last/lastb/who, sudo usage, failed logins
