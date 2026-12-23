@@ -63,7 +63,7 @@ else
     log_info "VirusTotal enrichment disabled (offline). Export DFIR_VT_API_KEY to enable."
 fi
 
-"$_PY" - "$DFIR_OUTPUT" "$DFIR_CASE" "$DFIR_INV" << 'PYEOF'
+"$_PY" -I - "$DFIR_OUTPUT" "$DFIR_CASE" "$DFIR_INV" << 'PYEOF'
 import os, sys, json, glob, re, datetime
 
 evidence_dir = sys.argv[1]

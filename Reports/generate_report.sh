@@ -54,7 +54,7 @@ fi
 
 log_info "Generating HTML report from Evidence in: $DFIR_OUTPUT"
 
-"$_PY" << 'PYEOF'
+"$_PY" -I - << 'PYEOF'
 import os, sys, json, glob, html, datetime, hashlib
 
 evidence_dir = os.environ.get('DFIR_OUTPUT', './Evidence')

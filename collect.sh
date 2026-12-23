@@ -17,6 +17,22 @@
 
 set -u
 
+# Evidence can hold password hashes and keys: only the user running this may read it.
+umask 077
+
+# Runs as root on a machine that may be attacked: never start a program from the current
+# folder, or from a PATH folder that everyone can write to.
+_clean_path=""
+_old_ifs=$IFS; IFS=:
+for _dir in $PATH; do
+    case "$_dir" in /*) ;; *) continue ;; esac
+    [ -d "$_dir" ] || continue
+    if [ -n "$(find -L "$_dir" -maxdepth 0 -perm -0002 2>/dev/null)" ]; then continue; fi
+    _clean_path="${_clean_path:+$_clean_path:}$_dir"
+done
+IFS=$_old_ifs
+PATH=${_clean_path:-/usr/sbin:/usr/bin:/sbin:/bin}; export PATH
+
 TOOLKIT_VERSION="1.1.0"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TOOLS_DIR="${SCRIPT_DIR}/Tools"

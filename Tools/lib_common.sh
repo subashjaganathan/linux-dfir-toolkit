@@ -414,7 +414,7 @@ json_escape() {
     fi
     _py=$(python_cmd)
     if [ -n "$_py" ]; then
-        printf '%s' "$input" | "$_py" -c '
+        printf '%s' "$input" | "$_py" -I -c '
 import sys, json
 data = sys.stdin.read()
 # json.dumps gives us properly escaped JSON; strip the surrounding double-quotes
@@ -491,7 +491,7 @@ LINES_EOF
 json_file_valid() {
     local _py; _py=$(python_cmd)
     if [ -n "$_py" ]; then
-        "$_py" -c '
+        "$_py" -I -c '
 import io, json, sys
 json.load(io.open(sys.argv[1], encoding="utf-8"))
 ' "$1" >/dev/null 2>&1 && return 0

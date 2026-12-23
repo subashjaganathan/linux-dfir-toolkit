@@ -25,6 +25,8 @@ jobs:
         run: bash test/test_forensic_paths.sh
       - name: Summary, questions, comparison and MCP
         run: bash test/test_hawk.sh
+      - name: Planted programs and private evidence
+        run: bash test/test_hardening.sh
       - name: The same on the oldest supported Python
         run: docker run --rm -v "$PWD:/tk:ro" -w /tk python:3.6-slim bash test/test_hawk.sh
 

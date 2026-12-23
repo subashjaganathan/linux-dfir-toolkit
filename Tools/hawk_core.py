@@ -171,13 +171,16 @@ def _load_windows(path, docs):
         case["collected_at"] = max(case["collected_at"], str(coc.get("CollectedAt") or ""))
         case["tool_version"] = case["tool_version"] or _clean(coc.get("ToolVersion"), 20)
         case["sources"].append(_clean(kind, 60))
-        # Correlation chains also appear in RiskFindings; keep the detailed copy once.
+        limits = doc.get("Limits")
+        case["notes"] += [_clean(n, 400) for n in (limits if isinstance(limits, list) else [limits])
+                          if isinstance(n, str)]
+        # These also appear in RiskFindings; keep the detailed copy once.
         rows = doc.get("Findings")
         rows = [rows] if isinstance(rows, dict) else rows or []
         for i, f in enumerate(rows):
             if not isinstance(f, dict) or not f.get("Severity"):
                 continue
-            if kind == "RiskFindings" and str(f.get("Category", "")).startswith("Correlated"):
+            if kind == "RiskFindings" and str(f.get("Category", "")).startswith(("Correlated", "Forensic paths")):
                 continue
             title = f.get("Title") or f.get("Finding") or f.get("Description")
             if not title:
@@ -199,6 +202,8 @@ def _load_windows(path, docs):
                 if isinstance(r, dict):
                     rows.add(_clean(" | ".join(str(r.get(k)) for k in spec[1] if r.get(k)
                                                not in (None, "")), 400))
+    case["users"] = {_clean(r["User"], 80) for r in (latest.get("ForensicPaths") or {}).get("Data") or []
+                     if isinstance(r, dict) and r.get("User")}
     if "RiskFindings" not in latest:
         case["notes"].append("This collection was made before v1.2, so its risk findings were "
                              "not saved. Run Analyze-Evidence.ps1 on it to add them.")
@@ -658,6 +663,13 @@ class Masker:
             for f in c["findings"]:
                 self.learn(f["detail"])
                 self.learn(f["title"])
+            for label, rows in c["inventory"].items():
+                for row in rows:
+                    self.learn(row)
+                    if label == "local user account":
+                        self.add("USER", row.split(" | ")[0])
+            for name in c.get("users", ()):
+                self.add("USER", name)
 
     def mask(self, text):
         text = str(text)
