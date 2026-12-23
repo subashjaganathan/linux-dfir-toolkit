@@ -60,6 +60,13 @@ KEY CAPABILITIES:
                        executable downloads, permissive credential stores.
                        Uses sqlite3 for history/download extraction if present;
                        raw evidence preserved either way. Honors --root.
+  - 19_forensic_paths: places the other collectors do not read: module
+                       autoload, systemd generators and sleep hooks, network,
+                       package-manager, login-banner, boot-image and Python
+                       start-up hooks, polkit and D-Bus rules, cloud-init, SSH
+                       settings, git hooks, remote-control tools, tunnels, USB
+                       history and recent user files. Lists SHA256, owner and
+                       time. Never copies private keys. Honors --root.
   - ioc_extract      : optional VirusTotal enrichment (OFF unless
                        DFIR_VT_API_KEY set -- preserves air-gapped default).
                        Enriches hashes, then IPs, then domains; DFIR_VT_MAX /
