@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 02_network.sh - Network State Collector
-# Linux DFIR Toolkit v1.0.0
+# Linux DFIR Toolkit v1.1.0
 #
 # Collects: listening ports, established connections, ARP cache,
 #           DNS resolvers, /etc/hosts, routing table, interface flags,
@@ -11,7 +11,7 @@
 #           promiscuous interfaces (sniffing), reverse shell connections,
 #           DNS hijack indicators, unusual network namespaces
 #
-# MITRE:    T1043, T1071, T1557, T1090, T1095, T1571, T1008
+# MITRE:    T1071, T1557, T1090, T1095, T1571, T1008
 # =============================================================================
 
 set -u
@@ -74,7 +74,7 @@ fi
 
 add_finding "$(_id)" "$CAT" "listening_ports" \
     "Listening ports captured" "false" "info" \
-    "$(printf '{"raw":"%s"}' "$(json_escape "$_listen_raw")")" "T1043"
+    "$(printf '{"raw":"%s"}' "$(json_escape "$_listen_raw")")" "T1049"
 
 # Parse and flag suspicious listening ports
 while IFS= read -r _line; do
@@ -85,7 +85,7 @@ while IFS= read -r _line; do
         add_finding "$(_id)" "$CAT" "suspicious_port" \
             "Suspicious listening port: ${_port}" "true" "high" \
             "$(printf '{"port":"%s","line":"%s"}' "$_port" "$(json_escape "$_line")")" \
-            "T1571,T1043"
+            "T1571"
     fi
 done <<EOF
 $_listen_raw

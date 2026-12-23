@@ -30,6 +30,6 @@ check "decrypted archive lists evidence" 'tar -tzf "$T/d.tgz" | grep -q "system_
 check "--collectors overrides the profile" 'grep -q "1 passed" "$T/log"'
 
 run --output "$T/e" --profile triage
-check "triage runs its 8 collectors" 'grep -Eq "8 passed \| 0 failed" "$T/log"'
+check "triage runs its 9 collectors" 'grep -Eq "9 passed \| 0 failed" "$T/log"'
 [ "$fail" = 0 ] || tail -n 40 "$T/log"
 exit "$fail"

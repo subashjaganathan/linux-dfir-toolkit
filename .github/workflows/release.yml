@@ -1,0 +1,39 @@
+name: Release
+
+# Push a tag like v1.1.0: runs the checks, packs that commit and publishes it with
+# SHA256SUMS.txt.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Checks (gate)
+        run: |
+          grep -qx "TOOLKIT_VERSION=\"${TAG#v}\"" collect.sh
+          bash Tools/verify_toolkit.sh
+          bash Tools/selftest_detections.sh
+          bash Tools/selftest_output.sh
+          bash test/test_forensic_paths.sh
+          bash test/test_hawk.sh
+          sudo bash test/test_options.sh
+      - name: Pack
+        run: |
+          mkdir out
+          for kind in zip tar.gz; do
+            git archive --prefix="linux-dfir-toolkit-$TAG/" -o "out/linux-dfir-toolkit-$TAG.$kind" HEAD
+          done
+          cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Publish
+        run: |
+          gh release create "$TAG" out/* --title "Linux DFIR Toolkit $TAG" --generate-notes \
+            --notes "Built by CI from $GITHUB_SHA. Verify downloads against SHA256SUMS.txt. See CHANGELOG.md."

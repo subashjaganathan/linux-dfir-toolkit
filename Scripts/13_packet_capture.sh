@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 13_packet_capture.sh - Live Network Packet Capture Collector
-# Linux DFIR Toolkit v1.0.0
+# Linux DFIR Toolkit v1.1.0
 #
 # OPT-IN ONLY (blocks for the capture duration). Not part of default run.
 # Invoke via: collect.sh --with-pcap   OR   run this script directly.

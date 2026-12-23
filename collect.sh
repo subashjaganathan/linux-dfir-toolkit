@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# collect.sh - Master Runner for Linux DFIR Toolkit v1.0.0
+# collect.sh - Master Runner for Linux DFIR Toolkit v1.1.0
 #
 # Orchestrates all collectors in RFC 3227 order of volatility:
 #   Most volatile first: memory/network/processes -> disk -> logs -> files
@@ -17,7 +17,7 @@
 
 set -u
 
-TOOLKIT_VERSION="1.0.0"
+TOOLKIT_VERSION="1.1.0"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TOOLS_DIR="${SCRIPT_DIR}/Tools"
 SCRIPTS_DIR="${SCRIPT_DIR}/Scripts"
@@ -51,6 +51,7 @@ _ARG_OUTPUT=""
 _ARG_COLLECTORS=""
 _ARG_PROFILE=""
 _ARG_NO_REPORT=0
+_ARG_AI=0                 # ask Claude for advice after collecting (sends a masked summary)
 _ARG_FULL_MEMORY=0
 _ARG_WITH_PCAP=0
 _ARG_PCAP_DURATION=60
@@ -79,6 +80,7 @@ while [ $# -gt 0 ]; do
         --encrypt-to=*)      _ARG_ENCRYPT_TO="${1#*=}"
                              [ -n "$_ARG_ENCRYPT_TO" ] || _ARG_ENCRYPT_TO="(missing)"; shift ;;
         --no-report)         _ARG_NO_REPORT=1;       shift   ;;
+        --ai)                _ARG_AI=1;              shift   ;;
         --full-memory)       _ARG_FULL_MEMORY=1;     shift   ;;
         --with-pcap)         _ARG_WITH_PCAP=1;       shift   ;;
         --pcap-duration)     _ARG_PCAP_DURATION="$2"; shift 2 ;;
@@ -110,7 +112,10 @@ while [ $# -gt 0 ]; do
             printf '  --root DIR         Dead-disk mode: target a mounted image root (env: DFIR_ROOT)\n' >&2
             printf '  --sign             GPG-sign the collection manifest (needs gpg + a secret key)\n' >&2
             printf '  --extra-logs LIST  Extra app-log paths/globs outside /var/log (env: DFIR_EXTRA_LOG_PATHS)\n' >&2
-            printf '  --no-report        Skip HTML report generation\n' >&2
+            printf '  --no-report        Skip the HTML report and the plain-language summary\n' >&2
+            printf '  --ai               Also ask Claude: sends a MASKED summary to Anthropic (needs\n' >&2
+            printf '                     ANTHROPIC_API_KEY). Better run on your own computer afterwards:\n' >&2
+            printf '                     ./hawk.sh summary EVIDENCE_DIR --ai\n' >&2
             printf '  --debug            Verbose debug logging\n' >&2
             exit 0
             ;;
@@ -130,7 +135,7 @@ case "$_ARG_PROFILE" in
         if [ -n "$_ARG_COLLECTORS" ]; then
             log_warn "--profile triage ignored: --collectors was given"
         else
-            _ARG_COLLECTORS="00,01,02,03,04,05,06,14"
+            _ARG_COLLECTORS="00,01,02,03,04,05,06,14,19"
         fi ;;
     *)  log_error "Unknown profile '${_ARG_PROFILE}' (use triage or full). Nothing was collected."
         exit 1 ;;
@@ -256,6 +261,7 @@ ALL_COLLECTORS="
 11:11_threat_hunt.sh:Webshells reverse shells crypto miners rootkit paths YARA
 12:12_ai_detection.sh:LLM tools model files AI-assisted attack indicators
 18:18_browser.sh:Browser history downloads extensions credential stores Chromium Firefox
+19:19_forensic_paths.sh:Hooks autoload remote-control tools tunnels USB history user traces
 17:17_timeline.sh:MACB bodyfile filesystem timeline timestomping detection
 "
 # Packet capture (13) is opt-in only via --with-pcap (it blocks for the
@@ -414,6 +420,44 @@ if [ "$_ARG_NO_REPORT" = "0" ]; then
         log_info "Report generation complete"
     else
         log_skip "generate_report.sh not found"
+    fi
+fi
+
+# =============================================================================
+# PLAIN-LANGUAGE SUMMARY (offline; --ai adds advice from Claude)
+# Runs before archiving so the summary is part of the hashed evidence.
+# =============================================================================
+if [ "$_ARG_NO_REPORT" = "0" ]; then
+    _summary="${DFIR_OUTPUT}/SUMMARY_${DFIR_CASE}.txt"
+    _py=$(python_cmd)
+    # -I: ignore Python settings and modules planted in the environment or current folder
+    if [ -n "$_py" ] && "$_py" -I "${TOOLS_DIR}/hawk_core.py" summary "$DFIR_OUTPUT" \
+            --html "${DFIR_OUTPUT}/SUMMARY_${DFIR_CASE}.html" > "$_summary" 2>>"$_COLLECT_LOG"; then
+        log_info "Plain-language summary: ${_summary}"
+        if [ "$_ARG_AI" = "1" ]; then
+            log_warn "Sending a masked summary to the Claude API (--ai was given)"
+            "$_py" -I "${TOOLS_DIR}/hawk_core.py" summary "$DFIR_OUTPUT" --ai \
+                --ai-log "${DFIR_OUTPUT}/AI_REQUEST_${DFIR_CASE}.json" \
+                > "${DFIR_OUTPUT}/AI_ADVICE_${DFIR_CASE}.txt" 2>>"$_COLLECT_LOG"
+            if grep -q '^AI ADVICE' "${DFIR_OUTPUT}/AI_ADVICE_${DFIR_CASE}.txt"; then
+                log_info "Advice from Claude (not evidence): ${DFIR_OUTPUT}/AI_ADVICE_${DFIR_CASE}.txt"
+            else
+                rm -f "${DFIR_OUTPUT}/AI_ADVICE_${DFIR_CASE}.txt"
+                log_warn "No advice from Claude: $(tail -n 2 "$_COLLECT_LOG" | head -n 1)"
+            fi
+        fi
+    else
+        # No usable Python here: list the findings from the log, worst first.
+        {
+            printf 'LINUX DFIR TOOLKIT: what needs checking on %s\n\n' "$(hostname 2>/dev/null)"
+            for _sev in critical high medium low; do
+                grep -aF "[$_sev]" "$_COLLECT_LOG" | grep -aF '[SUSP ]' | sed 's/^[^]]*\] *//'
+            done
+            printf '\nFor next steps and questions, copy this folder to a computer with Python and run:\n'
+            printf '  ./hawk.sh summary EVIDENCE_DIR\n'
+        } > "$_summary"
+        [ "$_ARG_AI" = "1" ] && log_warn "--ai needs Python 3.6 or newer. Nothing was sent."
+        log_info "Short summary (no usable Python here): ${_summary}"
     fi
 fi
 
