@@ -21,7 +21,7 @@
 # Output goes to a RawLogs_<case> subdirectory; the JSON records the manifest
 # and hashes. Requires root for complete coverage.
 #
-# MITRE: T1070.002 (Clear Linux logs), T1005 (Data from Local System)
+# MITRE: T1685.006 (Clear Linux logs), T1005 (Data from Local System)
 # =============================================================================
 
 set -u
@@ -310,8 +310,8 @@ done
 
 add_finding "$(_id)" "$CAT" "log_source_status" \
     "Log source collection status: ${_stat_collected} collected, ${_stat_unreadable} unreadable (failed), ${_stat_absent} absent/not-present" \
-    "$([ "$_stat_unreadable" -gt 0 ] && echo true || echo false)" \
-    "$([ "$_stat_unreadable" -gt 0 ] && echo "medium" || echo "info")" \
+    "false" \
+    "$([ "$_stat_unreadable" -gt 0 ] && echo "low" || echo "info")" \
     "$(printf '{"collected":%d,"unreadable":%d,"absent":%d,"sources":"%s"}' \
         "$_stat_collected" "$_stat_unreadable" "$_stat_absent" \
         "$(json_escape "${_status_rows%;}")")" \
@@ -335,7 +335,7 @@ if [ -n "$_zeroed" ]; then
         "Core log file(s) are ZERO length -- possible log clearing: ${_zeroed}" \
         "true" "high" \
         "$(printf '{"zeroed_logs":"%s"}' "$(json_escape "${_zeroed%;}")")" \
-        "T1070.002"
+        "T1685.006"
 fi
 
 # World-writable log files (tamperable by any user)

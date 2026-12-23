@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 08_kernel.sh - Kernel Module and Integrity Collector
-# Linux DFIR Toolkit v1.0.0
+# Linux DFIR Toolkit v1.1.0
 #
 # Collects: loaded modules (lsmod), /proc/modules, /proc/kallsyms (root),
 #           module metadata (modinfo), sysctl security values,
@@ -12,7 +12,7 @@
 #           known rootkit module names, dangerous sysctl values,
 #           kernel symbol address exposure, unsigned modules (T1014)
 #
-# MITRE:    T1014, T1215, T1082, T1562
+# MITRE:    T1014, T1547.006, T1082, T1685
 # =============================================================================
 
 set -u
@@ -154,7 +154,7 @@ if cmd_available modinfo && [ -n "$_lsmod" ]; then
                 "Unsigned / out-of-tree kernel modules present (review; often VM additions, NVIDIA, DKMS)" \
                 "true" "medium" \
                 "$(printf '{"modules":"%s"}' "$(json_escape "$_unsigned_mods")")" \
-                "T1014,T1215"
+                "T1014,T1547.006"
         fi
     fi
 fi
@@ -212,7 +212,7 @@ if cmd_available sysctl; then
                 "Weak kernel parameter (hardening review): ${_sk}=${_sv}" "true" "low" \
                 "$(printf '{"key":"%s","value":"%s"}' \
                     "$(json_escape "$_sk")" "$(json_escape "$_sv")")" \
-                "T1082,T1562"
+                "T1082,T1685"
         fi
     done
 

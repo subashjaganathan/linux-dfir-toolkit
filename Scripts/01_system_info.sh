@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 01_system_info.sh - System Information Collector
-# Linux DFIR Toolkit v1.0.0
+# Linux DFIR Toolkit v1.1.0
 #
 # Collects:
 #   - Kernel version and boot parameters
@@ -579,7 +579,7 @@ if [ -n "$_dmesg_raw" ]; then
             "true" "low" \
             "$(printf '{"relevant_lines":"%s"}' \
                 "$(json_escape "$(printf '%s' "$_dmesg_raw" | grep -iE '(audit.*denied|apparmor.*DENIED|SELinux.*avc.*denied)' | head -20)")")" \
-            "T1562"
+            "T1685"
     fi
 fi
 

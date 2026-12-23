@@ -21,6 +21,12 @@ jobs:
         run: bash Tools/verify_toolkit.sh
       - name: Profile and encryption options
         run: sudo bash test/test_options.sh
+      - name: Forensic paths against a made-up disk image
+        run: bash test/test_forensic_paths.sh
+      - name: Summary, questions, comparison and MCP
+        run: bash test/test_hawk.sh
+      - name: The same on the oldest supported Python
+        run: docker run --rm -v "$PWD:/tk:ro" -w /tk python:3.6-slim bash test/test_hawk.sh
 
   collect:
     # A real root collection on each distro family. test/check_evidence.py fails on
