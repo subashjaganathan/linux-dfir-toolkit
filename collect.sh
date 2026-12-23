@@ -7,7 +7,8 @@
 #
 # Usage:
 #   ./collect.sh [--case CASE_ID] [--investigator NAME] [--output DIR]
-#                [--collectors 01,02,03] [--debug] [--no-report]
+#                [--profile triage|full] [--collectors 01,02,03]
+#                [--archive] [--encrypt-to CERT.pem] [--debug] [--no-report]
 #
 # Env vars: DFIR_CASE, DFIR_INV, DFIR_OUTPUT
 # Standards: RFC 3227, NIST SP 800-61, NIST SP 800-86, ISO 27035
@@ -48,12 +49,14 @@ _ARG_CASE=""
 _ARG_INV=""
 _ARG_OUTPUT=""
 _ARG_COLLECTORS=""
+_ARG_PROFILE=""
 _ARG_NO_REPORT=0
 _ARG_FULL_MEMORY=0
 _ARG_WITH_PCAP=0
 _ARG_PCAP_DURATION=60
 _ARG_PRESERVE=0
 _ARG_ARCHIVE=0
+_ARG_ENCRYPT_TO=""         # X.509 certificate the archive is encrypted to
 _ARG_TIMEOUT=600          # per-collector hard timeout (seconds); 0 disables
 _ARG_ROOT=""              # mounted-image root prefix for dead-disk triage
 _ARG_SIGN=0               # GPG-sign the collection manifest
@@ -69,6 +72,12 @@ while [ $# -gt 0 ]; do
         --output=*)          _ARG_OUTPUT="${1#*=}";  shift   ;;
         --collectors)        _ARG_COLLECTORS="$2";   shift 2 ;;
         --collectors=*)      _ARG_COLLECTORS="${1#*=}"; shift ;;
+        --profile)           _ARG_PROFILE="${2:-}"; shift; [ $# -gt 0 ] && shift ;;
+        --profile=*)         _ARG_PROFILE="${1#*=}"; shift  ;;
+        --encrypt-to)        _ARG_ENCRYPT_TO="${2:-}"; [ -n "$_ARG_ENCRYPT_TO" ] || _ARG_ENCRYPT_TO="(missing)"
+                             shift; [ $# -gt 0 ] && shift ;;
+        --encrypt-to=*)      _ARG_ENCRYPT_TO="${1#*=}"
+                             [ -n "$_ARG_ENCRYPT_TO" ] || _ARG_ENCRYPT_TO="(missing)"; shift ;;
         --no-report)         _ARG_NO_REPORT=1;       shift   ;;
         --full-memory)       _ARG_FULL_MEMORY=1;     shift   ;;
         --with-pcap)         _ARG_WITH_PCAP=1;       shift   ;;
@@ -90,11 +99,13 @@ while [ $# -gt 0 ]; do
             printf '  --investigator N   Investigator name (env: DFIR_INV)\n' >&2
             printf '  --output DIR       Evidence output directory (env: DFIR_OUTPUT)\n' >&2
             printf '  --collectors LIST  Comma-separated list e.g. 00,01,02\n' >&2
+            printf '  --profile NAME     triage (volatile state, persistence, logs) or full (default)\n' >&2
             printf '  --full-memory      Capture full RAM image (needs AVML/LiME + root)\n' >&2
             printf '  --with-pcap        Run timed packet capture (blocks; needs root)\n' >&2
             printf '  --pcap-duration N  Packet capture seconds (default 60)\n' >&2
             printf '  --preserve         Copy flagged suspicious files into Artifacts/ (+SHA256)\n' >&2
             printf '  --archive          Bundle all evidence into a hashed .tar.gz for handover\n' >&2
+            printf '  --encrypt-to CERT  Encrypt the archive to an X.509 certificate (implies --archive)\n' >&2
             printf '  --timeout N        Per-collector timeout in seconds (default 600; 0=off)\n' >&2
             printf '  --root DIR         Dead-disk mode: target a mounted image root (env: DFIR_ROOT)\n' >&2
             printf '  --sign             GPG-sign the collection manifest (needs gpg + a secret key)\n' >&2
@@ -111,6 +122,36 @@ while [ $# -gt 0 ]; do
 done
 
 print_banner
+
+# --profile picks a preset collector list. An explicit --collectors list wins.
+case "$_ARG_PROFILE" in
+    ""|full) ;;
+    triage)
+        if [ -n "$_ARG_COLLECTORS" ]; then
+            log_warn "--profile triage ignored: --collectors was given"
+        else
+            _ARG_COLLECTORS="00,01,02,03,04,05,06,14"
+        fi ;;
+    *)  log_error "Unknown profile '${_ARG_PROFILE}' (use triage or full). Nothing was collected."
+        exit 1 ;;
+esac
+
+# Check the certificate before collecting: finding out afterwards that the evidence
+# cannot be encrypted would leave it in the clear on the target.
+if [ -n "$_ARG_ENCRYPT_TO" ]; then
+    _ARG_ARCHIVE=1
+    if ! cmd_available openssl || ! cmd_available tar; then
+        log_error "--encrypt-to needs openssl and tar. Nothing was collected."
+        exit 1
+    fi
+    if ! printf 'probe' | openssl cms -encrypt -binary -aes-256-cbc -outform DER \
+            -out /dev/null "$_ARG_ENCRYPT_TO" 2>/dev/null; then
+        log_error "--encrypt-to: cannot encrypt to '${_ARG_ENCRYPT_TO}' (needs a PEM X.509 certificate, RSA). Nothing was collected."
+        exit 1
+    fi
+    _ENCRYPT_FPR=$(openssl x509 -in "$_ARG_ENCRYPT_TO" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//')
+    log_info "Archive will be encrypted to certificate SHA256 ${_ENCRYPT_FPR}"
+fi
 
 # Resolve with priority: CLI arg > env var > interactive prompt > default
 DFIR_CASE=$(resolve_case_number "$_ARG_CASE")
@@ -418,6 +459,25 @@ if [ "$_ARG_ARCHIVE" = "1" ]; then
             log_info "  Archive      : $_archive"
             log_info "  Archive SHA256: ${_archive_hash}"
             printf 'ARCHIVE: %s  sha256:%s\n' "$_archive" "$_archive_hash" >> "$_MANIFEST"
+            if [ -n "$_ARG_ENCRYPT_TO" ]; then
+                # CMS envelope: a random AES-256 key, itself encrypted to the certificate.
+                # The target never holds anything that can decrypt the archive.
+                if openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER \
+                        -in "$_archive" -out "${_archive}.cms" "$_ARG_ENCRYPT_TO" 2>/dev/null \
+                        && [ -s "${_archive}.cms" ]; then
+                    rm -f "$_archive"
+                    _enc_hash=$(sha256_file "${_archive}.cms")
+                    log_info "  Encrypted    : ${_archive}.cms"
+                    log_info "  Encrypted SHA256: ${_enc_hash}"
+                    log_warn "  The unencrypted output folder is still at ${DFIR_OUTPUT}. Remove it once the archive is verified."
+                    printf 'ENCRYPTED: %s  sha256:%s  certificate-sha256:%s\n' \
+                        "${_archive}.cms" "$_enc_hash" "$_ENCRYPT_FPR" >> "$_MANIFEST"
+                else
+                    rm -f "${_archive}.cms"
+                    log_error "  Encryption failed. The archive is NOT encrypted: $_archive"
+                    printf 'ENCRYPTED: FAILED (archive left unencrypted)\n' >> "$_MANIFEST"
+                fi
+            fi
         else
             log_warn "  tar archiving failed"
         fi

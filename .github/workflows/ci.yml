@@ -19,6 +19,8 @@ jobs:
         run: shellcheck -S error -s bash collect.sh Scripts/*.sh Tools/*.sh Reports/*.sh
       - name: Toolkit integrity manifest is current
         run: bash Tools/verify_toolkit.sh
+      - name: Profile and encryption options
+        run: sudo bash test/test_options.sh
 
   collect:
     # A real root collection on each distro family. test/check_evidence.py fails on
