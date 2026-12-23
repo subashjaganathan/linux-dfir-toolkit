@@ -20,6 +20,9 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 - Every collector re-parses its own output and reports FAIL if it is not valid JSON.
 - `COLLECTION_MANIFEST_<case>.log` keeps each collector's messages and errors. They
   were discarded before.
+- `--profile triage`: a preset for the evidence that disappears first.
+- `--encrypt-to CERT.pem`: encrypts the archive to your certificate, so evidence can
+  travel without the target or the carrier being able to read it.
 - `Tools/selftest_output.sh`, and CI that runs a real collection on several distros.
 
 **Changed**

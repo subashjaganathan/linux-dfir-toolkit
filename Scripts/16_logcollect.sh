@@ -147,7 +147,7 @@ for _g in $_ext_globs; do
         if [ -f "$_m" ]; then
             printf '%s\n' "$_m" >> "$_cand_list" 2>/dev/null
         elif [ -d "$_m" ]; then
-            find "$_m" -xdev -type f 2>/dev/null >> "$_cand_list" 2>/dev/null
+            find "$_m" -xdev -type f >> "$_cand_list" 2>/dev/null
         fi
     done
 done
@@ -159,7 +159,7 @@ if [ "${DFIR_DISCOVER_LOGS:-1}" != "0" ]; then
         [ -d "$_rr" ] || continue
         find "$_rr" -xdev -maxdepth "$_DISCOVERY_DEPTH" -type f \
             \( -name '*.log' -o -name '*.log.[0-9]*' -o -name '*.out' \
-               -o -name '*.err' -o -name '*.log.gz' \) 2>/dev/null >> "$_cand_list" 2>/dev/null
+               -o -name '*.err' -o -name '*.log.gz' \) >> "$_cand_list" 2>/dev/null
     done
 fi
 
