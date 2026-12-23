@@ -352,18 +352,26 @@ if _correlated:
                  f'<td>{html.escape(", ".join(sorted(colls)))}</td></tr>')
     H.append('</table></div>')
 
+def when_cell(f):
+    t = str(f.get('event_time') or '')
+    if not t:
+        return '<span style="color:#94a3b8">not known</span>'
+    kind = str(f.get('event_time_kind') or '')
+    return html.escape(t[:19].replace('T', ' ')) + ('<div style="color:#94a3b8;font-size:0.85em">%s</div>' % html.escape(kind) if kind != 'event' else '')
+
 # ---- Suspicious Findings ----
 order = ['critical','high','medium','low','info']
 susp = [f for f in all_findings if f.get('is_suspicious')]
 if susp:
     H.append('<div class="section" id="suspicious"><h2>Suspicious Findings</h2><table>'
-             '<tr><th>ID</th><th>Severity</th><th>Category</th><th>Description</th><th>MITRE</th></tr>')
+             '<tr><th>ID</th><th>Severity</th><th>Category</th><th>Description</th><th>When (UTC)</th><th>MITRE</th></tr>')
     for f in sorted(susp, key=lambda x: order.index(x.get('severity','info')) if x.get('severity','info') in order else 5):
         tags = ''.join(f'<span class="mitre-tag">{html.escape(t)}</span>' for t in f.get('mitre_techniques',[]))
         H.append(f'<tr class="suspicious"><td>{html.escape(f.get("id","?"))}</td><td>{sev_badge(f.get("severity","info"))}</td>'
                  f'<td>{html.escape(f.get("category","?"))}/{html.escape(f.get("subcategory","?"))}</td>'
-                 f'<td>{html.escape(f.get("description",""))}</td><td>{tags}</td></tr>')
-    H.append('</table></div>')
+                 f'<td>{html.escape(f.get("description",""))}</td><td>{when_cell(f)}</td><td>{tags}</td></tr>')
+    H.append('</table><p style="color:#94a3b8;font-size:0.82em">Only findings with a known event time show one. '
+             '"File last changed" is the last change of the file or its rights, which can be later than the attack.</p></div>')
 else:
     H.append('<div class="section"><h2>Suspicious Findings</h2><div class="card">'
              'No suspicious indicators were flagged in this collection.</div></div>')
@@ -424,7 +432,7 @@ if timeline_events:
     CAP = 2000
     H.append('<div class="section" id="timeline"><h2>Forensic Timeline</h2>')
     H.append(f'<p style="color:#94a3b8;font-size:0.9em">{total_ev} events across all collectors '
-             f'({len(susp_ev)} suspicious). Times are UTC (see chain of custody for clock-sync status). '
+             f'({len(susp_ev)} suspicious). Where no event time is known, the row shows when the collector saw it and says so. Times are UTC (see chain of custody for clock-sync status). '
              f'{"Showing first "+str(CAP)+" chronologically." if total_ev>CAP else ""}</p>')
     # Interactive controls (vanilla JS, no external dependencies -- air-gapped safe)
     H.append(
@@ -456,7 +464,8 @@ if timeline_events:
         hay = html.escape((str(e.get('timestamp',''))+' '+str(e.get('collector',''))+' '+
                            str(e.get('description',''))+' '+' '.join(e.get('mitre',[]))).lower())
         H.append(f'<tr{cls} data-sev="{html.escape(sev)}" data-susp="{susp}" data-text="{hay}">'
-                 f'<td style="font-family:monospace;font-size:0.8em">{html.escape(str(e.get("timestamp","")))}</td>'
+                 f'<td style="font-family:monospace;font-size:0.8em">{html.escape(str(e.get("timestamp","")))}'
+                 f'<div style="color:#94a3b8">{html.escape("" if e.get("time_kind") in (None, "event") else str(e.get("time_kind")))}</div></td>'
                  f'<td>{sev_badge(sev)}</td>'
                  f'<td>{html.escape(str(e.get("collector","")))}</td>'
                  f'<td>{html.escape(str(e.get("description",""))[:200])}</td>'

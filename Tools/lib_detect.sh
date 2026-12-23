@@ -206,6 +206,67 @@ check_pkg_owned() {
     printf 'unowned'
 }
 
+# Path as it is on the examined system (evidence root taken off).
+_logical() { if [ -n "${DFIR_ROOT:-}" ]; then printf '%s' "${1#"$DFIR_ROOT"}"; else printf '%s' "$1"; fi; }
+
+# Is this file exactly what its package installed?  -> clean | changed | unowned
+# "clean" is the only state that is trusted. The package list of this machine says
+# nothing about a mounted image, so there every file counts as unowned.
+_VERIFIED=" "; _CHANGED=""
+_pkg_state() {
+    local _f="$1" _own _pkg
+    if [ -n "${DFIR_ROOT:-}" ]; then _STATE=unowned; return; fi
+    _own=$(check_pkg_owned "$_f")
+    # A link made by an install script: judge the program it points to.
+    if [ "$_own" = "unowned" ] && [ -L "$_f" ]; then
+        _f=$(readlink -f "$_f" 2>/dev/null); [ -n "$_f" ] && _own=$(check_pkg_owned "$_f")
+    fi
+    # /lib and /usr/lib are one folder on current systems; the package list knows one name.
+    if [ "$_own" = "unowned" ]; then
+        local _alt=""
+        case "$_f" in /usr/lib*|/usr/bin/*|/usr/sbin/*) _alt="${_f#/usr}" ;; /lib*|/bin/*|/sbin/*) _alt="/usr$_f" ;; esac
+        if [ -n "$_alt" ] && [ "$_alt" -ef "$_f" ]; then _own=$(check_pkg_owned "$_alt"); [ "$_own" != "unowned" ] && _f="$_alt"; fi
+    fi
+    if [ "$_own" = "unowned" ]; then _STATE=unowned; return; fi
+    _pkg="${_own#*:}"
+    case "$_VERIFIED" in
+        *" $_pkg "*) ;;
+        *)  _VERIFIED="${_VERIFIED}${_pkg} "
+            case "$_own" in
+                dpkg:*) _CHANGED="${_CHANGED}
+$(dpkg -V "$_pkg" 2>/dev/null | grep -E '^..5' | sed 's/^.\{9\}[[:space:]]*\(c \)\{0,1\}[[:space:]]*//')" ;;
+                rpm:*)  _CHANGED="${_CHANGED}
+$(rpm -V --nodeps "$_pkg" 2>/dev/null | grep -E '^..5' | sed 's/^.\{9\}[[:space:]]*\([a-z] \)\{0,1\}[[:space:]]*//')" ;;
+            esac ;;
+    esac
+    if printf '%s\n' "$_CHANGED" | grep -qxF "$_f"; then _STATE=changed; else _STATE=clean; fi
+}
+
+# True only for a file that is exactly what its package installed. "Owned by a package"
+# is not enough: an attacker can change a packaged file.
+is_pkg_clean() { local _STATE=""; _pkg_state "$(_logical "$1")"; [ "$_STATE" = "clean" ]; }
+
+# Reads sign-in log lines in order. Output: kind|address|count|user|method|log line
+#   BROKEN   at least 5 wrong passwords from an address, then a sign-in from it
+#   NEWUSER  an account was made (count 1: after such a sign-in)
+#   SIGNIN   every account and address that signed in, with how often
+read_signins() {
+    awk '
+    function after(word,   i) { for (i = 1; i < NF; i++) if ($i == word) return $(i + 1); return "" }
+    /Failed password/ {
+        ip = after("from"); n = 1
+        if (match($0, /repeated [0-9]+ times/)) n = substr($0, RSTART + 9, RLENGTH - 15) + 0
+        if (ip != "") fails[ip] += n
+    }
+    / Accepted / {
+        ip = after("from"); user = after("for"); how = after("Accepted"); if (ip == "") next
+        if (fails[ip] >= 5 && !(ip in told)) { told[ip] = 1; broken = 1; print "BROKEN|" ip "|" fails[ip] "|" user "|" how "|" $0 }
+        key = user "|" how; count[ip, key]++; last[ip, key] = $0; who[ip, key] = ip "|%|" key
+    }
+    /new user: name=/ { user = after("name"); if (match($0, /name=[^,]+/)) user = substr($0, RSTART + 5, RLENGTH - 5); print "NEWUSER||" (broken ? 1 : 0) "|" user "||" $0 }
+    END { for (k in who) { split(who[k], p, "|"); print "SIGNIN|" p[1] "|" count[k] "|" p[3] "|" p[4] "|" last[k] } }'
+}
+
 # =============================================================================
 # SUSPICIOUS PATH PATTERNS
 # Returns 0 (suspicious) or 1 (clean)

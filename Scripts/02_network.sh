@@ -228,7 +228,7 @@ if [ -n "$_hosts_suspicious" ]; then
         "/etc/hosts tampering detected: suspicious entries found" \
         "true" "high" \
         "$(printf '{"suspicious_entries":"%s"}' "$(json_escape "${_hosts_suspicious%|}")")" \
-        "T1565.001,T1557"
+        "T1565.001,T1557" "file:/etc/hosts"
 fi
 
 # -- SECTION 7: ROUTING TABLE --------------------------------------------------
@@ -251,10 +251,13 @@ if cmd_available ip; then
 elif cmd_available ifconfig; then
     _ifaces=$(_run 'ifconfig -a')
 fi
+# This machine's own addresses: needed to link it with findings on other machines.
+_addrs=$(_run 'ip -o addr show' | awk '{print $2, $4}')
+[ -z "$_addrs" ] && _addrs=$(_run 'ifconfig -a' | awk '/^[a-z]/ {n = $1} /inet/ {print n, $2}')
 
 add_finding "$(_id)" "$CAT" "interfaces" \
     "Network interfaces captured" "false" "info" \
-    "$(printf '{"raw":"%s"}' "$(json_escape "$_ifaces")")" "T1040"
+    "$(printf '{"addresses":"%s","raw":"%s"}' "$(json_escape "$_addrs")" "$(json_escape "$_ifaces")")" "T1040"
 
 # Detect promiscuous mode interfaces (sniffing)
 _promisc=""

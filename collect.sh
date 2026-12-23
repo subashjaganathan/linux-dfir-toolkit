@@ -263,6 +263,7 @@ ALL_COLLECTORS="
 00:00_memory.sh:Volatile memory stats RWX maps deleted-open files RAM capture
 01:01_system_info.sh:System information kernel distro uptime mounts env sysctl
 02:02_network.sh:Network connections ports ARP DNS routing interfaces
+21:21_live_state.sh:Tracked connections sockets shared memory sessions disks networks capabilities
 03:03_processes.sh:Running processes deleted binaries memory maps
 04:04_users.sh:Users groups sudoers login history UID0 accounts
 05:05_persistence.sh:Cron systemd rc.local shell RCs LD_PRELOAD SSH keys
@@ -278,6 +279,7 @@ ALL_COLLECTORS="
 12:12_ai_detection.sh:LLM tools model files AI-assisted attack indicators
 18:18_browser.sh:Browser history downloads extensions credential stores Chromium Firefox
 19:19_forensic_paths.sh:Hooks autoload remote-control tools tunnels USB history user traces
+20:20_attack_patterns.sh:Password theft lateral movement data theft encryption signs with times
 17:17_timeline.sh:MACB bodyfile filesystem timeline timestomping detection
 "
 # Packet capture (13) is opt-in only via --with-pcap (it blocks for the

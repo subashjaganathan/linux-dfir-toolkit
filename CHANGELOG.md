@@ -4,6 +4,15 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
 ## Unreleased
 
+- Collector 20: joins commands from histories, sudo, the audit log and processes into attack patterns.
+- Collector 21: tracked connections, local sockets, sessions, SSH agents, shared memory, resolver
+  state, disks, saved networks without passwords, and programs with root powers through file capabilities.
+- Findings carry the time of the event, and say what kind of time it is.
+- `hawk.sh note` for scope, decisions and a review by a second person; Word report; `hawk.sh memory`
+  for Volatility 3; machines are linked by name, internal address and account.
+- **Fixed: some persistence and process findings were hidden.** The package check answered "from a
+  package" for every file, and findings from systemd units were lost. Both now work and are tested.
+- "Success after failed sign-ins" now needs the success to come after the failures.
 - The report opens with what was found, other explanations, what to do and when, and what is not known.
 - Fewer false alarms: normal mounts of Windows Subsystem for Linux and containers, a private DNS
   server and a recent start are no longer called suspicious. Files in memory-only folders are

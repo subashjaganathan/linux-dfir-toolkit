@@ -541,6 +541,55 @@ init_collector() {
 #   severity      - critical|high|medium|low|info
 #   data_json     - valid JSON object literal for the data payload
 #   mitre_csv     - optional comma-separated MITRE technique IDs, e.g. "T1082,T1614"
+# When did it happen? Collection time says nothing about that, so a finding can carry
+# its own time. Usage: _event_time SPEC   -> sets _EVT_ISO and _EVT_KIND (empty: not known)
+#   pid:123        when that process started
+#   file:/path     when that file last changed (ctime: harder to fake than the shown time)
+#   log:LINE       the time at the start of a log line (syslog, ISO 8601 or audit)
+#   at:SECONDS     a time that is already known
+_event_time() {
+    _EVT_ISO=""; _EVT_KIND=""
+    local _e="" _v="${1#*:}" _s _hz _boot
+    case "${1:-}" in
+        pid:*)
+            _EVT_KIND="process started"
+            # field 22 counts from boot; the name in brackets can hold spaces
+            _s=$(sed 's/^.*) //' "/proc/${_v}/stat" 2>/dev/null | awk '{print $20}')
+            _boot=$(awk '/^btime/{print $2}' /proc/stat 2>/dev/null)
+            _hz=$(getconf CLK_TCK 2>/dev/null || echo 100)
+            [ -n "$_s" ] && [ -n "$_boot" ] && _e=$((_boot + _s / _hz)) ;;
+        file:*) _EVT_KIND="file last changed"; _e=$(stat -c %Z "$_v" 2>/dev/null) ;;
+        log:*)  _EVT_KIND="event"; _e=$(log_epoch "$_v") ;;
+        at:*)   _EVT_KIND="event"; _e="$_v" ;;
+    esac
+    case "$_e" in ''|*[!0-9]*) _EVT_KIND=""; return 0 ;; esac
+    _EVT_ISO=$(date -u -d "@${_e}" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null) || { _EVT_ISO=""; _EVT_KIND=""; }
+}
+
+# log_epoch LINE -> seconds since 1970, or nothing. Syslog lines have no year: the
+# newest year that does not lie in the future is used.
+log_epoch() {
+    local _t _y _e _tz=""
+    [ -n "${DFIR_ROOT:-}" ] && [ -r "$(rp /etc/timezone)" ] && _tz=$(head -1 "$(rp /etc/timezone)")
+    case "$1" in
+        *'msg=audit('*) printf '%s' "$1" | sed -n 's/.*msg=audit(\([0-9]*\).*/\1/p' | head -1; return 0 ;;
+    esac
+    _t=$(printf '%s' "$1" | head -1 | grep -oE '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}([.,][0-9]+)?([+-][0-9]{2}:?[0-9]{2}|Z)?' | tr ',' '.')
+    if [ -n "$_t" ]; then ( [ -n "$_tz" ] && export TZ="$_tz"; date -d "$_t" +%s 2>/dev/null ); return 0; fi
+    _t=$(printf '%s' "$1" | head -1 | grep -oE '^(<[0-9]+>)?[A-Z][a-z]{2} +[0-9]{1,2} [0-9]{2}:[0-9]{2}:[0-9]{2}' | sed 's/^<[0-9]*>//')
+    [ -n "$_t" ] || return 0
+    _y=$(date +%Y)
+    # shellcheck disable=SC2086
+    set -- $_t
+    _e=$( [ -n "$_tz" ] && export TZ="$_tz"; date -d "$1 $2 $_y $3" +%s 2>/dev/null )
+    if [ -n "$_e" ] && [ "$_e" -gt $(($(epoch_seconds) + 86400)) ]; then
+        _e=$( [ -n "$_tz" ] && export TZ="$_tz"; date -d "$1 $2 $((_y - 1)) $3" +%s 2>/dev/null )
+    fi
+    printf '%s' "$_e"
+}
+
+# add_finding ID CATEGORY SUBCATEGORY DESCRIPTION SUSPICIOUS SEVERITY DATA_JSON MITRE [WHEN]
+# WHEN: see _event_time.
 add_finding() {
     local id="$1"
     local category="$2"
@@ -551,6 +600,11 @@ add_finding() {
     local _dj_default='{}'; local data_json="${7:-$_dj_default}"
     local mitre_csv="${8:-}"
     local ts; ts=$(iso_timestamp)
+    local when=""
+    if [ -n "${9:-}" ]; then
+        _event_time "$9"
+        [ -n "$_EVT_ISO" ] && when="\"event_time\":\"${_EVT_ISO}\",\"event_time_kind\":\"${_EVT_KIND}\","
+    fi
 
     # A raw control character here means a collector interpolated unescaped
     # command output. One bad value would make the WHOLE evidence file
@@ -577,11 +631,12 @@ add_finding() {
 
     local finding
     finding=$(printf \
-        '{"id":"%s","category":"%s","subcategory":"%s","timestamp":"%s","is_suspicious":%s,"severity":"%s","description":"%s","data":%s,"mitre_techniques":[%s]}' \
+        '{"id":"%s","category":"%s","subcategory":"%s","timestamp":"%s",%s"is_suspicious":%s,"severity":"%s","description":"%s","data":%s,"mitre_techniques":[%s]}' \
         "$(json_escape "$id")" \
         "$(json_escape "$category")" \
         "$(json_escape "$subcategory")" \
         "$ts" \
+        "$when" \
         "$is_suspicious" \
         "$(json_escape "$severity")" \
         "$(json_escape "$description")" \

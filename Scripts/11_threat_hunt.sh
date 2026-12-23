@@ -88,7 +88,7 @@ for _wroot in $_WEB_ROOTS; do
                         "$ENTROPY_LAST_VALUE" "$(json_escape "$_ws_entropy_label")" \
                         "$(json_escape "$_wr_expanded")" \
                         "$(json_escape "$(ls -la "$_wfile" 2>/dev/null)")")" \
-                    "T1505.003"
+                    "T1505.003" "file:${_wfile}"
             fi
         done
 
@@ -103,7 +103,7 @@ for _wroot in $_WEB_ROOTS; do
                     "true" "high" \
                     "$(printf '{"file":"%s","entropy":"%s","modified_recently":true}' \
                         "$(json_escape "$_rphp")" "$ENTROPY_LAST_VALUE")" \
-                    "T1505.003,T1027"
+                    "T1505.003,T1027" "file:${_rphp}"
             fi
         done
     done
@@ -129,7 +129,7 @@ if [ -n "$_miner_bins" ]; then
     add_finding "$(_id)" "$CAT" "miner_binary" \
         "Crypto miner binary found on filesystem" "true" "critical" \
         "$(printf '{"files":"%s"}' "$(json_escape "$_miner_bins")")" \
-        "T1496"
+        "T1496" "file:$(printf '%s' "$_miner_bins" | head -1)"
 fi
 
 # Check connections to mining pools. Port list overridable via signatures.conf
@@ -198,7 +198,7 @@ if [ -n "$_revshell_tools" ]; then
     add_finding "$(_id)" "$CAT" "revshell_tools_tmp" \
         "Reverse shell / tunneling tools found in staging directories" "true" "critical" \
         "$(printf '{"files":"%s"}' "$(json_escape "$_revshell_tools")")" \
-        "T1059,T1090"
+        "T1059,T1090" "file:$(printf '%s' "$_revshell_tools" | head -1)"
 fi
 
 # Check for named pipes (mkfifo - used in netcat reverse shells)
@@ -208,7 +208,7 @@ if [ -n "$_named_pipes" ]; then
         "Named pipes (FIFO) in staging dirs -- classic netcat reverse shell artifact" \
         "true" "high" \
         "$(printf '{"pipes":"%s"}' "$(json_escape "$_named_pipes")")" \
-        "T1059"
+        "T1059" "file:$(printf '%s' "$_named_pipes" | head -1)"
 fi
 
 # -- SECTION 5: SUPPLY CHAIN / PACKAGE TAMPERING ------------------------------
@@ -259,7 +259,7 @@ if cmd_available find; then
         add_finding "$(_id)" "$CAT" "recent_elf_binaries" \
             "Recently created ELF binaries in user-writable locations (review; normal on dev/build/Kali hosts)" "true" "medium" \
             "$(printf '{"files":"%s"}' "$(json_escape "$_recent_elf")")" \
-            "T1027,T1059"
+            "T1027,T1059" "file:$(printf '%s' "$_recent_elf" | head -1)"
     fi
 fi
 

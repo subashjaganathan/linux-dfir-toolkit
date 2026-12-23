@@ -195,13 +195,14 @@ does not prove who made it, so record the hashes, or add `--sign`.
 
 ## What it collects
 
-20 collectors run in RFC 3227 order of volatility (most volatile first).
+22 collectors run in RFC 3227 order of volatility (most volatile first).
 
 | # | Collector | Collects |
 |---|---|---|
 | 00 | Memory | Memory stats, writable+executable (injection) regions, /dev/shm + tmpfs, deleted-but-open files, optional full RAM image |
 | 01 | System info | Kernel, distro, uptime, mounts, env, sysctl, dmesg, package inventory |
 | 02 | Network | Listening ports, connections, ARP, DNS, /etc/hosts, routing, interfaces |
+| 21 | Live state | Tracked connections, local sockets, shared memory, sign-in sessions, SSH agents, resolver state, disks and volumes, saved networks (never passwords), sysstat files, **file capabilities** |
 | 03 | Processes | Full process tree, deleted-binary processes, /proc maps, open sockets |
 | 04 | Users | passwd, shadow metadata, groups, sudoers, login history, UID-0 accounts |
 | 05 | Persistence | Cron, systemd units/timers, rc.local, shell RCs, ld.so.preload, SSH keys, at jobs |
@@ -216,6 +217,7 @@ does not prove who made it, so record the hashes, or add `--sign`.
 | 11 | Threat hunt | Webshells, crypto miners, rootkit artifacts, reverse-shell tools |
 | 12 | AI detection | LLM processes/models, AI-assisted attacks, prompt injection |
 | 18 | Browser | History, downloads, extensions and credential stores (Chromium family, Firefox) |
+| 20 | Attack patterns | Joins commands from histories, sudo, audit log and processes: password theft, movement, data theft, ransomware preparation, mass encryption |
 | 17 | Timeline | MACB bodyfile and timestomping checks |
 | 19 | Forensic paths | Module autoload, systemd generators, network / package / login / boot hooks, polkit, D-Bus, cloud-init, Python and git hooks, SSH config, firewall and shares, **remote-control tools and tunnels**, USB history, recent and deleted files, crash dumps, io_uring use |
 | 13 | Packet capture | Opt-in (`--with-pcap`) timed PCAP + live connection snapshot |
@@ -229,8 +231,26 @@ does not prove who made it, so record the hashes, or add `--sign`.
 | `Tools/preserve_artifacts.sh` | Copy flagged malware into a hashed quarantine |
 | `Tools/ioc_extract.sh` | Extract IPs, hashes, domains, paths, MITRE from all findings |
 
-This covers all three forensic pillars: **memory**, **network capture**, and
-**disk imaging**, alongside complete live-state and log collection.
+### Lost at power-off, or stored
+
+| Kind | Evidence | Where it is read | Collector |
+|---|---|---|---|
+| Lost | Processes, open files, deleted programs, memory maps | `/proc` | 00, 03 |
+| Lost | Connections, ports, ARP, routes, tracked connections, local sockets | `/proc/net`, `ss`, `ip`, `conntrack` | 02, 21 |
+| Lost | Sessions, SSH agents, shared memory, resolver state | `loginctl`, `/tmp/ssh-*`, `/proc/sysvipc`, `resolvectl` | 04, 21 |
+| Lost | Kernel modules, eBPF, io_uring | `/proc/modules`, `/sys/module` | 08, 19 |
+| Lost | Full memory | `--full-memory` copies it, `hawk.sh memory` examines it with Volatility 3 | 00 |
+| Stored | Accounts, sudo, sign-ins | `/etc/passwd`, `/etc/shadow` (state only), `/var/log/wtmp`, `btmp`, `lastlog` | 04, 06, 15 |
+| Stored | Everything that starts by itself | cron, systemd, `/etc/profile.d`, shell files, PAM, udev, boot, git and Python hooks | 05, 19 |
+| Stored | Logs | `/var/log`, journal, audit log; the whole folder is also saved | 06, 14, 15, 16 |
+| Stored | Commands typed | history files of every user | 06, 20 |
+| Stored | Files | SUID, capabilities, recent, hidden, web folders, all file times | 07, 11, 17, 21 |
+| Stored | Keys and cloud logins | places and rights only, never the secret | 09 |
+| Stored | Browser, trash, recent files, USB | home folders, kernel log | 18, 19 |
+
+**Not collected:** the content of deleted files and unallocated space (take a disk image with
+`Tools/disk_acquire.sh`), keyring contents and passwords (on purpose), firmware, and logs the
+system was never set to write. A source that is missing or gave nothing is named in the evidence.
 
 ---
 
@@ -293,6 +313,10 @@ so you can run it on your own computer instead of the target.
 ./hawk.sh ask "What starts after a restart?" /mnt/evidence
 ./hawk.sh compare /cases/monday /cases/friday         # new, gone and changed
 ./hawk.sh platform /cases -o all.html                 # one page for every machine
+./hawk.sh note /cases/srv1 --by Asha --finding PERS-004 --decision expected --comment "Backup job, CHG-7"
+./hawk.sh note /cases/srv1 --by Ravi --review          # a second person confirms
+./hawk.sh platform /cases -o report.docx               # the same as an editable Word report
+./hawk.sh memory /cases/srv1.lime -o /cases/memory     # needs Volatility 3
 ./hawk.sh ui /cases                                   # easy web page, this computer only
 ./hawk.sh mcp --root /cases                           # read-only MCP server for AI assistants
 ```
