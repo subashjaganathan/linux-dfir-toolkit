@@ -57,7 +57,7 @@ case "$_MODE" in
         ;;
     generate)
         _compute > "$_MANIFEST" 2>/dev/null || { log_error "Cannot write $_MANIFEST"; exit 2; }
-        _n=$(grep -c . "$_MANIFEST" 2>/dev/null || echo 0)
+        _n=$(grep -c . "$_MANIFEST" 2>/dev/null || true); _n=${_n:-0}
         _self=$(sha256_file "$_MANIFEST")
         log_info "Generated toolkit integrity manifest: $_MANIFEST"
         log_info "  Files hashed : $_n"

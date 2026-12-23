@@ -2,6 +2,29 @@
 
 All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
+## Unreleased
+
+**Fixed: evidence that was silently lost or unreadable**
+- Evidence files were invalid JSON whenever a count was zero (`grep -c ... || echo 0`
+  prints `0` twice). Credentials and logs evidence broke on ordinary hosts.
+- The persistence, files, threat-hunt and AI collectors crashed as soon as they found
+  a high-entropy file (an obfuscated shell RC, packed binary or web shell) and wrote
+  no evidence at all.
+- A `docker` CLI without a reachable daemon no longer produces broken container
+  evidence.
+- JSON escaping is now complete on hosts without python (perl and awk fallbacks).
+- Windows clones: `*.conf` and `SHA256SUMS.toolkit` keep LF endings, so integrity
+  verification no longer reports every file as missing and miner signatures load.
+
+**Added**
+- Every collector re-parses its own output and reports FAIL if it is not valid JSON.
+- `COLLECTION_MANIFEST_<case>.log` keeps each collector's messages and errors. They
+  were discarded before.
+- `Tools/selftest_output.sh`, and CI that runs a real collection on several distros.
+
+**Changed**
+- Escaping plain text no longer starts a python process per value.
+
 ## v1.0.0
 
 Initial public release.

@@ -159,7 +159,7 @@ for _mlpath in /root/.ollama /home/*/.ollama /usr/share/ollama /opt/models; do
 done
 
 if [ -n "$_model_inventory" ]; then
-    _model_count=$(printf '%s' "$_model_inventory" | grep -c . || echo 0)
+    _model_count=$(printf '%s' "$_model_inventory" | grep -c . || true); _model_count=${_model_count:-0}
     add_finding "$(_id)" "$CAT" "model_inventory" \
         "LLM model files in standard ML locations: ${_model_count} file(s)" \
         "false" "info" \
@@ -249,7 +249,7 @@ if [ -n "$AUTH_LOG" ] && [ -r "$AUTH_LOG" ]; then
         _unique_users=$(grep -iE '(invalid user|failed password for invalid user)' \
             "$AUTH_LOG" 2>/dev/null | grep -oE 'user [a-zA-Z0-9._@-]+' | sort -u | wc -l | tr -d ' ')
         _total_failures=$(grep -ciE '(failed password|authentication failure|invalid user)' \
-            "$AUTH_LOG" 2>/dev/null || echo 0)
+            "$AUTH_LOG" 2>/dev/null || true); _total_failures=${_total_failures:-0}
         add_finding "$(_id)" "$CAT" "ai_brute_force" \
             "AI-assisted credential attack: ${_unique_users} unique usernames, ${_total_failures} total failures -- exceeds human-speed enumeration threshold" \
             "true" "high" \
@@ -293,7 +293,7 @@ _scripts_found=$(find /tmp /var/tmp /dev/shm /home /opt -type f \
 
 while IFS= read -r _sf; do
     [ -z "$_sf" ] || [ ! -r "$_sf" ] && continue
-    _se_label=$(classify_entropy "$_sf" "script")
+    classify_entropy "$_sf" "script" >/dev/null; _se_label=$ENTROPY_LAST_LABEL
     if [ "$_se_label" = "script-obfuscated" ]; then
         add_finding "$(_id)" "$CAT" "high_entropy_script" \
             "High-entropy script (obfuscated/AI-generated): ${_sf} (entropy=${ENTROPY_LAST_VALUE})" \
