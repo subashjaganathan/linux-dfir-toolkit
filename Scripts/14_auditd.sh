@@ -155,17 +155,25 @@ fi
 # -- SECTION 4: AUSEARCH EVENT EXTRACTION (root) ------------------------------
 if [ "$_has_ausearch" = "yes" ] && [ "$IS_ROOT" = "1" ]; then
     log_info "Extracting audit events via ausearch..."
+    # --input-logs: without it ausearch and aureport read standard input instead of the logs.
+    # Reading a machine runs commands too, so execution is read up to the start of the collection.
+    _end=""
+    if [ -n "${DFIR_STARTED:-}" ]; then
+        _end=$(LC_ALL=C date -d "@${DFIR_STARTED}" '+--end %m/%d/%y %H:%M:%S' 2>/dev/null) || _end=""
+    fi
 
     # Process execution (the single most valuable audit record)
-    _execve=$(_run 'ausearch -m execve -i --start recent' | tail -400)
-    [ -z "$_execve" ] && _execve=$(_run 'ausearch -m execve -i' | tail -400)
+    _execve=$(_run "LC_ALL=C ausearch --input-logs -m execve -i ${_end}" | tail -1000)
     if [ -n "$_execve" ]; then
         add_finding "$(_id)" "$CAT" "execve_events" \
             "Process execution (execve) events captured from audit log" "false" "info" \
             "$(printf '{"events":"%s"}' "$(json_escape "$_execve")")" \
             "T1059"
         # Flag execve from tmp / interpreters spawning shells
-        _susp_exec=$(printf '%s' "$_execve" | grep -iE '(/tmp/|/dev/shm/|/var/tmp/|python[23]?.*-c|perl.*-e|bash.*-i|nc .*-e|/dev/tcp)' | head -30)
+        # Only the command line itself counts. A search for "/dev/tcp" is not a use of it.
+        _susp_exec=$(_run "LC_ALL=C ausearch --input-logs -m execve -i ${_end}" | grep -a '^type=PROCTITLE' | sed 's/.* proctitle=//' | \
+            grep -iE '^(/tmp/|/dev/shm/|/var/tmp/)|^((/usr)?/bin/)?(ba|da|z|k)?sh +-i( |$)|^([^ ]*/)?(nc|ncat|netcat) .*-(e|c) |^([^ ]*/)?(ba|da|z|k)?sh .*-c .*(>|<)& */dev/(tcp|udp)/|^([^ ]*/)?(python[0-9.]*|perl|ruby|php) .*-(c|e|r) .*(socket|pty\.spawn)' | \
+            sort | uniq -c | sort -rn | head -30)
         if [ -n "$_susp_exec" ]; then
             add_finding "$(_id)" "$CAT" "suspicious_execve" \
                 "Suspicious execve events (tmp execution / interpreter shells) in audit log" \
@@ -176,7 +184,7 @@ if [ "$_has_ausearch" = "yes" ] && [ "$IS_ROOT" = "1" ]; then
     fi
 
     # User / group / account modifications
-    _acct=$(_run 'ausearch -m ADD_USER,ADD_GROUP,USER_MGMT,ROLE_ASSIGN,USER_CHAUTHTOK,DEL_USER,DEL_GROUP -i' | tail -200)
+    _acct=$(_run 'ausearch --input-logs -m ADD_USER,ADD_GROUP,USER_MGMT,ROLE_ASSIGN,USER_CHAUTHTOK,DEL_USER,DEL_GROUP -i' | tail -200)
     if [ -n "$_acct" ]; then
         add_finding "$(_id)" "$CAT" "account_events" \
             "Account/group modification events captured" "true" "medium" \
@@ -185,7 +193,7 @@ if [ "$_has_ausearch" = "yes" ] && [ "$IS_ROOT" = "1" ]; then
     fi
 
     # Authentication / login events
-    _logins=$(_run 'ausearch -m USER_LOGIN,USER_AUTH,CRED_ACQ,USER_START -i' | tail -200)
+    _logins=$(_run 'ausearch --input-logs -m USER_LOGIN,USER_AUTH,CRED_ACQ,USER_START -i' | tail -200)
     if [ -n "$_logins" ]; then
         add_finding "$(_id)" "$CAT" "login_events" \
             "Authentication / login events captured from audit log" "false" "info" \
@@ -194,8 +202,8 @@ if [ "$_has_ausearch" = "yes" ] && [ "$IS_ROOT" = "1" ]; then
     fi
 
     # Failed / denied access events
-    _denied=$(_run 'ausearch -m AVC,USER_AVC --success no -i' | tail -100)
-    [ -z "$_denied" ] && _denied=$(_run 'ausearch --success no -i' | tail -100)
+    _denied=$(_run 'ausearch --input-logs -m AVC,USER_AVC --success no -i' | tail -100)
+    [ -z "$_denied" ] && _denied=$(_run 'ausearch --input-logs --success no -i' | tail -100)
     if [ -n "$_denied" ]; then
         add_finding "$(_id)" "$CAT" "denied_events" \
             "Failed / denied access events captured" "false" "low" \
@@ -207,10 +215,10 @@ fi
 # -- SECTION 5: AUREPORT SUMMARIES (root) -------------------------------------
 if cmd_available aureport && [ "$IS_ROOT" = "1" ]; then
     log_info "Generating aureport summaries..."
-    _rep_auth=$(_run 'aureport -au -i --summary')
-    _rep_exec=$(_run 'aureport -x -i --summary')
-    _rep_fail=$(_run 'aureport --failed --summary')
-    _rep_acct=$(_run 'aureport -m -i')
+    _rep_auth=$(_run 'aureport --input-logs -au -i --summary')
+    _rep_exec=$(_run 'aureport --input-logs -x -i --summary')
+    _rep_fail=$(_run 'aureport --input-logs --failed --summary')
+    _rep_acct=$(_run 'aureport --input-logs -m -i')
 
     add_finding "$(_id)" "$CAT" "aureport_summary" \
         "aureport summaries (auth, executables, failures, account mods) captured" \
