@@ -178,6 +178,10 @@ fi
 DFIR_CASE=$(resolve_case_number "$_ARG_CASE")
 DFIR_INV=$(resolve_investigator "$_ARG_INV")
 DFIR_OUTPUT=$(resolve_output_dir "$_ARG_OUTPUT")
+# Temporary files belong on the evidence drive: on the examined disk they overwrite deleted files.
+if mkdir -p "$DFIR_OUTPUT/.tmp" 2>/dev/null && [ -w "$DFIR_OUTPUT/.tmp" ]; then
+    TMPDIR=$(cd "$DFIR_OUTPUT/.tmp" && pwd); export TMPDIR
+fi
 export DFIR_CASE DFIR_INV DFIR_OUTPUT
 
 # Dead-disk / mounted-image mode: export DFIR_ROOT for collectors that opt in
@@ -516,6 +520,8 @@ if [ "$_ARG_PRESERVE" = "1" ]; then
         log_skip "preserve_artifacts.sh not found"
     fi
 fi
+
+if [ "${TMPDIR:-}" = "$(cd "$DFIR_OUTPUT" && pwd)/.tmp" ]; then rm -rf "$TMPDIR"; unset TMPDIR; fi
 
 # =============================================================================
 # EVIDENCE ARCHIVING (opt-in --archive): master SHA256SUMS + tar.gz handover
