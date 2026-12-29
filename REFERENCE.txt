@@ -15,6 +15,9 @@ ORDER  SCRIPT                VOLATILITY TIER
 01     01_system_info.sh     TIER 1: Kernel state, uptime, mounts, sysctl
 02     02_network.sh         TIER 1: Active network connections (change rapidly)
 03     03_processes.sh       TIER 1: Running processes (terminate on reboot)
+23     23_live_files.sh      TIER 1: Deleted files still in use, process state
+17     17_timeline.sh        TIER 1: File times, before they are changed by reading
+25     25_deleted_files.sh   TIER 2: Deleted files on ext2/3/4 disks
 04     04_users.sh           TIER 2: Login state, logged-in users
 05     05_persistence.sh     TIER 2: Persistence mechanisms
 06     06_logs.sh            TIER 2: Log files (may be rotated/cleared)
@@ -28,7 +31,7 @@ ORDER  SCRIPT                VOLATILITY TIER
 11     11_threat_hunt.sh     TIER 4: Threat hunt (filesystem-based)
 12     12_ai_detection.sh    TIER 4: AI/LLM indicators
 13     13_packet_capture.sh  OPT-IN: Timed PCAP (--with-pcap), blocks
-17     17_timeline.sh        TIER 3: MACB bodyfile / filesystem timeline
+24     24_raw_files.sh       TIER 3: Original files in one archive, no secrets
 
 KEY CAPABILITIES:
   - 17_timeline.sh   : Sleuth Kit bodyfile (MACB) for mactime/Plaso super-
@@ -688,9 +691,9 @@ CHAIN OF CUSTODY FIELDS (embedded in every output JSON)
 KNOWN LIMITATIONS
 ================================================================================
 
-1. Memory acquisition: RAM is NOT captured. Use LiME or /proc/kcore for memory.
-2. Network capture: Packet capture is NOT performed. Use tcpdump/Wireshark separately.
-3. Disk imaging: Full disk images are NOT created. Use dd/dcfldd separately.
+1. Memory: a full RAM image is only taken with --full-memory and AVML or LiME.
+2. Network capture: only with --with-pcap.
+3. Disk imaging: run Tools/disk_acquire.sh separately.
 4. Anti-forensics: An advanced rootkit that hides processes/files from /proc can
    defeat process and file-based detections. Kernel-level memory analysis is needed.
 5. Encrypted filesystems: Cannot scan encrypted volumes without decryption key.

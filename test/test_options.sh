@@ -30,7 +30,7 @@ check "decrypted archive lists evidence" 'tar -tzf "$T/d.tgz" | grep -q "system_
 check "--collectors overrides the profile" 'grep -q "1 passed" "$T/log"'
 
 run --output "$T/e" --profile triage
-check "triage runs its 9 collectors" 'grep -Eq "9 passed \| 0 failed" "$T/log"'
+check "triage runs its 10 collectors" 'grep -Eq "10 passed \| 0 failed" "$T/log"'
 # A slash in the case number once made every collector fail, silently.
 run --output "$T/f" --collectors 01,04 --case "2026/014 x"; code=$?
 check "case number with a slash: everything collected" '[ $code -eq 0 ] && grep -q "2 passed | 0 failed" "$T/log" && [ -s "$T/f/COLLECTION_MANIFEST_2026_014_x.txt" ]'

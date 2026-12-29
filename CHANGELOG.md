@@ -2,6 +2,15 @@
 
 All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
+## Unreleased
+
+- Collector 23: saves programs, libraries and files that were deleted but are still in use, the state of every
+  process (secrets masked) and the output of the system commands that show the live state.
+- Collector 24: keeps the original files behind the findings in one archive. Password hashes and private keys are left
+  out, and the list of what was left out is kept.
+- Collector 25: finds deleted files in the journal of ext2, ext3 and ext4 disks and recovers those whose space is free.
+- The timeline now runs early, so that the collection does not change the access times it records.
+
 ## v1.3.1
 
 Found by running 291 Atomic Red Team tests in a sealed lab machine, then the whole collection.
