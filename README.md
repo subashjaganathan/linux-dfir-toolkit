@@ -57,14 +57,18 @@ sudo bash collect.sh --case IR-2026-001 --investigator "J. Smith" --output /mnt/
 
 ## Why this toolkit
 
-| Tool | Cost | Limitation vs this toolkit |
+Good tools exist, and some do a part of this job better. Read in December 2026 on the makers' public pages.
+We did not compare results side by side for Linux.
+
+| Tool | Better than this toolkit at | This toolkit adds |
 |---|---|---|
-| CrowdStrike Falcon | Subscription / endpoint | Agent + cloud dependency, vendor lock-in |
-| Magnet AXIOM / EnCase | Per-seat license | Separate forensic workstation, GUI-bound |
-| Velociraptor / GRR | Infrastructure | Server + agent deployment required |
-| KAPE | Free | Windows only |
-| Manual `ps`/`ss`/`find` | Free | Slow, no chain of custody, not repeatable |
-| **This toolkit** | **Free / MIT** | Needs root for full coverage; one host per run |
+| [UAC](https://github.com/tclahr/uac) (free) | Runs on any Unix-like system: also AIX, BSD, ESXi, macOS, NetScaler, Solaris. Writes to cloud storage | It also judges what it collects: rules, attack patterns, report, next steps |
+| [Velociraptor](https://docs.velociraptor.app/) | Hunting on many managed machines from one server. It also has an [offline collector](https://docs.velociraptor.app/docs/deployment/offline_collections/) that needs no server | A plain-language report with levels, other explanations and next steps, made on the spot |
+| [Magnet AXIOM Cyber](https://magnetforensics.com/products/magnet-axiom-cyber/) (paid) | Remote collection from Windows, Mac and Linux, also off the company network, with a vendor behind it | Free, open code, runs from a USB drive in one command |
+| EDR products (paid) | They were recording before the attack and can isolate the machine | Works where no EDR was installed |
+
+Use something else when you must collect from many machines at once, recover deleted files from a disk image,
+or need a vendor to stand behind the result.
 
 Three reasons it exists:
 
@@ -195,7 +199,7 @@ does not prove who made it, so record the hashes, or add `--sign`.
 
 ## What it collects
 
-22 collectors run in RFC 3227 order of volatility (most volatile first).
+23 collectors run in RFC 3227 order of volatility (most volatile first).
 
 | # | Collector | Collects |
 |---|---|---|
@@ -218,6 +222,7 @@ does not prove who made it, so record the hashes, or add `--sign`.
 | 12 | AI detection | LLM processes/models, AI-assisted attacks, prompt injection |
 | 18 | Browser | History, downloads, extensions and credential stores (Chromium family, Firefox) |
 | 20 | Attack patterns | Joins commands from histories, sudo, audit log and processes: password theft, movement, data theft, ransomware preparation, mass encryption |
+| 22 | Community log rules | 236 [Sigma](https://github.com/SigmaHQ/sigma) rules on audit log, sign-in and system logs, shell histories and running processes |
 | 17 | Timeline | MACB bodyfile and timestomping checks |
 | 19 | Forensic paths | Module autoload, systemd generators, network / package / login / boot hooks, polkit, D-Bus, cloud-init, Python and git hooks, SSH config, firewall and shares, **remote-control tools and tunnels**, USB history, recent and deleted files, crash dumps, io_uring use |
 | 13 | Packet capture | Opt-in (`--with-pcap`) timed PCAP + live connection snapshot |
@@ -283,6 +288,19 @@ flagged when the *same IP* failed then succeeded).
 Detection signatures (ports, rootkit names, miner patterns, etc.) live in
 `Tools/signatures.conf` and can be updated **without editing code**.
 
+### Community log rules
+
+Collector 22 runs 236 Sigma rules with nothing but `awk`, so it works on the machine itself. It reads
+`audit.log`, `auth.log` or `secure`, `syslog` or `messages`, cron, shell histories with their times, and running
+processes. The toolkit's own commands are left out. A match is a lead, not proof.
+
+- Checked with gawk, mawk, busybox and original awk against the same rules in Python: same results.
+- 90,000 audit records take 46 seconds with gawk. `--timeout` covers slower machines; what was not read is named.
+- **There is no measurement on recorded real Linux attacks yet.** The tests use log lines we wrote.
+- Most rules need `auditd`. Without it, only sign-in logs, histories and running processes are covered.
+
+The rules are by the SigmaHQ authors under the [Detection Rule License 1.1](https://github.com/SigmaHQ/Detection-Rule-License).
+
 ---
 
 ## Output
@@ -322,6 +340,7 @@ so you can run it on your own computer instead of the target.
 ./hawk.sh note /cases/srv1 --by Asha --finding PERS-004 --decision expected --comment "Backup job, CHG-7"
 ./hawk.sh note /cases/srv1 --by Ravi --review          # a second person confirms
 ./hawk.sh platform /cases -o report.docx               # the same as an editable Word report
+./hawk.sh logs /cases/logs -o /cases/web1             # Sigma rules on logs from any machine
 ./hawk.sh memory /cases/srv1.lime -o /cases/memory     # needs Volatility 3
 ./hawk.sh ui /cases                                   # easy web page, this computer only
 ./hawk.sh mcp --root /cases                           # read-only MCP server for AI assistants
