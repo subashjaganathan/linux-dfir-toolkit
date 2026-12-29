@@ -2,6 +2,13 @@
 
 All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
+## v1.3.0
+
+- Collector 22: 236 community (Sigma) rules on the audit log, sign-in and system logs, histories and
+  processes. Plain `awk`, nothing to install.
+- `hawk.sh logs PATH`: the same for logs copied from any Linux or Windows machine (needs Python on your computer).
+- The comparison with other tools now says what they do better.
+
 ## v1.2.0
 
 - Collector 20: joins commands from histories, sudo, the audit log and processes into attack patterns.

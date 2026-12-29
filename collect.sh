@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# collect.sh - Master Runner for Linux DFIR Toolkit v1.2.0
+# collect.sh - Master Runner for Linux DFIR Toolkit v1.3.0
 #
 # Orchestrates all collectors in RFC 3227 order of volatility:
 #   Most volatile first: memory/network/processes -> disk -> logs -> files
@@ -33,7 +33,7 @@ done
 IFS=$_old_ifs
 PATH=${_clean_path:-/usr/sbin:/usr/bin:/sbin:/bin}; export PATH
 
-TOOLKIT_VERSION="1.2.0"
+TOOLKIT_VERSION="1.3.0"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TOOLS_DIR="${SCRIPT_DIR}/Tools"
 SCRIPTS_DIR="${SCRIPT_DIR}/Scripts"
@@ -215,6 +215,7 @@ fi
 
 # Write a session manifest immediately (collection started marker)
 _COLLECTION_START=$(iso_timestamp)
+DFIR_STARTED=$(epoch_seconds); export DFIR_STARTED
 _MANIFEST="${DFIR_OUTPUT}/COLLECTION_MANIFEST_${DFIR_CASE}.txt"
 _COLLECT_LOG="${_MANIFEST%.txt}.log"
 if ! : > "$_MANIFEST"; then
@@ -284,6 +285,7 @@ ALL_COLLECTORS="
 18:18_browser.sh:Browser history downloads extensions credential stores Chromium Firefox
 19:19_forensic_paths.sh:Hooks autoload remote-control tools tunnels USB history user traces
 20:20_attack_patterns.sh:Password theft lateral movement data theft encryption signs with times
+22:22_log_rules.sh:Community attack rules on audit log sign-in log system log histories processes
 17:17_timeline.sh:MACB bodyfile filesystem timeline timestomping detection
 "
 # Packet capture (13) is opt-in only via --with-pcap (it blocks for the

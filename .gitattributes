@@ -9,3 +9,6 @@
 *.conf  text eol=lf
 SHA256SUMS* text eol=lf
 *.html  text eol=lf
+*.gz binary
+*.awk text eol=lf
+*.tsv text eol=lf

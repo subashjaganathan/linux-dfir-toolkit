@@ -1,0 +1,388 @@
+# Sigma rules written for the Hawk tools. build_rules.py adds them to the rules file.
+title: Program Copied To An Administrative Share
+id: 802a8a8b-160b-551c-81e8-8bbef9fba9c8
+status: experimental
+description: A program or script was opened for writing on ADMIN$ or C$ from another machine.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1021.002
+- attack.t1570
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 5145
+    ShareName|endswith:
+    - \ADMIN$
+    - \C$
+    RelativeTargetName|endswith:
+    - .exe
+    - .dll
+    - .bat
+    - .cmd
+    - .ps1
+    - .vbs
+    - .js
+    - .hta
+    - .scr
+    - .sys
+    AccessList|contains: '%%4417'
+  condition: selection
+falsepositives:
+- Software deployment and remote administration
+level: high
+---
+title: Service That Starts A Command Shell
+id: 54ea66ac-3c48-58c7-b4de-a1ee33bea6c0
+status: experimental
+description: A new service whose program is a command shell or script host.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1543.003
+- attack.t1569.002
+logsource:
+  product: windows
+  service: system
+detection:
+  selection:
+    EventID: 7045
+  shell:
+  - ImagePath|endswith:
+    - cmd.exe
+    - powershell.exe
+    - pwsh.exe
+    - mshta.exe
+    - wscript.exe
+    - cscript.exe
+  - ImagePath|re|i: (cmd|powershell|pwsh|mshta|wscript|cscript|rundll32|regsvr32)(\.exe)?["\']?\s+[/-]
+  filter_dll:
+    ImagePath|contains: \Program Files
+  condition: selection and shell and not filter_dll
+falsepositives:
+- Badly written installers
+level: high
+---
+title: Remote Command Tool Pipes With Any Name
+id: 982cee27-1958-51a2-b919-742d6278914e
+status: experimental
+description: Pipes named like those of PsExec, also when the tool was renamed.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1021.002
+- attack.t1569.002
+logsource:
+  product: windows
+  category: pipe_created
+detection:
+  selection:
+    PipeName|re|i: -\d+-std(in|out|err)$|-std(in|out|err)$
+  filter:
+    PipeName|startswith: \PSEXESVC
+  condition: selection and not filter
+falsepositives:
+- PAExec and similar tools used by administrators
+level: high
+---
+title: Task Created By A Built-In Service Account
+id: 2a0761c1-a9b3-55d4-b570-0f548405623c
+status: experimental
+description: LOCAL SERVICE or NETWORK SERVICE made a scheduled task, a way to regain removed rights.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1053.005
+- attack.t1134
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4698
+    SubjectUserSid:
+    - S-1-5-19
+    - S-1-5-20
+  condition: selection
+falsepositives:
+- Rare
+level: high
+---
+title: PowerShell Words Split Into Pieces
+id: 885555d6-6120-5e21-a8a0-a9dbf82cad1c
+status: experimental
+description: Short pieces of text joined with plus signs, used to hide command names.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1027.010
+- attack.t1059.001
+logsource:
+  product: windows
+  category: ps_script
+detection:
+  selection:
+    ScriptBlockText|re: (?s)(['\"]\w{0,8}['\"]\s*\+\s*['\"]\w{0,8}['\"].*){3}
+  condition: selection
+falsepositives:
+- Generated or protected scripts
+level: high
+---
+title: PowerShell Words Split Into Pieces - Classic Log
+id: c8d3cf82-e93f-5bdd-9c06-7bb40807e77c
+status: experimental
+description: The same as above, seen in the older PowerShell log.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1027.010
+- attack.t1059.001
+logsource:
+  product: windows
+  service: powershell-classic
+detection:
+  selection:
+    EventID: 800
+    Data|re: (?s)(['\"]\w{0,8}['\"]\s*\+\s*['\"]\w{0,8}['\"].*){3}
+  condition: selection
+falsepositives:
+- Generated or protected scripts
+level: high
+---
+title: BITS Job Copies A Local Program
+id: 75f498c9-6e32-55d7-8a98-8c2196d8c6c0
+status: experimental
+description: A background transfer whose source is a program on the same machine; jobs like this can restart a program again and again.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1197
+logsource:
+  product: windows
+  service: bits-client
+detection:
+  selection:
+    EventID: 59
+    url|re|i: ^(file:///?)?[a-z]:[\\/].*\.(exe|dll|bat|ps1|scr)$
+  condition: selection
+falsepositives:
+- Updaters
+level: medium
+---
+title: Named Pipe Opened To Everyone Over The Network
+id: 57a94271-4cd6-579e-a9e8-b7fd16bb1b30
+status: experimental
+description: The list of pipes that may be used without a login was changed.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1021.002
+- attack.t1112
+logsource:
+  product: windows
+  category: registry_event
+detection:
+  selection:
+    TargetObject|contains: \LanmanServer\Parameters\NullSessionPipes
+  condition: selection
+falsepositives:
+- Old server applications
+level: high
+---
+title: New Shared Folder In The Registry
+id: 6a1625d2-3a26-5fae-b21b-3ff9bea8f7ec
+status: experimental
+description: A folder was shared.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1021.002
+logsource:
+  product: windows
+  category: registry_event
+detection:
+  selection:
+    TargetObject|contains: \LanmanServer\Shares\
+  filter:
+    TargetObject|contains: \Shares\Security
+  condition: selection and not filter
+falsepositives:
+- An administrator shared a folder
+level: low
+---
+title: Blocked Attempt To Run Commands Through SQL Server
+id: 909f6474-bcbc-5996-b32f-90cac65a691c
+status: experimental
+description: Someone called xp_cmdshell while it was switched off.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1505.001
+- attack.t1059.003
+logsource:
+  product: windows
+  service: application
+detection:
+  selection:
+    Provider_Name|contains: MSSQL
+    EventID: 15281
+    Data|contains: xp_cmdshell
+  condition: selection
+falsepositives:
+- Database administration
+level: medium
+---
+title: Windows Started With Debugging Or Test Drivers Allowed
+id: 9d8af6af-3d7b-5c5b-9610-b9a6364f7048
+status: experimental
+description: Boot settings that let unsigned drivers load.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1553.006
+- attack.t1542.003
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4826
+  'on':
+  - KernelDebug: '%%1842'
+  - TestSigning: '%%1842'
+  - DisableIntegrityChecks: '%%1842'
+  condition: selection and on
+falsepositives:
+- Machines of driver developers
+level: medium
+---
+title: PowerShell Restricted Mode Removed
+id: eac1e718-adff-56c0-b2f2-735a360c4103
+status: experimental
+description: The setting that limits PowerShell was deleted or lowered.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1685
+- attack.t1059.001
+logsource:
+  product: windows
+  category: registry_event
+detection:
+  selection:
+    TargetObject|endswith: \Environment\__PSLockdownPolicy
+  removed:
+  - EventType: DeleteValue
+  - Details|contains:
+    - '0'
+    - '8'
+  condition: selection and removed
+falsepositives:
+- Administration of application control
+level: high
+---
+title: Password Process Watched For A Silent Exit
+id: 90b79fd5-7396-5bfd-9073-1e8622b02f0e
+status: experimental
+description: Silent process exit monitoring of lsass, which writes its memory to disk.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1003.001
+logsource:
+  product: windows
+  service: application
+detection:
+  selection:
+    EventID: 3001
+    param1|endswith: \lsass.exe
+  condition: selection
+falsepositives:
+- None known
+level: critical
+---
+title: Kekeo Default Pipe
+id: 821033f0-6100-5379-a273-1854f65354c1
+status: experimental
+description: Default pipe name of a ticket theft tool.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1550.003
+- attack.t1558
+logsource:
+  product: windows
+  category: pipe_created
+detection:
+  selection:
+    PipeName|contains: \kekeo_
+  condition: selection
+falsepositives:
+- None known
+level: critical
+---
+title: Program On A Network Share Writes Into Another Process
+id: 734bcdfe-5640-57ff-a35d-44b28c4d6d1d
+status: experimental
+description: A remote thread was started by a program that is not on this machine.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1055
+logsource:
+  product: windows
+  category: create_remote_thread
+detection:
+  selection:
+    SourceImage|startswith: \\
+  condition: selection
+falsepositives:
+- Debuggers started from a share
+level: high
+---
+title: Update Service Told To Run A Command
+id: a9542fe9-f42b-576a-9f58-4d96c7e604b0
+status: experimental
+description: A command placed in the update scheduler, which runs it with full rights.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1543.003
+- attack.t1068
+logsource:
+  product: windows
+  category: registry_event
+detection:
+  selection:
+    TargetObject|contains: \WindowsUpdate\Orchestrator\UScheduler
+    Details|contains:
+    - cmd
+    - powershell
+    - \Users\
+    - \Temp\
+    - \ProgramData\
+  condition: selection
+falsepositives:
+- None known
+level: high
+---
+title: Password Of The Built-In Administrator Reset
+id: e11ca155-155a-51f9-bbd1-59e91fabffb0
+status: experimental
+description: The password of the built-in administrator was set.
+author: Hawk project
+date: '2026-12-29'
+tags:
+- attack.t1098
+logsource:
+  product: windows
+  category: registry_event
+detection:
+  selection:
+    TargetObject|contains: \SAM\Domains\Account\Users\000001F4\ForcePasswordReset
+  condition: selection
+falsepositives:
+- LAPS and planned resets
+level: medium
