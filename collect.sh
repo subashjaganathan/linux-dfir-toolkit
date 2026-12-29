@@ -151,7 +151,7 @@ case "$_ARG_PROFILE" in
         if [ -n "$_ARG_COLLECTORS" ]; then
             log_warn "--profile triage ignored: --collectors was given"
         else
-            _ARG_COLLECTORS="00,01,02,03,04,05,06,14,19"
+            _ARG_COLLECTORS="00,01,02,03,04,05,06,14,19,23"
         fi ;;
     *)  log_error "Unknown profile '${_ARG_PROFILE}' (use triage or full). Nothing was collected."
         exit 1 ;;
@@ -178,6 +178,10 @@ fi
 DFIR_CASE=$(resolve_case_number "$_ARG_CASE")
 DFIR_INV=$(resolve_investigator "$_ARG_INV")
 DFIR_OUTPUT=$(resolve_output_dir "$_ARG_OUTPUT")
+# Temporary files belong on the evidence drive: on the examined disk they overwrite deleted files.
+if mkdir -p "$DFIR_OUTPUT/.tmp" 2>/dev/null && [ -w "$DFIR_OUTPUT/.tmp" ]; then
+    TMPDIR=$(cd "$DFIR_OUTPUT/.tmp" && pwd); export TMPDIR
+fi
 export DFIR_CASE DFIR_INV DFIR_OUTPUT
 
 # Dead-disk / mounted-image mode: export DFIR_ROOT for collectors that opt in
@@ -270,6 +274,9 @@ ALL_COLLECTORS="
 02:02_network.sh:Network connections ports ARP DNS routing interfaces
 21:21_live_state.sh:Tracked connections sockets shared memory sessions disks networks capabilities
 03:03_processes.sh:Running processes deleted binaries memory maps
+23:23_live_files.sh:Deleted programs and files still in use raw process data command output
+17:17_timeline.sh:MACB bodyfile filesystem timeline timestomping detection
+25:25_deleted_files.sh:Deleted files from the ext journal names times content
 04:04_users.sh:Users groups sudoers login history UID0 accounts
 05:05_persistence.sh:Cron systemd rc.local shell RCs LD_PRELOAD SSH keys
 06:06_logs.sh:Auth logs journald bash history wtmp btmp brute force
@@ -286,7 +293,7 @@ ALL_COLLECTORS="
 19:19_forensic_paths.sh:Hooks autoload remote-control tools tunnels USB history user traces
 20:20_attack_patterns.sh:Password theft lateral movement data theft encryption signs with times
 22:22_log_rules.sh:Community attack rules on audit log sign-in log system log histories processes
-17:17_timeline.sh:MACB bodyfile filesystem timeline timestomping detection
+24:24_raw_files.sh:Original files etc units cron histories trash temporary folders packages
 "
 # Packet capture (13) is opt-in only via --with-pcap (it blocks for the
 # capture duration), so it is NOT in the default volatility-ordered registry.
@@ -513,6 +520,8 @@ if [ "$_ARG_PRESERVE" = "1" ]; then
         log_skip "preserve_artifacts.sh not found"
     fi
 fi
+
+if [ "${TMPDIR:-}" = "$(cd "$DFIR_OUTPUT" && pwd)/.tmp" ]; then rm -rf "$TMPDIR"; unset TMPDIR; fi
 
 # =============================================================================
 # EVIDENCE ARCHIVING (opt-in --archive): master SHA256SUMS + tar.gz handover

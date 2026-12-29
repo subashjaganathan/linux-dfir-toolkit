@@ -29,6 +29,7 @@ jobs:
           bash test/test_attack_patterns.sh
           bash test/test_log_rules.sh
           sudo bash test/test_memory_tool.sh
+          sudo bash test/test_raw_evidence.sh
           sudo bash test/test_options.sh
       - name: Pack
         run: |

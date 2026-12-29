@@ -2,6 +2,16 @@
 
 All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
+## Unreleased
+
+- Collector 23: saves programs, libraries and files that were deleted but are still in use, the state of every
+  process (secrets masked) and the output of the system commands that show the live state.
+- Collector 24: keeps the original files behind the findings in one archive. Password hashes and private keys are left
+  out, and the list of what was left out is kept.
+- Collector 25: finds deleted files in the journal of ext2, ext3 and ext4 disks and recovers those whose space is free.
+- Temporary files go to the evidence drive, not to `/tmp` of the examined machine.
+- The timeline now runs early, so that the collection does not change the access times it records.
+
 ## v1.3.1
 
 Found by running 291 Atomic Red Team tests in a sealed lab machine, then the whole collection.
@@ -62,7 +72,7 @@ Found by running 291 Atomic Red Team tests in a sealed lab machine, then the who
 - A plain-language summary after every collection, and `hawk.sh` to ask questions, compare
   two collections, combine machines in one page, open a local web page or serve an AI
   assistant over MCP (read-only).
-- `--ai`: optional advice from Claude. Sends a masked summary only, with a preview.
+- `--ai`: optional written advice from an online service. Sends a masked summary only, with a preview.
 - Findings link to NIST CSF 2.0 and SP 800-53 Rev. 5. Retired ATT&CK IDs replaced (v20.1).
 - Release archives with `SHA256SUMS.txt`.
 
