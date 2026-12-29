@@ -31,7 +31,7 @@ media, and it works without an internet connection.
 
 A run has three stages.
 
-**Collect.** Twenty-two collectors run in order of volatility (RFC 3227), starting with memory, network state and
+**Collect.** Twenty-five collectors run in order of volatility (RFC 3227), starting with memory, network state and
 processes, and moving on to accounts, persistence, logs, files, kernel, containers and browsers. The whole of
 `/var/log` is preserved as well. Packet capture is available as an extra collector.
 
@@ -81,7 +81,7 @@ Most collections finish within a few minutes. Large disks and long audit logs ta
 ## Running a collection
 
 ```bash
-# Fast first look: 9 collectors
+# Fast first look: 10 collectors
 sudo bash collect.sh --profile triage --case IR-001 --investigator analyst
 
 # Full collection with memory, network traffic, copies of flagged files and one archive
@@ -205,7 +205,11 @@ These records support a chain of custody. They do not replace documented handlin
 ## Limitations
 
 - A live collection still leaves traces, such as access times, log entries and memory use. The report describes them.
-- Deleted file content is not recovered. Take a disk image, for example with `Tools/disk_acquire.sh`.
+- Deleted files are recovered only from ext2, ext3 and ext4 disks, while their entry is still in the journal and their
+  space has not been used again. On XFS and Btrfs only deleted files that a program still has open are saved. For
+  everything else take a disk image with `Tools/disk_acquire.sh`.
+- On the disk that also holds the evidence, deleted files are listed but not recovered, because writing there would
+  destroy them. Write the evidence to an external drive.
 - A kernel rootkit can lie to any tool on the same machine. Use a memory or disk image in that case.
 - Passwords and private keys are not copied. Only their location and permissions are recorded.
 - The toolkit works on one machine at a time and does not contain or clean an infection.

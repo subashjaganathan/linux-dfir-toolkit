@@ -13,7 +13,7 @@ Collectors, detections, output layout and troubleshooting. Start with the [READM
 
 ## What it collects
 
-23 collectors run in RFC 3227 order of volatility (most volatile first).
+26 collectors run in RFC 3227 order of volatility (most volatile first).
 
 | # | Collector | Collects |
 |---|---|---|
@@ -21,6 +21,7 @@ Collectors, detections, output layout and troubleshooting. Start with the [READM
 | 01 | System info | Kernel, distro, uptime, mounts, env, sysctl, dmesg, package inventory |
 | 02 | Network | Listening ports, connections, ARP, DNS, /etc/hosts, routing, interfaces |
 | 21 | Live state | Tracked connections, local sockets, shared memory, sign-in sessions, SSH agents, resolver state, disks and volumes, saved networks (never passwords), sysstat files, **file capabilities** |
+| 23 | Live files | Deleted programs, libraries and files that are still in use (content saved), state of every process with secrets masked, output of about 80 system commands where installed |
 | 03 | Processes | Full process tree, deleted-binary processes, /proc maps, open sockets |
 | 04 | Users | passwd, shadow metadata, groups, sudoers, login history, UID-0 accounts |
 | 05 | Persistence | Cron, systemd units/timers, rc.local, shell RCs, ld.so.preload, SSH keys, at jobs |
@@ -37,6 +38,8 @@ Collectors, detections, output layout and troubleshooting. Start with the [READM
 | 18 | Browser | History, downloads, extensions and credential stores (Chromium family, Firefox) |
 | 20 | Attack patterns | Joins commands from histories, sudo, audit log and processes: password theft, movement, data theft, ransomware preparation, mass encryption |
 | 22 | Community log rules | 236 [Sigma](https://github.com/SigmaHQ/sigma) rules on audit log, sign-in and system logs, shell histories and running processes |
+| 25 | Deleted files | ext2/3/4: deleted files found in the journal, content recovered while the space is free. Needs Python 3 and root |
+| 24 | Original files | One archive with the files behind the findings: units, cron, settings, histories, trash, temporary and web folders, package data. Password hashes and private keys are left out and listed |
 | 17 | Timeline | MACB bodyfile and timestomping checks |
 | 19 | Forensic paths | Module autoload, systemd generators, network / package / login / boot hooks, polkit, D-Bus, cloud-init, Python and git hooks, SSH config, firewall and shares, **remote-control tools and tunnels**, USB history, recent and deleted files, crash dumps, io_uring use |
 | 13 | Packet capture | Opt-in (`--with-pcap`) timed PCAP + live connection snapshot |
@@ -60,7 +63,7 @@ copy was used and its SHA-256. Without AVML or LiME only a partial kernel view i
 
 | Kind | Evidence | Where it is read | Collector |
 |---|---|---|---|
-| Lost | Processes, open files, deleted programs, memory maps | `/proc` | 00, 03 |
+| Lost | Processes, open files, deleted programs, memory maps | `/proc` | 00, 03, 23 |
 | Lost | Connections, ports, ARP, routes, tracked connections, local sockets | `/proc/net`, `ss`, `ip`, `conntrack` | 02, 21 |
 | Lost | Sessions, SSH agents, shared memory, resolver state | `loginctl`, `/tmp/ssh-*`, `/proc/sysvipc`, `resolvectl` | 04, 21 |
 | Lost | Kernel modules, eBPF, io_uring | `/proc/modules`, `/sys/module` | 08, 19 |
@@ -71,10 +74,16 @@ copy was used and its SHA-256. Without AVML or LiME only a partial kernel view i
 | Stored | Commands typed | history files of every user | 06, 20 |
 | Stored | Files | SUID, capabilities, recent, hidden, web folders, all file times | 07, 11, 17, 21 |
 | Stored | Keys and cloud logins | places and rights only, never the secret | 09 |
+| Stored | Deleted files (ext2/3/4) | the disk itself, read-only | 25 |
+| Stored | Original files | one archive with SHA-256 | 24 |
 | Stored | Browser, trash, recent files, USB | home folders, kernel log | 18, 19 |
 
-**Not collected:** the content of deleted files and unallocated space (take a disk image with
-`Tools/disk_acquire.sh`), keyring contents and passwords (on purpose), firmware, and logs the
+**Limits you can change:** `DFIR_RECOVER=0` lists deleted files without recovering them, `DFIR_RAW_FILEMB` (50) and
+`DFIR_RAW_MAXMB` (4096) limit the original files, `DFIR_LIVE_FILEMB` and `DFIR_LIVE_MAXMB` the files in use, and
+`DFIR_COPY_SWAP=1` also copies swap space.
+
+**Not collected:** deleted files on XFS and Btrfs, deleted files whose space was used again or erased by the SSD,
+other unallocated space (take a disk image with `Tools/disk_acquire.sh`), keyring contents and passwords (on purpose), firmware, and logs the
 system was never set to write. A source that is missing or gave nothing is named in the evidence.
 
 ## What it detects
