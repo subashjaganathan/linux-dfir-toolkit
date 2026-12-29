@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 02_network.sh - Network State Collector
-# Linux DFIR Toolkit v1.2.0
+# Linux DFIR Toolkit v1.3.0
 #
 # Collects: listening ports, established connections, ARP cache,
 #           DNS resolvers, /etc/hosts, routing table, interface flags,

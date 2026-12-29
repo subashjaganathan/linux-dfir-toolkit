@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # preserve_artifacts.sh - Suspicious Artifact Preservation
-# Linux DFIR Toolkit v1.2.0
+# Linux DFIR Toolkit v1.3.0
 #
 # Post-collection pass: reads every JSON evidence file, extracts the actual
 # file paths that detection flagged as suspicious (webshells, /tmp executables,
