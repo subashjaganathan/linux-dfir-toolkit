@@ -178,13 +178,18 @@ if [ -s "$_BODYFILE" ]; then
             gap = ctime - mtime
             if (gap > 2592000 && path ~ /\/(tmp|dev\/shm|var\/tmp|var\/www|srv|opt|root|home)\//)
                 print "MTIME<<CTIME(" int(gap/86400) "d) " path
-        }' "$_BODYFILE" 2>/dev/null | head -100)
+        }' "$_BODYFILE" 2>/dev/null | head -400 | while IFS= read -r _l; do
+            # A new account gets .bashrc and .profile with the date of the package. Unchanged copies are normal.
+            _p="/${_l#* /}"; _b=$(basename "$_p"); _same=0
+            case "$_b" in .*) for _o in "/etc/skel/$_b" "/usr/share/base-files/dot$_b"; do { cmp -s "$_p" "$(rp "$_o")" || cmp -s "$(rp "$_p")" "$(rp "$_o")"; } 2>/dev/null && _same=1; done ;; esac
+            [ "$_same" = 1 ] || printf '%s\n' "$_l"
+        done | head -100)
     _stomp_count=$(printf '%s' "$_stomp" | grep -c . 2>/dev/null | tr -d ' ')
 fi
 if [ -n "$_stomp" ]; then
     add_finding "$(_id)" "$CAT" "timestomping" \
-        "Possible timestamp manipulation on ${_stomp_count} file(s) -- mtime set back vs ctime, or future-dated" \
-        "true" "high" \
+        "Possible timestamp manipulation on ${_stomp_count} file(s) -- date set back or in the future. Copying with old dates (tar, rsync, cp -p) looks the same" \
+        "true" "medium" \
         "$(printf '{"count":%s,"indicators":"%s"}' "${_stomp_count:-0}" "$(json_escape "$_stomp")")" \
         "T1070.006"
 fi

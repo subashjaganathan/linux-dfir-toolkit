@@ -38,5 +38,21 @@ check "... and the change is announced" 'grep -q "written as" "$T/log"'
 mkdir "$T/kit"; cp -r Scripts Tools Reports collect.sh "$T/kit/"; echo 'exit 1' > "$T/kit/Scripts/01_system_info.sh"
 bash "$T/kit/collect.sh" --case F --investigator ci --no-report --output "$T/g" --collectors 01,04 > "$T/log2" 2>&1; code=$?
 check "a failed collector gives exit code 2" '[ $code -eq 2 ] && grep -q "COLLECTION INCOMPLETE" "$T/log2"'
+# ausearch reads standard input. It once swallowed the rest of the list, and the run still said "complete".
+cp Scripts/01_system_info.sh "$T/kit/Scripts/"; for n in 01_system_info 04_users; do { head -1 "Scripts/$n.sh"; echo 'cat > /dev/null'; tail -n +2 "Scripts/$n.sh"; } > "$T/kit/Scripts/$n.sh"; done
+bash "$T/kit/collect.sh" --case I --investigator ci --no-report --output "$T/i" --collectors 01,04,09 > "$T/log3" 2>&1; code=$?
+check "a collector that reads standard input does not stop the others" '[ $code -eq 0 ] && grep -q "3 passed | 0 failed" "$T/log3"'
+check "every collector on the list is accounted for" '[ "$(sed -n "s/.*| *\([0-9]*\) skipped.*/\1/p" "$T/log3")" -eq "$(($(sed -n "/^ALL_COLLECTORS/,/^\"/p" collect.sh | grep -c :) - 3))" ]'
+env -u HOME bash collect.sh --case H --investigator ci --no-report --output "$T/h" --collectors 12,09 > "$T/log4" 2>&1; code=$?
+check "works without HOME, as under a service or an agent" '[ $code -eq 0 ] && grep -q "2 passed | 0 failed" "$T/log4"'
+# Unchanged .bashrc files keep the date of the package. A program with an old date in /opt is worth a look.
+R="$T/img"; mkdir -p "$R/etc/skel" "$R/home/anna" "$R/opt/x" "$R/usr/bin"; echo a > "$R/etc/skel/.bashrc"; cp "$R/etc/skel/.bashrc" "$R/home/anna/"; echo b > "$R/home/anna/.profile"
+touch -d "2 years ago" "$R/home/anna/.bashrc"
+tl() { DFIR_ROOT="$R" bash Scripts/17_timeline.sh --case T --investigator ci --output "$T/tl$1" > /dev/null 2>&1; grep -c '"timestomping"' "$T/tl$1"/timeline_*.json; }
+check "an unchanged .bashrc with the package date is normal" '[ "$(tl 1)" = 0 ]'
+echo c > "$R/opt/x/tool"; touch -d "2 years ago" "$R/opt/x/tool"
+check "a program with a set-back date is reported" '[ "$(tl 2)" = 1 ]'
+sym() { . Tools/signatures.conf; printf '%s\n' "$1" | grep -ciE "$SIG_ROOTKIT_SYMBOLS"; }
+check "a normal virtualization kernel symbol is not a rootkit" '[ "$(sym is_vmware_backdoor_pmc)" = 0 ] && [ "$(sym diamorphine_init)" = 1 ] && [ "$(sym backdoor_shell)" = 1 ]'
 [ "$fail" = 0 ] || tail -n 40 "$T/log"
 exit "$fail"
