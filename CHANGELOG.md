@@ -2,7 +2,7 @@
 
 All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
-## Unreleased
+## v1.3.0
 
 - Collector 22: 236 community (Sigma) rules on the audit log, sign-in and system logs, histories and
   processes. Plain `awk`, nothing to install.
