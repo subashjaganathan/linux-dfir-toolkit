@@ -62,7 +62,7 @@ Found by running 291 Atomic Red Team tests in a sealed lab machine, then the who
 - A plain-language summary after every collection, and `hawk.sh` to ask questions, compare
   two collections, combine machines in one page, open a local web page or serve an AI
   assistant over MCP (read-only).
-- `--ai`: optional advice from Claude. Sends a masked summary only, with a preview.
+- `--ai`: optional written advice from an online service. Sends a masked summary only, with a preview.
 - Findings link to NIST CSF 2.0 and SP 800-53 Rev. 5. Retired ATT&CK IDs replaced (v20.1).
 - Release archives with `SHA256SUMS.txt`.
 
