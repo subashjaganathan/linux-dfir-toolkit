@@ -86,7 +86,10 @@ done < "$_W/sudo" | awk -F'\t' 'BEGIN { OFS = "\t" } { $1 = "log:" $1; print }' 
 # audit log: EXECVE records hold the exact command and time
 _al="$(rp /var/log/audit/audit.log)"
 if [ -r "$_al" ]; then
-    grep -a 'type=EXECVE' "$_al" 2>/dev/null | tail -n 50000 | awk '
+    # Reading a machine runs commands too: on a live system, stop where this collection began.
+    _until=""; [ -z "${DFIR_ROOT:-}" ] && _until="${DFIR_STARTED:-}"
+    grep -a 'type=EXECVE' "$_al" 2>/dev/null | awk -v until="$_until" '
+        { t = $0; sub(/.*msg=audit\(/, "", t); sub(/[.:].*/, "", t); if (until != "" && t + 0 >= until + 0) exit; print }' | tail -n 50000 | awk '
         BEGIN { OFS = "\t" }
         { t = $0; sub(/.*msg=audit\(/, "", t); sub(/[.:].*/, "", t); c = ""
           n = split($0, f, / a[0-9]+=/); for (i = 2; i <= n; i++) { gsub(/^"|"$/, "", f[i]); c = c (i > 2 ? " " : "") f[i] }

@@ -2,6 +2,20 @@
 
 All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
+## v1.3.1
+
+Found by running 291 Atomic Red Team tests in a sealed lab machine, then the whole collection.
+
+- **Fixed: on machines with auditd, the collection stopped after the audit step and still said "complete".**
+  `ausearch` reads standard input and swallowed the list of collectors still to run, so up to 13 collectors were
+  skipped. If you used v1.3.0 or older on a machine with auditd, run the collection again if you still can.
+- **Fixed: the audit step itself read no events**, for the same reason.
+- The run now counts its collectors. If one never started, it says so and ends with code 2.
+- Fixed: collector 12 failed when `HOME` was not set (services, schedulers, remote-response agents).
+- Fewer false alarms on clean machines: unchanged `.bashrc` and `.profile` files are no longer called
+  "timestamp manipulation", and a normal virtualization symbol is no longer called a rootkit.
+- The toolkit's own commands in the audit log are no longer counted as an attack.
+
 ## v1.3.0
 
 - Collector 22: 236 community (Sigma) rules on the audit log, sign-in and system logs, histories and
