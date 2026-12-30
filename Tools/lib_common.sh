@@ -77,19 +77,17 @@ detect_distro() {
     SYSLOG_FILE=""
 
     # /etc/os-release is the modern standard (systemd project)
-    if [ -f /etc/os-release ]; then
-        # Source in a subshell to avoid polluting our namespace with all the vars
-        eval "$(grep -E '^(NAME|VERSION_ID|ID|PRETTY_NAME)=' /etc/os-release 2>/dev/null | \
-               sed 's/^NAME=/DISTRO_NAME=/; s/^VERSION_ID=/DISTRO_VERSION=/; s/^ID=/DISTRO_ID=/; s/^PRETTY_NAME=/DISTRO_PRETTY=/')" 2>/dev/null || true
-        # Strip surrounding quotes if present
-        DISTRO_NAME=$(printf '%s' "$DISTRO_NAME" | tr -d '"')
-        DISTRO_VERSION=$(printf '%s' "$DISTRO_VERSION" | tr -d '"')
-        DISTRO_ID=$(printf '%s' "$DISTRO_ID" | tr -d '"')
-        DISTRO_PRETTY=$(printf '%s' "$DISTRO_PRETTY" | tr -d '"')
+    # Read as text, never run: on an examined computer or image the file belongs to the attacker.
+    local _osr="${DFIR_ROOT:-}/etc/os-release" _k _v
+    if [ -f "$_osr" ]; then
+        while IFS='=' read -r _k _v; do
+            _v=$(printf '%s' "$_v" | tr -d "\"'\r" | cut -c1-200); [ -n "$_v" ] || continue
+            case "$_k" in NAME) DISTRO_NAME="$_v" ;; VERSION_ID) DISTRO_VERSION="$_v" ;; ID) DISTRO_ID="$_v" ;; PRETTY_NAME) DISTRO_PRETTY="$_v" ;; esac
+        done < "$_osr"
     fi
 
     # Legacy fallbacks
-    if [ "$DISTRO_ID" = "unknown" ]; then
+    if [ "$DISTRO_ID" = "unknown" ] && [ -z "${DFIR_ROOT:-}" ]; then
         if   [ -f /etc/redhat-release ]; then
             DISTRO_NAME=$(cat /etc/redhat-release 2>/dev/null)
             DISTRO_ID="rhel"
@@ -211,6 +209,13 @@ require_cmd() {
 #   rp /etc/passwd   ->   /etc/passwd            (live)
 #                    ->   /mnt/image/etc/passwd  (DFIR_ROOT=/mnt/image)
 # =============================================================================
+# The name of the examined computer. For a disk image that is the one in the image, not this computer.
+target_host() {
+    local _h
+    if [ -z "${DFIR_ROOT:-}" ]; then hostname 2>/dev/null || echo unknown; return; fi
+    _h=$(head -n 1 "${DFIR_ROOT}/etc/hostname" 2>/dev/null | tr -cd 'A-Za-z0-9._-' | cut -c1-200)
+    echo "${_h:-unknown (disk image)}"
+}
 rp() {
     local _r="${DFIR_ROOT:-}"
     if [ -z "$_r" ]; then
@@ -725,9 +730,9 @@ _build_coc_block() {
     # Capture clock-sync status once per collector run (ISO/IEC 27037 time accuracy)
     if [ -z "${CLOCK_SYNCED:-}" ]; then detect_clock_sync; fi
     printf \
-        '{"case_number":"%s","hostname":"%s","collected_at":"%s","time_zone":"UTC","clock_synchronized":"%s","clock_sync_source":"%s","clock_offset":"%s","tool_version":"%s","tool_name":"%s","investigator":"%s","privilege_level":"%s","distro":"%s","distro_version":"%s","distro_id":"%s","pkg_manager":"%s","init_system":"%s","collector":"%s","collector_start":"%s","findings_hash":"sha256:%s","collection_type":"live_response","collection_impact":"Live collection per NIST SP 800-86 sec 3: volatile state (page cache, atimes, process table) is necessarily touched. No target files modified by this tool.","note":"Read-only collection. Do not modify this file."}' \
+        '{"case_number":"%s","hostname":"%s","collected_at":"%s","time_zone":"UTC","clock_synchronized":"%s","clock_sync_source":"%s","clock_offset":"%s","tool_version":"%s","tool_name":"%s","investigator":"%s","privilege_level":"%s","distro":"%s","distro_version":"%s","distro_id":"%s","pkg_manager":"%s","init_system":"%s","collector":"%s","collector_start":"%s","findings_hash":"sha256:%s","collection_type":"%s","collection_impact":"%s","note":"Read-only collection. Do not modify this file."}' \
         "$(json_escape "${DFIR_CASE:-CASE-UNKNOWN}")" \
-        "$(json_escape "$(hostname 2>/dev/null || echo unknown)")" \
+        "$(json_escape "$(target_host)")" \
         "$collected_at" \
         "$(json_escape "${CLOCK_SYNCED:-unknown}")" \
         "$(json_escape "${CLOCK_SOURCE:-none}")" \
@@ -743,7 +748,9 @@ _build_coc_block() {
         "$(json_escape "${INIT_SYSTEM:-unknown}")" \
         "$(json_escape "${_COLLECTOR_NAME:-unknown}")" \
         "$(json_escape "${_COLLECTOR_START:-}")" \
-        "$(json_escape "$findings_hash")"
+        "$(json_escape "$findings_hash")" \
+        "$([ -n "${DFIR_ROOT:-}" ] && echo disk_image || echo live_response)" \
+        "$([ -n "${DFIR_ROOT:-}" ] && echo "Read from a mounted disk image. The image was not changed by this tool." || echo "Live collection per NIST SP 800-86 sec 3: volatile state (page cache, atimes, process table) is necessarily touched. No target files modified by this tool.")"
 }
 
 # =============================================================================

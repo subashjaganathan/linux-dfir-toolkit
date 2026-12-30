@@ -144,7 +144,7 @@ while [ $# -gt 0 ]; do
             printf '  --with-skipped     With --recollect: also what was left out the first time\n' >&2
             printf '  --disk-image DEV   Afterwards also make a full image of this disk (hours, much space)\n' >&2
             printf '  --timeout N        Per-collector timeout in seconds (default 600; 0=off)\n' >&2
-            printf '  --root DIR         Dead-disk mode: target a mounted image root (env: DFIR_ROOT)\n' >&2
+            printf '  --root DIR         Read a mounted disk image instead of this computer (env: DFIR_ROOT)\n' >&2
             printf '  --sign             GPG-sign the collection manifest (needs gpg + a secret key)\n' >&2
             printf '  --extra-logs LIST  Extra app-log paths/globs outside /var/log (env: DFIR_EXTRA_LOG_PATHS)\n' >&2
             printf '  --no-report        Skip the HTML report and the plain-language summary\n' >&2
@@ -168,6 +168,15 @@ supply_basics "$TOOLS_DIR"
 [ -z "$_BASIC_FROM" ] || log_info "Missing on this computer, taken from the toolkit's BusyBox:${_BASIC_FROM}"
 [ -z "$_BASIC_NONE" ] || log_warn "Missing on this computer:${_BASIC_NONE}. Many files will not be found. Put a static busybox in ${TOOLS_DIR} and start again."
 
+# A mounted disk image: every step below must read the image and never this computer.
+_ARG_ROOT="${_ARG_ROOT:-${DFIR_ROOT:-}}"; unset DFIR_ROOT
+if [ -n "$_ARG_ROOT" ] && [ "$_ARG_ROOT" != / ]; then
+    if [ ! -d "$_ARG_ROOT/etc" ]; then log_error "--root: there is no Linux system in ${_ARG_ROOT} (no folder etc). Nothing was collected."; exit 1; fi
+    DFIR_ROOT=$(cd "$_ARG_ROOT" && pwd -P); export DFIR_ROOT
+    if [ "$_ARG_FULL_MEMORY" = 1 ] || [ "$_ARG_WITH_PCAP" = 1 ] || [ -n "$_ARG_DISK" ]; then log_error "--full-memory, --with-pcap and --disk-image are for a running computer, not for --root. Nothing was collected."; exit 1; fi
+fi
+_IMAGE_STEPS="16,17,18,19,20,22,24,25,28"     # these read only what is below DFIR_ROOT
+
 # --recollect: find out what is missing before anything is written.
 CR_EARLIER=""; CR_OLD=""; CR_MODE="Full"
 if [ -n "$_ARG_RECOLLECT" ]; then
@@ -176,8 +185,8 @@ if [ -n "$_ARG_RECOLLECT" ]; then
         log_error "There is no collection report in ${_ARG_RECOLLECT}. Give the folder of an earlier collection (made with the current version)."; exit 1
     fi
     _old() { awk -F '\t' -v k="#$1" '$1 == k { print $2; exit }' "$CR_OLD"; }
-    if [ "$(_old host)" != "$(hostname 2>/dev/null)" ]; then
-        log_error "That collection is from $(_old host), this computer is $(hostname 2>/dev/null). Run this on the same computer."; exit 1
+    if [ "$(_old host)" != "$(target_host)" ]; then
+        log_error "That collection is from $(_old host), this computer is $(target_host). Run this on the same computer."; exit 1
     fi
     _gaps=$(cr_gaps "$CR_OLD" "$_ARG_WITH_SKIPPED")
     if [ -z "$_gaps" ]; then log_info "Nothing is missing in ${_ARG_RECOLLECT} that can be collected again."; exit 0; fi
@@ -265,14 +274,14 @@ if mkdir -p "$DFIR_OUTPUT/.tmp" 2>/dev/null && [ -w "$DFIR_OUTPUT/.tmp" ]; then
 fi
 export DFIR_CASE DFIR_INV DFIR_OUTPUT
 
-# Dead-disk / mounted-image mode: export DFIR_ROOT for collectors that opt in
-if [ -n "$_ARG_ROOT" ]; then
-    if [ ! -d "$_ARG_ROOT" ]; then
-        log_error "--root path is not a directory: $_ARG_ROOT"
-        exit 1
-    fi
-    export DFIR_ROOT="${_ARG_ROOT%/}"
-    log_warn "DEAD-DISK MODE: targeting mounted image root ${DFIR_ROOT} (filesystem collectors)"
+# Disk image: only the steps that read files, whatever was asked for.
+if [ -n "${DFIR_ROOT:-}" ]; then
+    if [ -n "$_ARG_COLLECTORS" ]; then
+        _ARG_COLLECTORS=$(printf '%s' "$_ARG_COLLECTORS" | tr ',' '\n' | while read -r _n || [ -n "$_n" ]; do case ",$_IMAGE_STEPS," in *",$_n,"*) echo "$_n" ;; esac; done | tr '\n' ',')
+        _ARG_COLLECTORS="${_ARG_COLLECTORS%,}"; [ -n "$_ARG_COLLECTORS" ] || { log_error "None of these collectors can read a disk image. Possible: ${_IMAGE_STEPS}"; exit 1; }
+    else _ARG_COLLECTORS="$_IMAGE_STEPS"; fi
+    CR_MODE="Disk image"
+    log_info "Disk image: reading ${DFIR_ROOT}, nothing from this computer"
 fi
 
 # Extra application-log locations outside /var/log (merged with the standards-
@@ -311,7 +320,7 @@ fi
     printf 'LINUX DFIR TOOLKIT v%s\n' "$TOOLKIT_VERSION"
     printf 'Case Number  : %s\n' "$DFIR_CASE"
     printf 'Investigator : %s\n' "$DFIR_INV"
-    printf 'Hostname     : %s\n' "$(hostname 2>/dev/null)"
+    printf 'Hostname     : %s\n' "$(target_host)"
     printf 'Distro       : %s\n' "$DISTRO_PRETTY"
     printf 'Privilege    : %s\n' "$PRIVILEGE_LABEL"
     [ -z "$_BASIC_FROM" ] || printf 'From BusyBox :%s (not on this computer; busybox sha256 %s)\n' "$_BASIC_FROM" "$(sha256_file "$TOOLS_DIR/busybox")"
@@ -418,6 +427,7 @@ if [ -n "$CR_OLD" ]; then
 fi
 _not_asked() { # NUM: only when the first collection has nothing to say about it
     [ -n "$CR_OLD" ] && return
+    if [ -n "${DFIR_ROOT:-}" ]; then case ",$_IMAGE_STEPS," in *",$1,"*) ;; *) cr_skip "$1" "Only possible on the running computer. This is a disk image." ""; return ;; esac; fi
     cr_skip "$1" "$([ "$CR_MODE" = "Quick first look" ] && echo "Not part of the quick first look." || echo "Not asked for: only the collectors ${_ARG_COLLECTORS} were run.")" "Run a full collection."
 }
 
@@ -642,7 +652,7 @@ if [ "$_ARG_NO_REPORT" = "0" ]; then
     else
         # No usable Python here: list the findings from the log, worst first.
         {
-            printf 'LINUX DFIR TOOLKIT: what needs checking on %s\n\n' "$(hostname 2>/dev/null)"
+            printf 'LINUX DFIR TOOLKIT: what needs checking on %s\n\n' "$(target_host)"
             for _sev in critical high medium low; do
                 grep -aF "[$_sev]" "$_COLLECT_LOG" | grep -aF '[SUSP ]' | sed 's/^[^]]*\] *//'
             done

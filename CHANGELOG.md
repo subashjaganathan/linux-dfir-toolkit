@@ -33,6 +33,10 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 - Temporary files go to the evidence drive, not to `/tmp` of the examined machine.
 - The timeline now runs early, so that the collection does not change the access times it records.
 
+- **Fixed: `--root` for a mounted disk image also collected from the computer it was run on**, mixed into the same
+  folder. Now only the steps that read the image run, and the evidence carries the name of the computer in the image.
+- Fixed: `/etc/os-release` was run as shell code to read the name of the system. It is now read as text.
+
 ## Old numbering
 
 The numbering started again at 1.0 on 30 December 2026 and stays there until the toolkit is complete. The entries below

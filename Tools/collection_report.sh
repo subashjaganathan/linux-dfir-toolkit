@@ -60,7 +60,7 @@ cr_init() {
     CR_HTML="${DFIR_OUTPUT}/COLLECTION_REPORT_${_safe}.html"; CR_JSON="${DFIR_OUTPUT}/Collection_Report_${_safe}.json"
     CR_TSV="$1"; CR_BEGAN=$(iso_timestamp); CR_T0=$(epoch_seconds)
     { printf '#host\t%s\n#case\t%s\n#investigator\t%s\n#started\t%s\n#root\t%s\n#mode\t%s\n#earlier\t%s\n#version\t%s\n#os\t%s\n#tz\t%s\n' \
-        "$(hostname 2>/dev/null | cr_clean)" "$(printf '%s' "$DFIR_CASE" | cr_clean)" "$(printf '%s' "$DFIR_INV" | cr_clean)" "$CR_BEGAN" "${IS_ROOT:-0}" "$CR_MODE" "$(printf '%s' "$CR_EARLIER" | cr_clean)" "$TOOLKIT_VERSION" "$(printf '%s %s' "${DISTRO_PRETTY:-Linux}" "$(uname -r)" | cr_clean)" "$(date '+%Z (UTC%z)')"
+        "$(target_host | cr_clean)" "$(printf '%s' "$DFIR_CASE" | cr_clean)" "$(printf '%s' "$DFIR_INV" | cr_clean)" "$CR_BEGAN" "${IS_ROOT:-0}" "$CR_MODE" "$(printf '%s' "$CR_EARLIER" | cr_clean)" "$TOOLKIT_VERSION" "$(printf '%s %s' "${DISTRO_PRETTY:-Linux}" "$([ -n "${DFIR_ROOT:-}" ] && echo "(disk image)" || uname -r)" | cr_clean)" "$(date '+%Z (UTC%z)')"
       printf '%s\n' "$CR_CATALOG" | while IFS='|' read -r _n _ _name _ _; do
           [ -n "$_n" ] && printf '%s\tNotStarted\t0\t0\t0\t0\t\t\n' "$_n"; done; } > "$CR_TSV"
 }
@@ -168,7 +168,7 @@ cr_gaps() {
 cr_paths() {
     local _f="${DFIR_OUTPUT}/PATHS_${DFIR_CASE}_files.tsv" _l="${DFIR_OUTPUT}/PATHS_${DFIR_CASE}_live.tsv" _o="${CR_HTML%/*}/COLLECTION_PATHS_${CR_HTML##*/COLLECTION_REPORT_}"
     [ -s "$_f" ] || [ -s "$_l" ] || return
-    cat "$_l" "$_f" 2>/dev/null | awk -F '\t' -v o="$_o" -v host="$(hostname 2>/dev/null | cr_clean)" -v cno="$(printf '%s' "$DFIR_CASE" | cr_clean)" -v logs="$(ls "${DFIR_OUTPUT}"/OTHER_LOGS_*.tsv 2>/dev/null | head -n 1 | sed 's#.*/##')" '
+    cat "$_l" "$_f" 2>/dev/null | awk -F '\t' -v o="$_o" -v host="$(target_host | cr_clean)" -v cno="$(printf '%s' "$DFIR_CASE" | cr_clean)" -v logs="$(ls "${DFIR_OUTPUT}"/OTHER_LOGS_*.tsv 2>/dev/null | head -n 1 | sed 's#.*/##')" '
     function h(t) { gsub(/&/, "\\&amp;", t); gsub(/</, "\\&lt;", t); gsub(/>/, "\\&gt;", t); gsub(/"/, "\\&quot;", t); return t }
     function size(k) { k += 0; if (k >= 1048576) return sprintf("%.1f GB", k / 1048576); if (k >= 1024) return sprintf("%.1f MB", k / 1024); return k > 0 ? k " KB" : "" }
     BEGIN { c = split("Failed Partly TooLarge LeftOut Collected Empty NotHere NotAsked Never", order, " "); split("Failed|Partly|Too large|Only listed: passwords or keys|Collected|There, but empty|Not on this computer|Not asked for|Never read", label, "|") }
