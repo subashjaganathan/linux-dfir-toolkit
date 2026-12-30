@@ -4,6 +4,9 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
 ## Unreleased
 
+- The AI assistant sees a fair choice of the evidence: many repeated alerts, or many from one source, no longer push the
+  other findings out. What was left out is counted and named, and answers that cite an unknown finding get a warning.
+- Names, addresses and passwords are also masked inside URL and Base64 text before anything goes to an AI assistant.
 - Collector 23: saves programs, libraries and files that were deleted but are still in use, the state of every
   process (secrets masked) and the output of the system commands that show the live state.
 - Collector 24: keeps the original files behind the findings in one archive. Password hashes and private keys are left
