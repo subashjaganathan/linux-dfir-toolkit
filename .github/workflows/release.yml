@@ -32,6 +32,7 @@ jobs:
           sudo bash test/test_raw_evidence.sh
           sudo bash test/test_options.sh
           sudo bash test/test_collection_report.sh
+          sudo bash test/test_path_list.sh
       - name: Pack
         run: |
           mkdir out
