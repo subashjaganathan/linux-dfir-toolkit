@@ -65,7 +65,7 @@ _read=""; _short=""
 _join() {        # LIMIT FILE...: writes the lines to $_W/lines, sets _got
     local _max="$1" _f _n; shift; _got=""; : > "$_W/all"
     for _f in "$@"; do
-        [ -f "$_f" ] && [ -r "$_f" ] || continue
+        [ -f "$_f" ] && [ -r "$_f" ] && in_image "$_f" || continue
         case "$_f" in *.gz) gzip -dc "$_f" 2>/dev/null ;; *) cat "$_f" 2>/dev/null ;; esac >> "$_W/all"
         _got="${_got:+$_got, }$(_logical "$_f")"
     done
@@ -102,7 +102,7 @@ while IFS=: read -r _u _ _ _ _ _h _; do
     [ -n "$_h" ] && [ "$_h" != "/" ] || continue
     for _hf in .bash_history .zsh_history .ash_history .history .local/share/fish/fish_history; do
         _hp="$(rp "$_h/$_hf")"
-        [ -f "$_hp" ] && [ -r "$_hp" ] || continue
+        [ -f "$_hp" ] && [ -r "$_hp" ] && in_image "$_hp" || continue
         _read="${_read}$_h/$_hf; "
         tail -n 20000 "$_hp" 2>/dev/null | tr -d '\000' | _events -v what=history -v user="$_u" -v source="history $_h/$_hf" -f "$_LE" >> "$_W/events"
     done

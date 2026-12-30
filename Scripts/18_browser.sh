@@ -73,7 +73,7 @@ _profiles=0
 # Preserve a single artifact file into the evidence tree (hashed, logical path).
 _preserve() {
     _src="$1"
-    [ -f "$_src" ] && [ -r "$_src" ] || return 1
+    [ -f "$_src" ] && [ -r "$_src" ] && in_image "$_src" || return 1
     _logical="$_src"
     [ -n "${DFIR_ROOT:-}" ] && _logical="${_src#"$DFIR_ROOT"}"
     _dest="${_BR_DIR}${_logical}"

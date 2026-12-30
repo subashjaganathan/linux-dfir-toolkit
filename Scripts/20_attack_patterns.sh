@@ -62,7 +62,7 @@ while IFS=: read -r _u _ _ _ _ _h _; do
     [ -n "$_h" ] && [ "$_h" != "/" ] || continue
     for _hf in .bash_history .zsh_history .ash_history .history .local/share/fish/fish_history; do
         _hp="$(rp "$_h/$_hf")"
-        [ -f "$_hp" ] && [ -r "$_hp" ] || continue
+        [ -f "$_hp" ] && [ -r "$_hp" ] && in_image "$_hp" || continue
         tail -n 20000 "$_hp" 2>/dev/null | tr -d '\000' | awk -v u="$_u" -v s="history $_h/$_hf" '
             BEGIN { OFS = "\t" }
             /^#[0-9]+$/ { t = substr($0, 2); next }
@@ -75,7 +75,7 @@ done < "$(rp /etc/passwd)" 2>/dev/null
 
 # sudo: "... sudo: anna : TTY=pts/0 ; PWD=/ ; USER=root ; COMMAND=/usr/bin/cat /etc/shadow"
 _auth=""
-for _a in /var/log/auth.log /var/log/secure; do [ -r "$(rp "$_a")" ] && _auth="$(rp "$_a")" && break; done
+for _a in /var/log/auth.log /var/log/secure; do [ -r "$(rp "$_a")" ] && in_image "$(rp "$_a")" && _auth="$(rp "$_a")" && break; done
 if [ -n "$_auth" ]; then grep -a 'COMMAND=' "$_auth" 2>/dev/null | tail -n 5000 > "$_W/sudo"
 elif [ -z "${DFIR_ROOT:-}" ] && cmd_available journalctl; then journalctl _COMM=sudo -o short-iso --no-pager -n 5000 2>/dev/null | grep 'COMMAND=' > "$_W/sudo"
 else : > "$_W/sudo"; fi

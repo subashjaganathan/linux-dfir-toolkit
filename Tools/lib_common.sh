@@ -79,7 +79,7 @@ detect_distro() {
     # /etc/os-release is the modern standard (systemd project)
     # Read as text, never run: on an examined computer or image the file belongs to the attacker.
     local _osr="${DFIR_ROOT:-}/etc/os-release" _k _v
-    if [ -f "$_osr" ]; then
+    if [ -f "$_osr" ] && in_image "$_osr"; then
         while IFS='=' read -r _k _v; do
             _v=$(printf '%s' "$_v" | tr -d "\"'\r" | cut -c1-200); [ -n "$_v" ] || continue
             case "$_k" in NAME) DISTRO_NAME="$_v" ;; VERSION_ID) DISTRO_VERSION="$_v" ;; ID) DISTRO_ID="$_v" ;; PRETTY_NAME) DISTRO_PRETTY="$_v" ;; esac
@@ -213,8 +213,14 @@ require_cmd() {
 target_host() {
     local _h
     if [ -z "${DFIR_ROOT:-}" ]; then hostname 2>/dev/null || echo unknown; return; fi
-    _h=$(head -n 1 "${DFIR_ROOT}/etc/hostname" 2>/dev/null | tr -cd 'A-Za-z0-9._-' | cut -c1-200)
+    _h=$(in_image "${DFIR_ROOT}/etc/hostname" && head -n 1 "${DFIR_ROOT}/etc/hostname" 2>/dev/null | tr -cd 'A-Za-z0-9._-' | cut -c1-200)
     echo "${_h:-unknown (disk image)}"
+}
+# A link inside a disk image can point to a file of this computer. Such a file is not evidence.
+in_image() {
+    [ -n "${DFIR_ROOT:-}" ] || return 0
+    case "$(readlink -f "$1" 2>/dev/null)" in "${DFIR_ROOT%/}"/*) return 0 ;; esac
+    return 1
 }
 rp() {
     local _r="${DFIR_ROOT:-}"

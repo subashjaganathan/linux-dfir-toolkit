@@ -34,7 +34,8 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 - The timeline now runs early, so that the collection does not change the access times it records.
 
 - **Fixed: `--root` for a mounted disk image also collected from the computer it was run on**, mixed into the same
-  folder. Now only the steps that read the image run, and the evidence carries the name of the computer in the image.
+  folder. Now only the steps that read the image run, links that lead out of the image are not followed, and the
+  evidence carries the name of the computer in the image.
 - Fixed: `/etc/os-release` was run as shell code to read the name of the system. It is now read as text.
 
 ## Old numbering

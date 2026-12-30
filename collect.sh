@@ -173,6 +173,7 @@ _ARG_ROOT="${_ARG_ROOT:-${DFIR_ROOT:-}}"; unset DFIR_ROOT
 if [ -n "$_ARG_ROOT" ] && [ "$_ARG_ROOT" != / ]; then
     if [ ! -d "$_ARG_ROOT/etc" ]; then log_error "--root: there is no Linux system in ${_ARG_ROOT} (no folder etc). Nothing was collected."; exit 1; fi
     DFIR_ROOT=$(cd "$_ARG_ROOT" && pwd -P); export DFIR_ROOT
+    if ! in_image "$DFIR_ROOT/etc/passwd" && [ -e "$DFIR_ROOT/etc/passwd" ]; then log_error "--root: the account list of the image is a link to a file outside of it. Nothing was collected."; exit 1; fi
     if [ "$_ARG_FULL_MEMORY" = 1 ] || [ "$_ARG_WITH_PCAP" = 1 ] || [ -n "$_ARG_DISK" ]; then log_error "--full-memory, --with-pcap and --disk-image are for a running computer, not for --root. Nothing was collected."; exit 1; fi
 fi
 _IMAGE_STEPS="16,17,18,19,20,22,24,25,28"     # these read only what is below DFIR_ROOT
