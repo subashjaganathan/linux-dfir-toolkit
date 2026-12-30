@@ -10,8 +10,8 @@ st() { awk -F '\t' -v n="$2" '$1 == n { print $2 }' "$1"/COLLECTION_ITEMS_*.tsv;
 mkdir "$W/kit"; cp -r "$SRC"/. "$W/kit/"; rm -rf "$W/kit/.git"; cd "$W/kit" || exit 1
 
 # The order of volatility (NIST SP 800-86 5.2.1.3, RFC 3227 2.1)
-order=$(sed -n '/^ALL_COLLECTORS="/,/^"/p' collect.sh | sed -n 's/^\([0-9][0-9]\):.*/\1/p' | head -6 | tr '\n' ' ')
-is "what disappears first is taken first" "02 21 00 03 23 26 " "$order"
+order=$(sed -n '/^ALL_COLLECTORS="/,/^"/p' collect.sh | sed -n 's/^\([0-9][0-9]\):.*/\1/p' | head -7 | tr '\n' ' ')
+is "what disappears first is taken first" "02 21 00 03 23 27 26 " "$order"
 n=$(sed -n '/^ALL_COLLECTORS="/,/^"/p' collect.sh | grep -c '^[0-9][0-9]:')
 is "every collector is in the report's list (and memory, traffic, image)" $((n + 3)) "$( (. Tools/collection_report.sh; printf '%s\n' "$CR_CATALOG" | grep -c '|') )"
 

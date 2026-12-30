@@ -7,7 +7,7 @@
 #
 # Usage:
 #   ./collect.sh [--case CASE_ID] [--investigator NAME] [--output DIR]
-#                [--profile triage|full] [--collectors 01,02,03]
+#                [--profile triage|full|everything] [--collectors 01,02,03]
 #                [--archive] [--encrypt-to CERT.pem] [--debug] [--no-report]
 #
 # Env vars: DFIR_CASE, DFIR_INV, DFIR_OUTPUT
@@ -80,6 +80,7 @@ _ARG_ROOT=""              # mounted-image root prefix for dead-disk triage
 _ARG_SIGN=0               # GPG-sign the collection manifest
 _ARG_RECOLLECT=""         # an earlier evidence folder: collect only what is missing there
 _ARG_WITH_SKIPPED=0
+_ARG_SEAL=0               # also collect files with passwords, into one encrypted file
 _ARG_DISK=""              # disk to image after everything else
 _ARG_EXTRA_LOGS=""        # extra application-log paths/globs outside /var/log
 
@@ -118,6 +119,7 @@ while [ $# -gt 0 ]; do
                              shift; [ $# -gt 0 ] && shift ;;
         --recollect=*)       _ARG_RECOLLECT="${1#*=}"; shift ;;
         --with-skipped)      _ARG_WITH_SKIPPED=1;    shift   ;;
+        --seal-sensitive)    _ARG_SEAL=1;            shift   ;;
         --disk-image)        _ARG_DISK="${2:-}"; [ -n "$_ARG_DISK" ] || _ARG_DISK="(missing)"
                              shift; [ $# -gt 0 ] && shift ;;
         --disk-image=*)      _ARG_DISK="${1#*=}";    shift   ;;
@@ -128,7 +130,10 @@ while [ $# -gt 0 ]; do
             printf '  --investigator N   Investigator name (env: DFIR_INV)\n' >&2
             printf '  --output DIR       Evidence output directory (env: DFIR_OUTPUT)\n' >&2
             printf '  --collectors LIST  Comma-separated list e.g. 00,01,02\n' >&2
-            printf '  --profile NAME     triage (volatile state, persistence, logs) or full (default)\n' >&2
+            printf '  --profile NAME     triage (volatile state, persistence, logs, priority 1 of the path list),\n' >&2
+            printf '                     full (default) or everything (also the large, slow places)\n' >&2
+            printf '  --seal-sensitive   Also collect files with passwords and keys, into one encrypted file\n' >&2
+            printf '                     (asks for a password; needs written permission)\n' >&2
             printf '  --full-memory      Capture full RAM image (needs root; put avml in Tools/)\n' >&2
             printf '  --with-pcap        Run timed packet capture (blocks; needs root)\n' >&2
             printf '  --pcap-duration N  Packet capture seconds (default 60)\n' >&2
@@ -157,6 +162,11 @@ while [ $# -gt 0 ]; do
 done
 
 print_banner
+
+supply_basics "$TOOLS_DIR"
+[ -z "$_BASIC_TMP" ] || trap 'rm -rf "$_BASIC_TMP"' EXIT
+[ -z "$_BASIC_FROM" ] || log_info "Missing on this computer, taken from the toolkit's BusyBox:${_BASIC_FROM}"
+[ -z "$_BASIC_NONE" ] || log_warn "Missing on this computer:${_BASIC_NONE}. Many files will not be found. Put a static busybox in ${TOOLS_DIR} and start again."
 
 # --recollect: find out what is missing before anything is written.
 CR_EARLIER=""; CR_OLD=""; CR_MODE="Full"
@@ -195,16 +205,37 @@ fi
 
 # --profile picks a preset collector list. An explicit --collectors list wins.
 case "$_ARG_PROFILE" in
-    ""|full) ;;
+    ""|full) DFIR_PRIORITY=2 ;;
+    everything) DFIR_PRIORITY=3; [ -n "$_ARG_COLLECTORS" ] || CR_MODE="Everything" ;;
     triage)
+        DFIR_PRIORITY=1
         if [ -n "$_ARG_COLLECTORS" ]; then
             log_warn "--profile triage ignored: --collectors was given"
         else
-            _ARG_COLLECTORS="00,01,02,03,04,05,06,14,19,23,26"; CR_MODE="Quick first look"
+            _ARG_COLLECTORS="00,01,02,03,04,05,06,14,19,23,26,27,28"; CR_MODE="Quick first look"
         fi ;;
-    *)  log_error "Unknown profile '${_ARG_PROFILE}' (use triage or full). Nothing was collected."
+    *)  log_error "Unknown profile '${_ARG_PROFILE}' (use triage, full or everything). Nothing was collected."
         exit 1 ;;
 esac
+# Collecting again: of the path list only the lines with a gap, with the priority of the first time.
+unset DFIR_PATHS_AGAIN
+if [ -n "$CR_EARLIER" ]; then
+    _p=$(cat "$CR_EARLIER"/PATHS_*.tsv 2>/dev/null | awk -F '\t' '$3 != "NotAsked" && $3 != "Never" && $2 > m { m = $2 } END { if (m) print m }')
+    if [ -n "$_p" ]; then
+        DFIR_PRIORITY="$_p"; DFIR_PATHS_AGAIN=$(mktemp) && cat "$CR_EARLIER"/PATHS_*.tsv > "$DFIR_PATHS_AGAIN" && export DFIR_PATHS_AGAIN
+    fi
+fi
+export DFIR_PRIORITY
+
+if [ "$_ARG_SEAL" = 1 ] && [ -z "${DFIR_SECRETS_PASSWORD:-}" ]; then
+    printf 'Password for the encrypted file (12 characters or more): ' >&2; read -rs DFIR_SECRETS_PASSWORD; printf '\nThe same password again: ' >&2; read -rs _again; printf '\n' >&2
+    if [ "$DFIR_SECRETS_PASSWORD" != "$_again" ]; then log_error "The two passwords differ. Nothing was collected."; exit 1; fi
+    unset _again
+fi
+if [ -n "${DFIR_SECRETS_PASSWORD:-}" ]; then
+    if [ "${#DFIR_SECRETS_PASSWORD}" -lt 12 ]; then log_error "The password for the encrypted file needs 12 characters or more. Nothing was collected."; exit 1; fi
+fi
+_SECRETS_PW="${DFIR_SECRETS_PASSWORD:-}"; unset DFIR_SECRETS_PASSWORD     # only collector 28 gets it
 
 # Check the certificate before collecting: finding out afterwards that the evidence
 # cannot be encrypted would leave it in the clear on the target.
@@ -270,7 +301,7 @@ fi
 _COLLECTION_START=$(iso_timestamp)
 DFIR_STARTED=$(epoch_seconds); export DFIR_STARTED
 _MANIFEST="${DFIR_OUTPUT}/COLLECTION_MANIFEST_${DFIR_CASE}.txt"
-_COLLECT_LOG="${_MANIFEST%.txt}.log"
+_COLLECT_LOG="${_MANIFEST%.txt}.log"; : > "$_COLLECT_LOG" 2>/dev/null
 if ! : > "$_MANIFEST"; then
     log_error "Cannot write to ${DFIR_OUTPUT}. Nothing was collected."
     exit 1
@@ -282,6 +313,8 @@ fi
     printf 'Hostname     : %s\n' "$(hostname 2>/dev/null)"
     printf 'Distro       : %s\n' "$DISTRO_PRETTY"
     printf 'Privilege    : %s\n' "$PRIVILEGE_LABEL"
+    [ -z "$_BASIC_FROM" ] || printf 'From BusyBox :%s (not on this computer; busybox sha256 %s)\n' "$_BASIC_FROM" "$(sha256_file "$TOOLS_DIR/busybox")"
+    [ -z "$_BASIC_NONE" ] || printf 'Missing      :%s\n' "$_BASIC_NONE"
     printf 'Started      : %s\n' "$_COLLECTION_START"
     printf 'Output Dir   : %s\n' "$DFIR_OUTPUT"
     printf 'Time Zone    : UTC (all timestamps)\n'
@@ -326,6 +359,7 @@ ALL_COLLECTORS="
 00:00_memory.sh:Volatile memory stats RWX maps deleted-open files RAM capture
 03:03_processes.sh:Running processes deleted binaries memory maps
 23:23_live_files.sh:Deleted programs and files still in use raw process data command output
+27:27_path_live.sh:Live paths of your own list from proc and sys
 26:26_temp_files.sh:Temporary folders and other folders that exist only in memory
 01:01_system_info.sh:System information kernel distro uptime mounts env sysctl
 17:17_timeline.sh:MACB bodyfile filesystem timeline timestomping detection
@@ -347,6 +381,7 @@ ALL_COLLECTORS="
 20:20_attack_patterns.sh:Password theft lateral movement data theft encryption signs with times
 22:22_log_rules.sh:Community attack rules on audit log sign-in log system log histories processes
 24:24_raw_files.sh:Original files etc units cron histories trash temporary folders packages
+28:28_path_list.sh:Every path of your own list by priority
 "
 # Packet capture (13) is opt-in only via --with-pcap (it blocks for the
 # capture duration), so it is NOT in the default volatility-ordered registry.
@@ -418,18 +453,27 @@ while IFS=: read -r _num _script _desc; do
         _extra_args="--full-memory"
     fi
 
+    # The path list can be long. It has limits of its own for each path.
+    _limit="${_ARG_TIMEOUT:-0}"
+    if [ "$_num" = 28 ]; then
+        [ "$_limit" -gt 0 ] 2>/dev/null && [ "$_limit" -lt 5400 ] && _limit=5400
+        [ -n "$_SECRETS_PW" ] && { DFIR_SECRETS_PASSWORD="$_SECRETS_PW"; export DFIR_SECRETS_PASSWORD; }
+    else unset DFIR_SECRETS_PASSWORD; fi
+
     # Run collector; capture only stdout (the output file path).
     # Stderr (log messages AND shell errors) is kept in the collection log, so a
     # collector that dies leaves its reason in the evidence folder.
     cr_begin
     printf '\n===== COLLECTOR %s: %s =====\n' "$_num" "$_desc" >> "$_COLLECT_LOG"
+    # Without these programs a step finds nothing and would look complete.
+    for _t in $_BASIC_NONE; do grep -qE "(^|[^A-Za-z_])$_t " "$_script_path" 2>/dev/null && printf '[WARN ] Missing program: %s. This step may have found nothing because of that.\n' "$_t" >> "$_COLLECT_LOG"; done
     # </dev/null matters: this loop reads its list from standard input. A program such as
     # ausearch that also reads standard input would swallow the collectors still to come.
     # Subshell isolation: exit/set -e inside a collector cannot kill this runner.
     # A per-collector timeout prevents one slow/hung collector (e.g. a full-disk
     # scan on a huge filesystem) from stalling the entire collection.
-    if [ "${_ARG_TIMEOUT:-0}" -gt 0 ] 2>/dev/null && cmd_available timeout; then
-        _out_file=$(timeout "${_ARG_TIMEOUT}" bash "$_script_path" \
+    if [ "$_limit" -gt 0 ] 2>/dev/null && cmd_available timeout; then
+        _out_file=$(timeout "$_limit" bash "$_script_path" \
             --case "$DFIR_CASE" \
             --investigator "$DFIR_INV" \
             --output "$DFIR_OUTPUT" \
@@ -437,9 +481,9 @@ while IFS=: read -r _num _script _desc; do
             ${DFIR_DEBUG:+--debug} </dev/null 2>>"$_COLLECT_LOG")
         _col_exit=$?
         if [ "$_col_exit" -eq 124 ] || [ "$_col_exit" -eq 137 ]; then
-            log_error "  [TIMEOUT] Collector ${_num} exceeded ${_ARG_TIMEOUT}s and was terminated"
-            printf 'COLLECTOR %s: TIMEOUT (>%ss)\n' "$_num" "$_ARG_TIMEOUT" >> "$_MANIFEST"
-            cr_finish "$_num" timeout "" "$_ARG_TIMEOUT" "$_try"
+            log_error "  [TIMEOUT] Collector ${_num} exceeded ${_limit}s and was terminated"
+            printf 'COLLECTOR %s: TIMEOUT (>%ss)\n' "$_num" "$_limit" >> "$_MANIFEST"
+            cr_finish "$_num" timeout "" "$_limit" "$_try"
             _FAILED=$((_FAILED + 1))
             break
         fi

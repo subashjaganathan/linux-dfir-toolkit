@@ -31,7 +31,7 @@ check "--collectors overrides the profile" 'grep -q "1 passed" "$T/log"'
 
 run --output "$T/e" --profile triage
 check "no temporary folder is left in the evidence" '[ -z "$(find "$T" -name .tmp)" ]'
-check "triage runs its 11 collectors" 'grep -Eq "11 passed \| 0 failed" "$T/log"'
+check "triage runs its 13 collectors" 'grep -Eq "13 passed \| 0 failed" "$T/log"'
 # A slash in the case number once made every collector fail, silently.
 run --output "$T/f" --collectors 01,04 --case "2026/014 x"; code=$?
 check "case number with a slash: everything collected" '[ $code -eq 0 ] && grep -q "2 passed | 0 failed" "$T/log" && [ -s "$T/f/COLLECTION_MANIFEST_2026_014_x.txt" ]'
@@ -55,5 +55,17 @@ echo c > "$R/opt/x/tool"; touch -d "2 years ago" "$R/opt/x/tool"
 check "a program with a set-back date is reported" '[ "$(tl 2)" = 1 ]'
 sym() { . Tools/signatures.conf; printf '%s\n' "$1" | grep -ciE "$SIG_ROOTKIT_SYMBOLS"; }
 check "a normal virtualization kernel symbol is not a rootkit" '[ "$(sym is_vmware_backdoor_pmc)" = 0 ] && [ "$(sym diamorphine_init)" = 1 ] && [ "$(sym backdoor_shell)" = 1 ]'
+# A computer without find and xargs: small system, or an attacker removed them.
+mkdir "$T/few"; for p in /usr/local/bin /bin /sbin /usr/sbin /usr/bin; do ln -sf "$p"/* "$T/few/" 2>/dev/null; done; rm -f "$T"/few/{find,xargs,busybox} "$T"/few/python3*
+rm -rf "$T/kit"; mkdir "$T/kit"; cp -r Scripts Tools collect.sh "$T/kit/"; rm -f "$T/kit/Tools/busybox"
+printf 'T1\t1\tcopy\t-\t-\t/etc/hostname\tname\t-\n' > "$T/list.tsv"
+few() { PATH="$T/few" DFIR_PATH_LIST="$T/list.tsv" bash "$T/kit/collect.sh" --case M --investigator ci --no-report --output "$1" --collectors 28 > "$1.log" 2>&1; }
+few "$T/m"; code=$?
+check "a missing find is said aloud, never shown as empty" '[ $code -eq 2 ] && grep -q "Missing on this computer: find xargs" "$T/m.log" && ! grep -rq "Empty" "$T"/m/PATHS_M_files.tsv 2>/dev/null'
+if bb=$(command -v busybox) && "$bb" --list 2>/dev/null | grep -qx find && ! ldd "$bb" > /dev/null 2>&1; then
+    cp "$bb" "$T/kit/Tools/busybox"; few "$T/n"; code=$?
+    check "with BusyBox in the Tools folder it works" '[ $code -eq 0 ] && grep -q "^T1.1.Collected" "$T"/n/PATHS_M_files.tsv && grep -q "From BusyBox : find xargs" "$T"/n/COLLECTION_MANIFEST_M.txt'
+    check "... and leaves nothing behind" '! ls -d /dev/shm/dfir_basic.* /run/dfir_basic.* > /dev/null 2>&1'
+fi
 [ "$fail" = 0 ] || tail -n 40 "$T/log"
 exit "$fail"

@@ -24,11 +24,13 @@ RAM|Memory|Copy of the memory (RAM)|Everything that was running, also what never
 13|Network|Live network traffic|A short recording of the traffic|R
 03|Running programs|Running programs|Programs, their files and memory maps|R
 23|Running programs|Files of running programs|Deleted programs that still run, raw process data|R
+27|Running programs|Live paths of your list|The /proc and /sys lines of the path list|R
 26|Files|Temporary folders|/tmp, /dev/shm and others that a restart can empty|R
 17|Files|File timeline|Times of all files|R
 25|Files|Deleted files|From the journal of the file system|R
 07|Files|Unusual files|SUID, writable by all, recently changed, without owner|R
 24|Files|Original files behind the evidence|Settings, tasks, histories, trash, temporary folders|R
+28|Files|Paths of your list|Every path of the path list, by priority|R
 19|Files|Known attack places|Hooks, tunnels, remote-control tools, USB history|R
 04|Accounts|Users and logins|Accounts, sudo rights, login history|R
 09|Accounts|Keys and logins on the disk|SSH keys and cloud logins (names, no secrets)|R
@@ -90,6 +92,7 @@ cr_meaning() {
     line !~ /\[(WARN |ERROR|SKIP )\]/ { next }
     { sub(/^.*\[(WARN |ERROR|SKIP )\][ ]*/, "", line); l = tolower(line) }
     l ~ /full memory capture|avml|lime|kcore|unknown argument|find -printf|lsblk not available/ { next }
+    l ~ /there is no path list/              { say("here", "There is no path list in the Paths folder of the toolkit.", ""); next }
     l ~ /auditd not present/                 { say("here", "The audit system (auditd) is not installed.", ""); next }
     l ~ /docker not available/               { docker = 1; next }
     l ~ /podman not available/               { podman = 1; next }
@@ -98,6 +101,7 @@ cr_meaning() {
     l ~ /systemd not available/              { say("info", "This computer does not use systemd. The older start scripts were read.", ""); next }
     l ~ /no auth log found/                  { say("part", "There is no sign-in log on this computer. It may be sent elsewhere, or it was deleted.", "Nothing to collect again. Ask where the logs are sent."); next }
     l ~ /sysctl not available/               { say("info", "The program sysctl is missing, so kernel settings were not listed.", ""); next }
+    l ~ /missing program: /                  { say("part", line, "Put a static busybox in the Tools folder of the toolkit (the USB kit has one) and collect this item again."); next }
     l ~ /tar not available/                  { say("part", "The program tar is missing, so the logs were listed but not packed.", again); next }
     l ~ /truncated|hit cap|reached cap/      { say("part", line, "Raise the limit named here and collect this item again."); next }
     l ~ /snapshot only|only the connection snapshot/ { say("fail", (l ~ /requires root/ ? "Recording traffic needs root." : "There is no program to record traffic (tcpdump, dumpcap or tshark)."), (l ~ /requires root/ ? rootfix : "Install tcpdump only if you may change this computer.")); next }
@@ -115,7 +119,7 @@ cr_finish() {
     _sec=$(tail -c "+$((CR_L0 + 1))" "$_COLLECT_LOG" 2>/dev/null | cr_clean)
     _why=$(printf '%s\n' "$_sec" | cr_meaning)
     if [ "$_x" = timeout ]; then
-        _why="$(cr_reason fail "It took longer than ${_ARG_TIMEOUT} seconds and was stopped." "Collect this item again with a longer limit, for example --timeout 3600.")
+        _why="$(cr_reason fail "It took longer than ${_s} seconds and was stopped." "Collect this item again with a longer limit, for example --timeout 3600.")
 $_why"
     elif [ "$_x" != 0 ] || [ -z "$_out" ] || [ ! -s "$_out" ]; then
         case "$_why" in *fail"$(printf '\037')"*) ;; *)
@@ -160,7 +164,31 @@ cr_gaps() {
         $2 == "Partly" { n = split($8, r, "\036"); for (i = 1; i <= n; i++) { split(r[i], p, "\037"); if (p[1] == "part" && p[3] != "" && p[3] !~ /^Nothing to collect again/) { print $1; next } } }' "$1"
 }
 
+# One page with every line of the path list and what became of it. Prints "file | total | summary".
+cr_paths() {
+    local _f="${DFIR_OUTPUT}/PATHS_${DFIR_CASE}_files.tsv" _l="${DFIR_OUTPUT}/PATHS_${DFIR_CASE}_live.tsv" _o="${CR_HTML%/*}/COLLECTION_PATHS_${CR_HTML##*/COLLECTION_REPORT_}"
+    [ -s "$_f" ] || [ -s "$_l" ] || return
+    cat "$_l" "$_f" 2>/dev/null | awk -F '\t' -v o="$_o" -v host="$(hostname 2>/dev/null | cr_clean)" -v cno="$(printf '%s' "$DFIR_CASE" | cr_clean)" -v logs="$(ls "${DFIR_OUTPUT}"/OTHER_LOGS_*.tsv 2>/dev/null | head -n 1 | sed 's#.*/##')" '
+    function h(t) { gsub(/&/, "\\&amp;", t); gsub(/</, "\\&lt;", t); gsub(/>/, "\\&gt;", t); gsub(/"/, "\\&quot;", t); return t }
+    function size(k) { k += 0; if (k >= 1048576) return sprintf("%.1f GB", k / 1048576); if (k >= 1024) return sprintf("%.1f MB", k / 1024); return k > 0 ? k " KB" : "" }
+    BEGIN { c = split("Failed Partly TooLarge LeftOut Collected Empty NotHere NotAsked Never", order, " "); split("Failed|Partly|Too large|Only listed: passwords or keys|Collected|There, but empty|Not on this computer|Not asked for|Never read", label, "|") }
+    { n[$3]++; total++; rows[$3] = rows[$3] "<tr><td>" h($1) "</td><td>" h($2) "</td><td class=\"p\">" h($7) "</td><td>" h($8) "</td><td class=\"r\">" ($4 + $6 ? $4 + $6 : "") "</td><td class=\"r\">" size($5) "</td><td class=\"m\">" h($9) "</td></tr>\n" }
+    END {
+        print "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src \047none\047; style-src \047unsafe-inline\047\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Every path on the list - " h(host) "</title><style>" > o
+        print "*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#1b2430;font:14px/1.45 \047Segoe UI\047,system-ui,sans-serif}main{max-width:1280px;margin:0 auto;padding:28px 24px 60px}h1{font-size:26px;margin:0}p{margin:0 0 6px}.m{color:#5b6777}" > o
+        print "details{background:#fff;border:1px solid #dbe1e9;border-radius:8px;margin:10px 0}summary{cursor:pointer;padding:12px 16px;font-size:16px;font-weight:600}summary span{color:#5b6777;font-weight:400}" > o
+        print "table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{text-align:left;vertical-align:top;padding:6px 12px;border-top:1px solid #e8ecf1;overflow-wrap:anywhere}th{background:#eef2f6;font-size:13px}td.r,th.r{text-align:right}td.p{font:13px Consolas,monospace}</style></head>" > o
+        print "<body><main><h1>Every path on the list</h1><p class=\"m\">" h(host) ", case " h(cno) ". " total " paths.</p><p class=\"m\">\"Not on this computer\" means that nothing exists at this path. It does not say why: the program may never have been there, or somebody removed it.</p>" > o
+        for (i = 1; i <= c; i++) if (n[order[i]]) {
+            print "<details" (i <= 4 ? " open" : "") "><summary>" label[i] " <span>" n[order[i]] "</span></summary><table><colgroup><col style=\"width:70px\"><col style=\"width:44px\"><col style=\"width:38%\"><col style=\"width:16%\"><col style=\"width:64px\"><col style=\"width:84px\"><col></colgroup><tr><th>ID</th><th>Pr.</th><th>Path</th><th>What</th><th class=\"r\">Files</th><th class=\"r\">Size</th><th>Note</th></tr>" rows[order[i]] "</table></details>" > o
+            s = s (s == "" ? "" : ", ") "<b>" n[order[i]] "</b> " tolower(substr(label[i], 1, 1)) substr(label[i], 2) }
+        if (logs != "") print "<p class=\"m\">Logs that are on no list are named with size and date in " h(logs) ".</p>" > o
+        print "</main></body></html>" > o
+        m = split(o, a, "/"); print "<h2>Path list</h2><div class=\"box\"><p>" total " paths were on the list: " s ".</p><p>Each path with its reason: <a href=\"" h(a[m]) "\">" h(a[m]) "</a></p></div>" }'
+}
+
 cr_write() {
+    CR_PATHS=$(cr_paths); export CR_PATHS
     CR_CATALOG="$CR_CATALOG" CR_DIR="$DFIR_OUTPUT" awk -F '\t' -v html="$CR_HTML" -v json="$CR_JSON" -v secs="$(( $(epoch_seconds) - CR_T0 ))" -v now="$(iso_timestamp)" '
     function h(t) { gsub(/&/, "\\&amp;", t); gsub(/</, "\\&lt;", t); gsub(/>/, "\\&gt;", t); gsub(/"/, "\\&quot;", t); gsub(/\047/, "\\&#39;", t); return t }
     function j(t) { gsub(/\\/, "\\\\", t); gsub(/"/, "\\\"", t); return "\"" t "\"" }
@@ -172,7 +200,7 @@ cr_write() {
         c = split("Collected Partly Failed NotStarted Skipped NotHere", order, " ")
         label["Collected"] = "Collected"; label["Partly"] = "Partly"; label["Failed"] = "Failed"; label["NotStarted"] = "Not started"; label["Skipped"] = "Skipped"; label["NotHere"] = "Not on this computer"
         # The order of volatility: what disappears first is taken first. All others are on the disk (5).
-        stage["02"] = stage["21"] = 1; stage["RAM"] = stage["00"] = 2; stage["03"] = stage["23"] = 3; stage["26"] = stage["01"] = 4; stage["13"] = 6; stage["DISK"] = 7
+        stage["02"] = stage["21"] = 1; stage["RAM"] = stage["00"] = 2; stage["03"] = stage["23"] = stage["27"] = 3; stage["26"] = stage["01"] = 4; stage["13"] = 6; stage["DISK"] = 7
         split("Connections, sessions, neighbours and routes|Memory|Running programs and their files|Temporary folders, system state|Disk: files, logs, accounts, deleted files|Recording of live traffic (looks forward in time)|Full image of the disk", sname, "|")
         m = split(ENVIRON["CR_CATALOG"], cat, "\n")
         for (i = 1; i <= m; i++) if (split(cat[i], f, "|") >= 4) { ids[++items] = f[1]; group[f[1]] = f[2]; name[f[1]] = f[3]; what[f[1]] = f[4]; if (!(f[2] in gseen)) { gseen[f[2]] = 1; groups[++ng] = f[2] } }
@@ -220,6 +248,7 @@ cr_write() {
                 f2 = fixes(x); if (x != "DISK" && (st[x] == "NotStarted" || (f2 != "" && f2 !~ /^<p>Nothing to collect again/))) gap++
                 print "<tr><td><b>" h(name[x]) "</b><p class=\"m\">" h(what[x]) "</p></td><td>" tag(st[x]) (tries[x] > 1 ? "<p class=\"m\">tried " tries[x] " times</p>" : "") "</td><td>" (st[x] == "NotStarted" ? "<p>The collection stopped before it reached this item.</p>" : why(x, "fail part")) "</td><td>" f2 "</td></tr>" > o }
             print "</table>" > o }
+        if (ENVIRON["CR_PATHS"] != "") print ENVIRON["CR_PATHS"] > o
         if (gap) print "<h2>Collect the missing items again</h2><div class=\"box\"><p>Fix the cause first. Then run this on the same computer. It collects only the missing items into a new folder; this folder stays as it is.</p><p><code>sudo ./collect.sh --recollect \047" h(ENVIRON["CR_DIR"]) "\047</code></p><p class=\"m\">With the USB kit: start it again and choose option 4.</p></div>" > o
         print "<h2>Order of collection</h2><p class=\"m\">What disappears first was taken first, as NIST SP 800-86 (5.2.1.3) and RFC 3227 (2.1) advise.</p><table><tr><th class=\"r\">Step</th><th>What</th><th class=\"r\">Items run</th><th>Began (UTC)</th></tr>" > o
         for (g = 1; g <= 7; g++) { cnt = 0; t = ""

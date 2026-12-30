@@ -8,6 +8,12 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
   collected or not, the reason, and what to do. A failed collector is tried a second time by itself.
 - **New: `--recollect DIR`** collects only what is missing, into a new folder. The first evidence is not touched. Works
   after an interrupted run too.
+- **New: your own path list.** Put a list of places with priorities in `Paths/` and every line gets a result: collected,
+  not on this computer, or why not. `--profile triage` takes priority 1, a normal run 1 and 2, `--profile everything`
+  also 3. `/proc` and `/sys` are read early with a time limit (collector 27), files later (28). Program folders are
+  compared with their packages, and only what differs is copied. Log folders set in rsyslog, auditd, Apache, nginx,
+  MySQL, PostgreSQL and Docker are found too. See [Paths/README.md](Paths/README.md).
+- Files with passwords and keys are only listed. With `--seal-sensitive` they go into one encrypted file.
 - New option `--disk-image` makes a full image of a disk at the end of the collection.
 - **The order now follows NIST SP 800-86 and RFC 3227**: connections and sessions, which take seconds, are saved before
   the memory copy, which takes minutes. The new collector 26 copies `/tmp`, `/dev/shm` and other folders that exist only

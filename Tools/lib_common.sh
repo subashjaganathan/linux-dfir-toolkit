@@ -170,6 +170,30 @@ check_privilege() {
 # =============================================================================
 cmd_available() { command -v "$1" >/dev/null 2>&1; }
 
+# Small systems lack basic programs such as find, and an attacker can remove them. What is missing
+# comes from a static BusyBox in the toolkit's Tools folder, if there is one. The programs of this
+# computer stay first in line. Sets _BASIC_FROM (names taken from BusyBox), _BASIC_NONE (still
+# missing) and _BASIC_TMP (a folder in memory, to be removed at the end).
+supply_basics() {
+    local _t _miss="" _bb="$1/busybox" _d
+    _BASIC_FROM=""; _BASIC_NONE=""; _BASIC_TMP=""
+    for _t in find xargs awk sed grep tar gzip stat sort uniq od tr cut head tail dd timeout sha256sum readlink dirname basename; do cmd_available "$_t" || _miss="$_miss $_t"; done
+    cmd_available ss || cmd_available netstat || _miss="$_miss netstat"
+    [ -n "$_miss" ] || return 0
+    if [ -f "$_bb" ] && [ ! -L "$_bb" ]; then
+        for _d in /dev/shm /run "${TMPDIR:-/tmp}"; do
+            _BASIC_TMP=$(mktemp -d "$_d/dfir_basic.XXXXXX" 2>/dev/null) || continue
+            cp "$_bb" "$_BASIC_TMP/busybox" 2>/dev/null && chmod 700 "$_BASIC_TMP/busybox" && "$_BASIC_TMP/busybox" true 2>/dev/null && break
+            rm -rf "$_BASIC_TMP"; _BASIC_TMP=""
+        done
+    fi
+    for _t in $_miss; do
+        if [ -n "$_BASIC_TMP" ] && "$_BASIC_TMP/busybox" ln -s busybox "$_BASIC_TMP/$_t" 2>/dev/null; then _BASIC_FROM="$_BASIC_FROM $_t"
+        elif [ "$_t" != netstat ]; then _BASIC_NONE="$_BASIC_NONE $_t"; fi
+    done
+    [ -z "$_BASIC_TMP" ] || { PATH="$PATH:$_BASIC_TMP"; export PATH; }
+}
+
 require_cmd() {
     if ! cmd_available "$1"; then
         log_skip "Command '$1' not available -- skipping dependent collection"

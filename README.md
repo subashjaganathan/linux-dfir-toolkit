@@ -31,7 +31,7 @@ media, and it works without an internet connection.
 
 A run has three stages.
 
-**Collect.** Twenty-six collectors run in order of volatility, as NIST SP 800-86 and RFC 3227 advise: network state and
+**Collect.** Twenty-eight collectors run in order of volatility, as NIST SP 800-86 and RFC 3227 advise: network state and
 sessions first, then memory and processes, and after that accounts, persistence, logs, files, kernel, containers and browsers. The whole of
 `/var/log` is preserved as well. Packet capture is available as an extra collector.
 
@@ -81,8 +81,11 @@ Most collections finish within a few minutes. Large disks and long audit logs ta
 ## Running a collection
 
 ```bash
-# Fast first look: 11 collectors
+# Fast first look: 13 collectors
 sudo bash collect.sh --profile triage --case IR-001 --investigator analyst
+
+# Everything, also large and slow places, and files with passwords in one encrypted file
+sudo bash collect.sh --profile everything --seal-sensitive --case IR-001 --investigator analyst
 
 # Full collection with memory, network traffic, copies of flagged files and one archive
 sudo bash collect.sh --case IR-001 --investigator analyst --output /mnt/evidence \

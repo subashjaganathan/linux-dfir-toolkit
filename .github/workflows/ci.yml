@@ -44,6 +44,8 @@ jobs:
         run: sudo bash test/test_memory_tool.sh
       - name: Raw evidence and deleted files (root)
         run: sudo bash test/test_raw_evidence.sh
+      - name: Path list (root)
+        run: sudo bash test/test_path_list.sh
       - name: The same on the oldest supported Python
         run: docker run --rm -v "$PWD:/tk:ro" -w /tk python:3.6-slim bash test/test_hawk.sh
 
