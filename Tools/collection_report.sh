@@ -59,8 +59,8 @@ cr_init() {
     local _safe; _safe=$(printf '%s' "$DFIR_CASE" | tr -c 'A-Za-z0-9._-' '_')
     CR_HTML="${DFIR_OUTPUT}/COLLECTION_REPORT_${_safe}.html"; CR_JSON="${DFIR_OUTPUT}/Collection_Report_${_safe}.json"
     CR_TSV="$1"; CR_BEGAN=$(iso_timestamp); CR_T0=$(epoch_seconds)
-    { printf '#host\t%s\n#case\t%s\n#investigator\t%s\n#started\t%s\n#root\t%s\n#mode\t%s\n#earlier\t%s\n#version\t%s\n' \
-        "$(hostname 2>/dev/null | cr_clean)" "$(printf '%s' "$DFIR_CASE" | cr_clean)" "$(printf '%s' "$DFIR_INV" | cr_clean)" "$CR_BEGAN" "${IS_ROOT:-0}" "$CR_MODE" "$(printf '%s' "$CR_EARLIER" | cr_clean)" "$TOOLKIT_VERSION"
+    { printf '#host\t%s\n#case\t%s\n#investigator\t%s\n#started\t%s\n#root\t%s\n#mode\t%s\n#earlier\t%s\n#version\t%s\n#os\t%s\n#tz\t%s\n' \
+        "$(hostname 2>/dev/null | cr_clean)" "$(printf '%s' "$DFIR_CASE" | cr_clean)" "$(printf '%s' "$DFIR_INV" | cr_clean)" "$CR_BEGAN" "${IS_ROOT:-0}" "$CR_MODE" "$(printf '%s' "$CR_EARLIER" | cr_clean)" "$TOOLKIT_VERSION" "$(printf '%s %s' "${DISTRO_PRETTY:-Linux}" "$(uname -r)" | cr_clean)" "$(date '+%Z (UTC%z)')"
       printf '%s\n' "$CR_CATALOG" | while IFS='|' read -r _n _ _name _ _; do
           [ -n "$_n" ] && printf '%s\tNotStarted\t0\t0\t0\t0\t\t\n' "$_n"; done; } > "$CR_TSV"
 }
@@ -175,16 +175,14 @@ cr_paths() {
     { n[$3]++; total++; rows[$3] = rows[$3] "<tr><td>" h($1) "</td><td>" h($2) "</td><td class=\"p\">" h($7) "</td><td>" h($8) "</td><td class=\"r\">" ($4 + $6 ? $4 + $6 : "") "</td><td class=\"r\">" size($5) "</td><td class=\"m\">" h($9) "</td></tr>\n" }
     END {
         print "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src \047none\047; style-src \047unsafe-inline\047\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Every path on the list - " h(host) "</title><style>" > o
-        print "*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#1b2430;font:14px/1.45 \047Segoe UI\047,system-ui,sans-serif}main{max-width:1280px;margin:0 auto;padding:28px 24px 60px}h1{font-size:26px;margin:0}p{margin:0 0 6px}.m{color:#5b6777}" > o
-        print "details{background:#fff;border:1px solid #dbe1e9;border-radius:8px;margin:10px 0}summary{cursor:pointer;padding:12px 16px;font-size:16px;font-weight:600}summary span{color:#5b6777;font-weight:400}" > o
-        print "table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{text-align:left;vertical-align:top;padding:6px 12px;border-top:1px solid #e8ecf1;overflow-wrap:anywhere}th{background:#eef2f6;font-size:13px}td.r,th.r{text-align:right}td.p{font:13px Consolas,monospace}</style></head>" > o
+        print "*{box-sizing:border-box}body{margin:0;background:#eef1f5;color:#1c2733;font:14.5px/1.5 \047Segoe UI\047,system-ui,sans-serif}main{max-width:1360px;margin:28px auto;background:#fff;border:1px solid #d5dbe3;border-top:6px solid #16324f;padding:36px 44px 48px}h1{font-size:28px;line-height:1.2;margin:0;color:#16324f}.sub{font-size:16px;color:#4d5b6b;margin:4px 0 0}p{margin:0 0 4px}.m{color:#566475}details{border:1px solid #d5dbe3;margin:12px 0}summary{cursor:pointer;padding:11px 14px;font-size:16px;font-weight:600;color:#16324f;background:#f6f8fa}summary span{color:#566475;font-weight:400}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{text-align:left;vertical-align:top;padding:6px 10px;border-top:1px solid #e3e8ee;overflow-wrap:anywhere}th{background:#16324f;color:#fff;font-size:13px}td.r,th.r{text-align:right}td.p{font:13px Consolas,monospace}@media print{body{background:#fff}main{border:0;margin:0;padding:0;max-width:none}tr{break-inside:avoid}}</style></head>" > o
         print "<body><main><h1>Every path on the list</h1><p class=\"m\">" h(host) ", case " h(cno) ". " total " paths.</p><p class=\"m\">\"Not on this computer\" means that nothing exists at this path. It does not say why: the program may never have been there, or somebody removed it.</p>" > o
         for (i = 1; i <= c; i++) if (n[order[i]]) {
             print "<details" (i <= 4 ? " open" : "") "><summary>" label[i] " <span>" n[order[i]] "</span></summary><table><colgroup><col style=\"width:70px\"><col style=\"width:44px\"><col style=\"width:38%\"><col style=\"width:16%\"><col style=\"width:64px\"><col style=\"width:84px\"><col></colgroup><tr><th>ID</th><th>Pr.</th><th>Path</th><th>What</th><th class=\"r\">Files</th><th class=\"r\">Size</th><th>Note</th></tr>" rows[order[i]] "</table></details>" > o
             s = s (s == "" ? "" : ", ") "<b>" n[order[i]] "</b> " tolower(substr(label[i], 1, 1)) substr(label[i], 2) }
         if (logs != "") print "<p class=\"m\">Logs that are on no list are named with size and date in " h(logs) ".</p>" > o
         print "</main></body></html>" > o
-        m = split(o, a, "/"); print "<h2>Path list</h2><div class=\"box\"><p>" total " paths were on the list: " s ".</p><p>Each path with its reason: <a href=\"" h(a[m]) "\">" h(a[m]) "</a></p></div>" }'
+        m = split(o, a, "/"); print "<h2>Path list</h2><div><p>" total " paths were on the list: " s ".</p><p>Each path with its reason: <a href=\"" h(a[m]) "\">" h(a[m]) "</a></p></div>" }'
 }
 
 cr_write() {
@@ -193,6 +191,7 @@ cr_write() {
     function h(t) { gsub(/&/, "\\&amp;", t); gsub(/</, "\\&lt;", t); gsub(/>/, "\\&gt;", t); gsub(/"/, "\\&quot;", t); gsub(/\047/, "\\&#39;", t); return t }
     function j(t) { gsub(/\\/, "\\\\", t); gsub(/"/, "\\\"", t); return "\"" t "\"" }
     function size(k) { k += 0; if (k >= 1048576) return sprintf("%.1f GB", k / 1048576); if (k >= 1024) return sprintf("%.1f MB", k / 1024); return k > 0 ? k " KB" : "" }
+    function row(a, b, c, d) { return "<tr><th>" a "</th><td>" h(b) "</td><th>" c "</th><td>" h(d) "</td></tr>" }
     function tag(s) { return "<span class=\"t " s "\">" label[s] "</span>" }
     function why(n, kinds,   i, c, r, p, o) { c = split(reason[n], r, "\036"); o = ""; for (i = 1; i <= c; i++) { split(r[i], p, "\037"); if (p[1] != "" && index(kinds, p[1])) o = o "<p>" h(p[2]) "</p>" } return o }
     function fixes(n,   i, c, r, p, o, s) { c = split(reason[n], r, "\036"); o = ""; for (i = 1; i <= c; i++) { split(r[i], p, "\037"); if ((p[1] == "fail" || p[1] == "part") && p[3] != "" && !(p[3] in s)) { s[p[3]] = 1; o = o "<p>" h(p[3]) "</p>" } } return o }
@@ -226,44 +225,46 @@ cr_write() {
         # ---- for people
         o = html
         print "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src \047none\047; style-src \047unsafe-inline\047\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Collection report - " h(meta["host"]) "</title><style>" > o
-        print "*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#1b2430;font:15px/1.5 \047Segoe UI\047,system-ui,sans-serif}main{max-width:1080px;margin:0 auto;padding:32px 24px 60px}" > o
-        print "h1{font-size:26px;margin:0}h2{font-size:18px;margin:34px 0 10px}p{margin:0 0 4px}.m{color:#5b6777}.box{background:#fff;border:1px solid #dbe1e9;border-radius:8px;padding:18px 20px;margin-top:12px}" > o
-        print ".kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:4px 24px}.kv b{color:#5b6777;font-weight:400;margin-right:6px}.big{font-size:20px;font-weight:600;margin:20px 0 12px}" > o
-        print ".n{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.n div{background:#fff;border:1px solid #dbe1e9;border-radius:8px;padding:12px 14px}.n b{display:block;font-size:26px;line-height:1.2}" > o
-        print "table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #dbe1e9}th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid #e8ecf1;overflow-wrap:anywhere}th{background:#eef2f6;font-weight:600;font-size:13px}td.r,th.r{text-align:right;white-space:nowrap}tr.g td{background:#f7f9fb;font-weight:600}" > o
-        print ".t{display:inline-block;border-radius:4px;padding:1px 8px;font-size:13px;font-weight:600;white-space:nowrap}.Collected{background:#dff3e4;color:#14532d}.Partly{background:#fdf0d0;color:#7a4b00}.Failed,.NotStarted{background:#fbdcdc;color:#8b1a1a}.Skipped,.NotHere{background:#e8ecf1;color:#3d4a5a}" > o
-        print "code{background:#eef2f6;border-radius:4px;padding:2px 6px;font:13px Consolas,monospace;overflow-wrap:anywhere}@media print{body{background:#fff}main{padding:0;max-width:none}tr{break-inside:avoid}}" > o
-        print "</style></head><body><main><h1>Collection report</h1><p class=\"m\">What was collected from this computer, what was not, and why.</p>" > o
-        print "<div class=\"box kv\"><p><b>Computer</b>" h(meta["host"]) "</p><p><b>Case</b>" h(meta["case"]) "</p><p><b>Investigator</b>" h(meta["investigator"]) "</p><p><b>Collection</b>" h(meta["mode"]) "</p><p><b>Started</b>" h(meta["started"]) "</p><p><b>Took</b>" (secs < 60 ? secs " s" : int(secs / 60 + 0.5) " min") "</p><p><b>Root rights</b>" (meta["root"] == 1 ? "Yes" : "No") "</p><p><b>Evidence</b>" tf " files, " size(tk) "</p><p><b>Toolkit</b>v" h(meta["version"]) "</p></div>" > o
-        print "<p class=\"big\">" head "</p><div class=\"n\">" > o
+        print "*{box-sizing:border-box}body{margin:0;background:#eef1f5;color:#1c2733;font:14.5px/1.5 \047Segoe UI\047,system-ui,sans-serif}main{max-width:1120px;margin:28px auto;background:#fff;border:1px solid #d5dbe3;border-top:6px solid #16324f;padding:36px 44px 48px}h1{font-size:28px;line-height:1.2;margin:0;color:#16324f}.sub{font-size:16px;color:#4d5b6b;margin:4px 0 0}p{margin:0 0 4px}.m{color:#566475}" > o
+        print "body{counter-reset:s}h2{font-size:18px;color:#16324f;margin:36px 0 10px;padding-bottom:6px;border-bottom:1px solid #c9d1db;break-after:avoid}h2:before{counter-increment:s;content:counter(s) \047. \047}.box{background:#f6f8fa;border-left:3px solid #16324f;padding:12px 16px;margin-top:12px}.big{font-size:19px;font-weight:600;margin:0 0 12px}" > o
+        print ".n{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));border:1px solid #d5dbe3}.n div{padding:12px 14px;border-right:1px solid #d5dbe3}.n div:last-child{border-right:0}.n b{display:block;font-size:26px;line-height:1.25;font-variant-numeric:tabular-nums}" > o
+        print "table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid #e3e8ee;overflow-wrap:anywhere}th{background:#16324f;color:#fff;font-weight:600;font-size:13px}td.r,th.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}tr.g td{background:#eef2f6;font-weight:600;color:#16324f}table.d th{background:#f6f8fa;color:#4d5b6b;width:19%}table.d td{width:31%}table.s td{height:46px}" > o
+        print ".t{display:inline-block;border-radius:3px;padding:1px 8px;font-size:13px;font-weight:600;white-space:nowrap}.Collected{background:#dff3e4;color:#14532d}.Partly{background:#fdf0d0;color:#7a4b00}.Failed,.NotStarted{background:#fbdcdc;color:#8b1a1a}.Skipped,.NotHere{background:#e8ecf1;color:#3d4a5a}" > o
+        print "code{background:#eef2f6;border-radius:3px;padding:2px 6px;font:13px Consolas,monospace;overflow-wrap:anywhere}@media(max-width:760px){main{margin:0;padding:22px 16px}table{display:block;overflow-x:auto}}@media print{@page{size:A4;margin:14mm}body{background:#fff;font-size:11px;print-color-adjust:exact;-webkit-print-color-adjust:exact}main{border:0;margin:0;padding:0;max-width:none}tr{break-inside:avoid}}" > o
+        print "</style></head><body><main><h1>Evidence Collection Report</h1><p class=\"sub\">" h(meta["host"]) ", case " h(meta["case"]) "</p>" > o
+        print "<h2>Summary</h2><p class=\"big\">" head "</p><div class=\"n\">" > o
         for (i = 1; i <= c; i++) if (n[order[i]] || (order[i] != "NotStarted" && order[i] != "NotHere")) print "<div><b>" (n[order[i]] + 0) "</b>" tag(order[i]) "</div>" > o
         print "</div><p class=\"m\" style=\"margin-top:10px\">" (n["Collected"] + 0) " of the " applies " items that apply to this computer were collected in full.</p>" > o
         if (meta["root"] != 1) print "<p class=\"box\"><b>This collection ran without root rights.</b> Linux hides much of the evidence from normal users. Collect again as root if you can.</p>" > o
         if (meta["earlier"] != "") print "<p class=\"box\">This is a repeat of an earlier collection. Items marked <b>first collection</b> are in <code>" h(meta["earlier"]) "</code>. Keep both folders together.</p>" > o
+        print "<h2>Case and system</h2><table class=\"d\">" row("Case", meta["case"], "Investigator", meta["investigator"]) row("Computer", meta["host"], "Operating system", meta["os"]) row("Started", meta["started"], "Finished", now) row("Duration", (secs < 60 ? secs " s" : int(secs / 60 + 0.5) " min"), "Time zone of the computer", meta["tz"]) row("Collection", meta["mode"], "Root rights", (meta["root"] == 1 ? "Yes" : "No")) row("Evidence", tf " files, " size(tk), "Tool", "Linux DFIR Toolkit v" meta["version"]) "</table>" > o
         gap = 0
         if (bad || n["Partly"]) {
-            print "<h2>Not complete: why, and what to do</h2><table><tr><th>Item</th><th>State</th><th>Why</th><th>What to do</th></tr>" > o
+            print "<h2>Items not complete</h2><table><tr><th>Item</th><th>State</th><th>Why</th><th>What to do</th></tr>" > o
             for (z = 1; z <= 2; z++) for (i = 1; i <= items; i++) { x = ids[i]
                 if (z == 1 ? !(st[x] == "Failed" || st[x] == "NotStarted") : st[x] != "Partly") continue
                 f2 = fixes(x); if (x != "DISK" && (st[x] == "NotStarted" || (f2 != "" && f2 !~ /^<p>Nothing to collect again/))) gap++
                 print "<tr><td><b>" h(name[x]) "</b><p class=\"m\">" h(what[x]) "</p></td><td>" tag(st[x]) (tries[x] > 1 ? "<p class=\"m\">tried " tries[x] " times</p>" : "") "</td><td>" (st[x] == "NotStarted" ? "<p>The collection stopped before it reached this item.</p>" : why(x, "fail part")) "</td><td>" f2 "</td></tr>" > o }
             print "</table>" > o }
         if (ENVIRON["CR_PATHS"] != "") print ENVIRON["CR_PATHS"] > o
-        if (gap) print "<h2>Collect the missing items again</h2><div class=\"box\"><p>Fix the cause first. Then run this on the same computer. It collects only the missing items into a new folder; this folder stays as it is.</p><p><code>sudo ./collect.sh --recollect \047" h(ENVIRON["CR_DIR"]) "\047</code></p><p class=\"m\">With the USB kit: start it again and choose option 4.</p></div>" > o
+        if (gap) print "<h2>Collecting the missing items</h2><div class=\"box\"><p>Fix the cause first. Then run this on the same computer. It collects only the missing items into a new folder; this folder stays as it is.</p><p><code>sudo ./collect.sh --recollect \047" h(ENVIRON["CR_DIR"]) "\047</code></p><p class=\"m\">With the USB kit: start it again and choose option 4.</p></div>" > o
         print "<h2>Order of collection</h2><p class=\"m\">What disappears first was taken first, as NIST SP 800-86 (5.2.1.3) and RFC 3227 (2.1) advise.</p><table><tr><th class=\"r\">Step</th><th>What</th><th class=\"r\">Items run</th><th>Began (UTC)</th></tr>" > o
         for (g = 1; g <= 7; g++) { cnt = 0; t = ""
             for (i = 1; i <= items; i++) { x = ids[i]; z = (x in stage) ? stage[x] : 5; if (z != g || began[x] == "") continue; cnt++; if (t == "" || began[x] < t) t = began[x] }
             print "<tr><td class=\"r\">" g "</td><td>" sname[g] "</td><td class=\"r\">" (cnt ? cnt : "-") "</td><td>" (t == "" ? "not run" : h(t)) "</td></tr>" > o }
         print "</table>" > o
         if (n["Skipped"] || n["NotHere"]) {
-            print "<h2>Left out</h2><table><tr><th>Item</th><th>State</th><th>Why</th></tr>" > o
-            for (i = 1; i <= items; i++) { x = ids[i]; if (st[x] == "Skipped" || st[x] == "NotHere") print "<tr><td>" h(name[x]) "</td><td>" tag(st[x]) "</td><td>" why(x, "fail here") "</td></tr>" > o }
+            print "<h2>Items left out</h2><table><tr><th>Item</th><th>State</th><th>Why</th></tr>" > o
+            nk = 0
+            for (i = 1; i <= items; i++) { x = ids[i]; if (st[x] != "Skipped" && st[x] != "NotHere") continue
+                k = tag(st[x]) "</td><td>" why(x, "fail here"); if (!(k in same)) { keys[++nk] = k; same[k] = h(name[x]) } else same[k] = same[k] ", " h(name[x]) }
+            for (i = 1; i <= nk; i++) print "<tr><td style=\"width:50%\">" same[keys[i]] "</td><td>" keys[i] "</td></tr>" > o
             print "</table>" > o }
         print "<h2>All items</h2><table><tr><th>Item</th><th>State</th><th class=\"r\">Files</th><th class=\"r\">Size</th><th class=\"r\">Time</th><th>Good to know</th></tr>" > o
         for (g = 1; g <= ng; g++) { print "<tr class=\"g\"><td colspan=\"6\">" h(groups[g]) "</td></tr>" > o
             for (i = 1; i <= items; i++) { x = ids[i]; if (group[x] != groups[g]) continue
                 print "<tr><td>" h(name[x]) "<p class=\"m\">" h(what[x]) "</p></td><td>" tag(st[x]) (from[x] != "" ? "<p class=\"m\">" h(from[x]) "</p>" : "") "</td><td class=\"r\">" (files[x] > 0 ? files[x] : "") "</td><td class=\"r\">" size(kb[x]) "</td><td class=\"r\">" (tries[x] > 0 ? sec[x] " s" : "") "</td><td class=\"m\">" why(x, "info") "</td></tr>" > o } }
-        print "</table><h2>How to read this page</h2><div class=\"box m\"><p><b>Collected</b> means the tool read this place and saved what was there. It does not mean that something bad was found.</p><p>Data that was overwritten, or that was only in the memory before the last restart, cannot be collected by any tool.</p></div></main></body></html>" > o
+        print "</table><h2>Integrity</h2><p>The SHA-256 value of each result file is in <code>COLLECTION_MANIFEST_" h(meta["case"]) ".txt</code>. With <code>--archive</code>, <code>SHA256SUMS_" h(meta["case"]) ".txt</code> lists every file of the evidence folder.</p><h2>Notes</h2><p><b>Collected</b> means that the tool read this place and saved what was there. It does not mean that something bad was found.</p><p>Data that was overwritten, or that was only in the memory before the last restart, cannot be collected by any tool.</p><p>This report describes the collection only. Findings are in the analysis report.</p><h2>Handover</h2><table class=\047s\047><tr><th style=\047width:20%\047></th><th>Name</th><th>Signature</th><th>Date and time</th></tr><tr><td>Collected by</td><td>" h(meta["investigator"]) "</td><td></td><td></td></tr><tr><td>Received by</td><td></td><td></td><td></td></tr></table></main></body></html>" > o
         # ---- for the screen
         printf "  Collected  : %d in full | %d partly | %d failed | %d skipped | %d not on this computer\n", n["Collected"], n["Partly"], bad, n["Skipped"], n["NotHere"]
         for (i = 1; i <= items; i++) { x = ids[i]; if (st[x] != "Failed" && st[x] != "NotStarted" && st[x] != "Partly") continue

@@ -57,8 +57,9 @@ for i in 1 2 3; do head -c 900000 /dev/zero > "$R/opt/big/z$i"; done; head -c 15
 run "$T/s" DFIR_ROOT="$R" DFIR_PRIORITY=1 DFIR_PATHS_FILEMB=10 DFIR_PATHS_MAXMB=3
 check "little room: small files are saved before large ones" '[ "$(st s T04) $(st s T01) $(st s T05)" = "Collected Partly Partly" ] && tar -tzf "$T"/s/PathFiles_P/path_files_P.tar.gz | grep -q z3 && ! tar -tzf "$T"/s/PathFiles_P/path_files_P.tar.gz | grep -q a_large'
 rm -f "$R"/opt/big/z? "$R/etc/app/a_large"
-run "$T/c" DFIR_ROOT="$R" DFIR_PRIORITY=2 DFIR_PATHS_FILEMB=10 DFIR_PATHS_AGAIN="$T/a/PATHS_P_files.tsv"
+run "$T/c" DFIR_ROOT="$R" DFIR_PRIORITY=2 DFIR_PATHS_FILEMB=10 DFIR_PATHS_AGAIN="$T/a/PATHS_P_files.tsv" DFIR_PATHS_BEFORE="$T/a"
 check "collecting again takes only the line with a gap" '[ "$(cut -f1 "$T/c/PATHS_P_files.tsv")" = T05 ] && [ "$(st c T05)" = Collected ]'
+check "... and does not copy twice what is unchanged" 'tar -tzf "$T"/c/PathFiles_P/path_files_P.tar.gz | grep -q big/dump.bin && ! tar -tzf "$T"/c/PathFiles_P/path_files_P.tar.gz | grep -q big/note && grep -q big/note "$T/c/PathFiles_P/earlier_files.tsv"'
 DFIR_PATH_PART=live run "$T/d"
 check "live paths: read, names only, not here" '[ "$(st d T12) $(st d T13) $(st d T14)" = "Collected Collected NotHere" ] && grep -q "===== /proc/uptime" "$T"/d/PathFiles_P/live/T12*'
 run "$T/e" DFIR_PATH_LIST="$T/none.tsv"; code=$?

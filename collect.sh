@@ -218,11 +218,12 @@ case "$_ARG_PROFILE" in
         exit 1 ;;
 esac
 # Collecting again: of the path list only the lines with a gap, with the priority of the first time.
-unset DFIR_PATHS_AGAIN
+unset DFIR_PATHS_AGAIN DFIR_PATHS_BEFORE
 if [ -n "$CR_EARLIER" ]; then
     _p=$(cat "$CR_EARLIER"/PATHS_*.tsv 2>/dev/null | awk -F '\t' '$3 != "NotAsked" && $3 != "Never" && $2 > m { m = $2 } END { if (m) print m }')
     if [ -n "$_p" ]; then
         DFIR_PRIORITY="$_p"; DFIR_PATHS_AGAIN=$(mktemp) && cat "$CR_EARLIER"/PATHS_*.tsv > "$DFIR_PATHS_AGAIN" && export DFIR_PATHS_AGAIN
+        DFIR_PATHS_BEFORE="$CR_EARLIER"; export DFIR_PATHS_BEFORE
     fi
 fi
 export DFIR_PRIORITY

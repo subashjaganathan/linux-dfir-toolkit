@@ -244,6 +244,13 @@ touch "$_T/same"
 { for _a in "$DFIR_OUTPUT"/RawFiles_"$DFIR_CASE"*/raw_files_*.tar.gz; do [ -s "$_a" ] && tar -tzf "$_a" 2>/dev/null | sed 's#^#24_26\t/#'; done
   [ -s "$DFIR_OUTPUT/RawLogs_${DFIR_CASE}/var_log_${DFIR_CASE}.tar.gz" ] && tar -tzf "$DFIR_OUTPUT/RawLogs_${DFIR_CASE}/var_log_${DFIR_CASE}.tar.gz" 2>/dev/null | sed 's#^#16\t/#'
   [ -s "$DFIR_OUTPUT/RawLogs_${DFIR_CASE}/external_logs_inventory_${DFIR_CASE}.txt" ] && sed -E 's/^[^ ]+  [0-9]+  /16\t/' "$DFIR_OUTPUT/RawLogs_${DFIR_CASE}/external_logs_inventory_${DFIR_CASE}.txt"; } > "$_T/had"
+# Collecting again: what the first collection saved, and what has not changed since, is not copied twice.
+if [ -n "${DFIR_PATHS_BEFORE:-}" ]; then
+    { cat "$DFIR_PATHS_BEFORE"/PathFiles_*/earlier_files.tsv 2>/dev/null
+      cat "$DFIR_PATHS_BEFORE"/PathFiles_*/path_files_inventory.tsv 2>/dev/null | awk -F '\t' '$8 ~ /^[0-9a-f]+$/ && length($8) == 64 { print $2 "\t" $3 "\t" $9 }'; } | sort -u > "$_DIR/earlier_files.tsv"
+    ( cd "$_BASE" && cut -f3- "$_DIR/earlier_files.tsv" | sed 's#^/##' | tr '\n' '\000' | xargs -0 stat -c '%s	%y	/%n' -- 2>/dev/null ) |
+        awk -F '\t' 'NR == FNR { was[$0] = 1; next } ($0 in was) { print "first\t" $3 }' "$_DIR/earlier_files.tsv" - >> "$_T/had"
+fi
 
 # -- Secrets: the lines marked S, and names that always are ------------------------------------
 _SECRET='(^|/)etc/(g?shadow|security/opasswd|krb5\.keytab|sssd/|ssl/private/|pki/tls/private/|wireguard/|openvpn/.*\.(key|ovpn|p12)|ppp/(chap|pap)-secrets|ipsec\.secrets|NetworkManager/system-connections/|wpa_supplicant/|netplan/|rndc\.key|bind/.*\.key|letsencrypt/(archive|live|keys|accounts)/|ssh/ssh_host_[^/]*key)|\.(p12|pfx|jks|kdbx|keytab|ppk)(\.copy)?$|(^|/)(id_(rsa|dsa|ecdsa|ed25519)[^/.]*|\.netrc|\.pgpass|\.git-credentials|\.my\.cnf|\.vault-token)$|/\.(gnupg|aws|azure|kube|password-store)/|/\.docker/config\.json$|/keyrings/|/user-data|/\.config/(gcloud|rclone|filezilla)/|krb5cc_|/var/lib/cloud/.*/(obj\.pkl|sem/)|(^|/)run/(secrets|credentials|keys)/|/((Login|Web) Data[^/]*|logins[^/]*\.json|key[34]\.db[^/]*)$|kubernetes/(pki/.*\.key|.*\.conf)$'
@@ -371,7 +378,7 @@ awk -F '\t' -v snote="$_snote" -v sealed="$_sealed" 'BEGIN { OFS = "\t" }
           if (b[n]) r = r (r ? "; " : "") b[n] " file(s) over the size limits, " int(bb[n] / 1048576) " MB"
           if (same[n]) r = r (r ? "; " : "") same[n] " file(s) are as their package delivered them, not copied"
           if (s[n]) r = r (r ? "; " : "") s[n] " file(s) " snote
-          if (e[n]) r = r (r ? "; " : "") e[n] " file(s) already saved for another line or by another collector"
+          if (e[n]) r = r (r ? "; " : "") e[n] " file(s) already saved for another line, by another collector or in the first collection"
           x = have ? ((cut || b[n]) ? "Partly" : "Collected") : cut ? "Failed" : b[n] ? "TooLarge" : s[n] ? "LeftOut" : "Empty"
       }
       print $1, $2, x, ok[n] + same[n] + 0, kb[n] + 0, e[n] + 0, $6, $7, r }' "$_T/state" "$_T/counts" "$_T/got" "$_T/same" "$_T/order" >> "$_ROWS"
