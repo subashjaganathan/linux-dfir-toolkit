@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 10_containers.sh - Container Runtime Collector
-# Linux DFIR Toolkit v1.3.1
+# Linux DFIR Toolkit v1.4.0
 #
 # Collects: running Docker/Podman containers, all images, networks,
 #           volumes, container capabilities, namespace mappings,

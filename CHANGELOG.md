@@ -2,7 +2,7 @@
 
 All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
-## Unreleased
+## v1.4.0
 
 - The AI assistant sees a fair choice of the evidence: many repeated alerts, or many from one source, no longer push the
   other findings out. What was left out is counted and named, and answers that cite an unknown finding get a warning.

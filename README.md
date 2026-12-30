@@ -11,7 +11,7 @@ It uses the programs already present on a normal Linux system. There is nothing 
 media, and it works without an internet connection.
 
 > **Using version 1.3.0 or older?** On machines with `auditd`, those versions stopped after the audit step and still
-> reported a complete collection. Update to 1.3.1, and repeat affected collections where that is still possible.
+> reported a complete collection. Update to 1.3.1 or later, and repeat affected collections where that is still possible.
 
 ## Contents
 
@@ -59,13 +59,13 @@ The toolkit never downloads anything on the machine under investigation.
 
 ## Quick start
 
-1. Download `linux-dfir-toolkit-v1.3.1.tar.gz` and `SHA256SUMS.txt` from the
+1. Download `linux-dfir-toolkit-v1.4.0.tar.gz` and `SHA256SUMS.txt` from the
    [releases page](https://github.com/subashjaganathan/linux-dfir-toolkit/releases), then check and extract it:
 
    ```bash
    sha256sum --ignore-missing -c SHA256SUMS.txt
-   tar xzf linux-dfir-toolkit-v1.3.1.tar.gz
-   cd linux-dfir-toolkit-v1.3.1
+   tar xzf linux-dfir-toolkit-v1.4.0.tar.gz
+   cd linux-dfir-toolkit-v1.4.0
    ```
 
 2. Run the collection as root. Write the evidence to an external drive if you can:
