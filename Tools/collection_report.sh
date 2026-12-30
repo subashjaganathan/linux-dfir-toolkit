@@ -260,7 +260,7 @@ cr_write() {
                 k = tag(st[x]) "</td><td>" why(x, "fail here"); if (!(k in same)) { keys[++nk] = k; same[k] = h(name[x]) } else same[k] = same[k] ", " h(name[x]) }
             for (i = 1; i <= nk; i++) print "<tr><td style=\"width:50%\">" same[keys[i]] "</td><td>" keys[i] "</td></tr>" > o
             print "</table>" > o }
-        print "<h2>All items</h2><table><tr><th>Item</th><th>State</th><th class=\"r\">Files</th><th class=\"r\">Size</th><th class=\"r\">Time</th><th>Good to know</th></tr>" > o
+        print "<h2>All items</h2><table><colgroup><col style=\"width:32%\"><col style=\"width:16%\"><col style=\"width:7%\"><col style=\"width:9%\"><col style=\"width:8%\"><col></colgroup><tr><th>Item</th><th>State</th><th class=\"r\">Files</th><th class=\"r\">Size</th><th class=\"r\">Time</th><th>Good to know</th></tr>" > o
         for (g = 1; g <= ng; g++) { print "<tr class=\"g\"><td colspan=\"6\">" h(groups[g]) "</td></tr>" > o
             for (i = 1; i <= items; i++) { x = ids[i]; if (group[x] != groups[g]) continue
                 print "<tr><td>" h(name[x]) "<p class=\"m\">" h(what[x]) "</p></td><td>" tag(st[x]) (from[x] != "" ? "<p class=\"m\">" h(from[x]) "</p>" : "") "</td><td class=\"r\">" (files[x] > 0 ? files[x] : "") "</td><td class=\"r\">" size(kb[x]) "</td><td class=\"r\">" (tries[x] > 0 ? sec[x] " s" : "") "</td><td class=\"m\">" why(x, "info") "</td></tr>" > o } }
