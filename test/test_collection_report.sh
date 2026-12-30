@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# The collection report and --recollect, with a copy of the toolkit in which collectors are broken on purpose.
+#   sudo bash test/test_collection_report.sh
+set -u
+[ "$(id -u)" = 0 ] || { echo "Collection report: needs root, skipped"; exit 0; }
+SRC="$(cd "$(dirname "$0")/.." && pwd)"; W=$(mktemp -d); fail=0
+trap 'rm -rf "$W"' EXIT
+is() { if [ "$2" = "$3" ]; then echo "  [PASS] $1"; else echo "  [FAIL] $1: expected '$2', got '$3'"; fail=1; fi; }
+st() { awk -F '\t' -v n="$2" '$1 == n { print $2 }' "$1"/COLLECTION_ITEMS_*.tsv; }
+mkdir "$W/kit"; cp -r "$SRC"/. "$W/kit/"; rm -rf "$W/kit/.git"; cd "$W/kit" || exit 1
+
+# The order of volatility (NIST SP 800-86 5.2.1.3, RFC 3227 2.1)
+order=$(sed -n '/^ALL_COLLECTORS="/,/^"/p' collect.sh | sed -n 's/^\([0-9][0-9]\):.*/\1/p' | head -6 | tr '\n' ' ')
+is "what disappears first is taken first" "02 21 00 03 23 26 " "$order"
+n=$(sed -n '/^ALL_COLLECTORS="/,/^"/p' collect.sh | grep -c '^[0-9][0-9]:')
+is "every collector is in the report's list (and memory, traffic, image)" $((n + 3)) "$( (. Tools/collection_report.sh; printf '%s\n' "$CR_CATALOG" | grep -c '|') )"
+
+printf '#!/bin/bash\necho "broken <b>on purpose</b> \\ \\"quoted\\"" >&2\nexit 3\n' > Scripts/04_users.sh
+printf '#!/bin/bash\nsleep 60\n' > Scripts/10_containers.sh
+bash collect.sh --case 'CASE 1' --investigator 't <i>' --output "$W/one" --collectors 02,00,04,10 --timeout 12 > "$W/log" 2>&1; c=$?
+is "a run with broken collectors says so" 2 $c
+is "network collected" Collected "$(st "$W/one" 02)"
+is "broken collector failed, after a second try" "Failed 2" "$(st "$W/one" 04) $(awk -F '\t' '$1 == "04" { print $6 }' "$W"/one/COLLECTION_ITEMS_*.tsv)"
+is "slow collector failed, without a second try" "Failed 1" "$(st "$W/one" 10) $(awk -F '\t' '$1 == "10" { print $6 }' "$W"/one/COLLECTION_ITEMS_*.tsv)"
+bash collect.sh --case N --investigator t --output "$W/none" --collectors 02 --no-report > "$W/log" 2>&1
+is "memory is skipped, not failed, when its collector was not asked for" "Skipped" "$(st "$W/none" RAM)"
+is "what nobody asked for is skipped" "Skipped Skipped Skipped" "$(st "$W/one" 11) $(st "$W/one" RAM) $(st "$W/one" DISK)"
+H=$(ls "$W"/one/COLLECTION_REPORT_*.html)
+is "the page gives the reason, as text and never as code" "yes no" "$(grep -q 'broken &lt;b&gt;on purpose' "$H" && echo yes || echo no) $(grep -q 'broken <b>\|t <i>' "$H" && echo yes || echo no)"
+is "the page tells how to collect it again" yes "$(grep -q -- '--recollect' "$H" && echo yes || echo no)"
+if command -v python3 >/dev/null; then
+    is "the file for programs is correct JSON" "2 broken" "$(python3 -c '
+import json, sys, glob
+d = json.load(open(glob.glob(sys.argv[1] + "/Collection_Report_*.json")[0]))
+r = [i for i in d["items"] if i["id"] == "04"][0]["reasons"][0]["text"]
+print(d["counts"]["Failed"], "broken" if "\"quoted\"" in r and "\\" in r else r)' "$W/one")"
+    is "the analysis knows what is missing" yes "$(python3 - "$W/one" <<'P'
+import sys; sys.path.insert(0, "Tools")
+import hawk_core
+notes = " ".join(n for c in hawk_core.load(sys.argv[1]) for n in c["notes"])
+print("yes" if "Not collected: Users and logins" in notes else notes)
+P
+)"
+fi
+before=$(cd "$W/one" && find . -type f -exec sha256sum {} + | sort | sha256sum)
+
+cp "$SRC/Scripts/04_users.sh" "$SRC/Scripts/10_containers.sh" Scripts/
+bash collect.sh --recollect "$W/one" --output "$W/two" > "$W/log" 2>&1; is "collect again works" 0 $?
+is "the missing ones are there now" "Collected yes" "$(st "$W/two" 04) $(case "$(st "$W/two" 10)" in Collected|NotHere) echo yes ;; *) echo no ;; esac)"
+is "what was fine is not collected again" "first collection 0" "$(awk -F '\t' '$1 == "02" { print $7 }' "$W"/two/COLLECTION_ITEMS_*.tsv) $(ls "$W"/two/network_* 2>/dev/null | wc -l | tr -d ' ')"
+is "the case number is kept" "$(awk -F '\t' '$1 == "#case" { print $2 }' "$W"/one/COLLECTION_ITEMS_*.tsv)" "$(awk -F '\t' '$1 == "#case" { print $2 }' "$W"/two/COLLECTION_ITEMS_*.tsv)"
+is "the first evidence is unchanged" "$before" "$(cd "$W/one" && find . -type f -exec sha256sum {} + | sort | sha256sum)"
+bash collect.sh --recollect "$W/two" > "$W/log" 2>&1; is "nothing missing: nothing to do" "0 1" "$? $(grep -c 'Nothing is missing' "$W/log")"
+bash collect.sh --recollect "$W/one" --output "$W/one" > "$W/log" 2>&1; is "the sealed folder is refused" 1 $?
+bash collect.sh --recollect "$W/kit" > "$W/log" 2>&1; is "a folder without a report is refused" 1 $?
+mkdir "$W/far"; sed "s/^#host	.*/#host	other-pc/" "$W"/one/COLLECTION_ITEMS_*.tsv > "$W/far/COLLECTION_ITEMS_x.tsv"
+bash collect.sh --recollect "$W/far" > "$W/log" 2>&1; is "the collection of another computer is refused" 1 $?
+
+# Interrupted in the middle
+bash collect.sh --case CUT --investigator t --output "$W/cut" --collectors 02,03,17,11 > "$W/log" 2>&1 & p=$!
+for _ in $(seq 60); do [ "$(st "$W/cut" 02 2>/dev/null)" = Collected ] && break; sleep 0.5; done
+pkill -KILL -P "$p"; kill -KILL "$p" 2>/dev/null; wait "$p" 2>/dev/null
+is "an interrupted run says how far it came" "Collected yes" "$(st "$W/cut" 02) $( (. Tools/collection_report.sh; cr_gaps "$W"/cut/COLLECTION_ITEMS_*.tsv 0) | grep -qx 11 && echo yes || echo no)"
+
+# Without root
+if [ "$(id -u)" = 0 ] && id nobody >/dev/null 2>&1 && command -v setpriv >/dev/null; then
+    chmod 755 "$W"; chmod -R a+rX "$W/kit"; mkdir "$W/low"; chmod 777 "$W/low"
+    setpriv --reuid=nobody --clear-groups bash collect.sh --case LOW --investigator t --output "$W/low/o" --collectors 02,04 > "$W/log" 2>&1
+    is "without root: only partly, and it says so" "Partly 1" "$(st "$W/low/o" 04) $(grep -c 'ran without root rights' "$W"/low/o/COLLECTION_REPORT_*.html)"
+fi
+[ "$fail" = 0 ] && echo "Collection report: ALL PASS"; exit "$fail"

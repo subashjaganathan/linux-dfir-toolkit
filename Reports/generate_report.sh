@@ -95,7 +95,7 @@ risk_values = []
 
 for jf in json_files:
     base = os.path.basename(jf)
-    if base.startswith(('IOC_', 'TIMELINE_', 'preservation_')):
+    if base.startswith(('IOC_', 'TIMELINE_', 'preservation_', 'Collection_Report_')):
         continue
     try:
         with open(jf, 'r', errors='replace') as f:
@@ -170,6 +170,12 @@ for name, friendly in ROSTER:
         # Distinguish FAIL (in manifest) vs not-run/skipped
         status_rows.append((friendly, 'NOT COLLECTED', '-', '-', '-'))
         skipped += 1
+# The collection report judges each collector by what it left behind, so its word counts more.
+try:
+    _cr = [f for f in glob.glob(os.path.join(evidence_dir, 'Collection_Report_*.json')) if not os.path.islink(f)]
+    _items = json.load(open(max(_cr), encoding='utf-8', errors='replace')).get('items', []) if _cr else []
+except (OSError, ValueError, AttributeError):
+    _items = []
 # Failures explicitly recorded in the manifest
 failed = sum(1 for v in manifest_status.values() if v == 'FAIL')
 
@@ -265,21 +271,30 @@ except Exception as exc:
 
 # ---- Collection Status ----
 H.append('<div class="section" id="status"><h2>Collection Status</h2>')
-H.append('<table><tr><th>Collector</th><th>Status</th><th>Items</th><th>Suspicious</th><th>Risk</th></tr>')
-for friendly, st, items, susp, risk in status_rows:
-    if st == 'COLLECTED':
-        pill = '<span class="pill ok">COLLECTED</span>'
-    else:
-        pill = '<span class="pill miss">NOT COLLECTED</span>'
-    rk = f'<span style="color:{risk_color(risk)}">{risk}</span>' if isinstance(risk,int) else risk
-    H.append(f'<tr><td>{html.escape(friendly)}</td><td>{pill}</td><td>{items}</td><td>{susp}</td><td>{rk}</td></tr>')
-H.append('</table>')
-if failed:
-    H.append(f'<p style="color:#fca5a5;margin-top:10px">{failed} collector(s) reported a failure in the collection manifest. '
-             'Review the COLLECTION_MANIFEST and re-run failed collectors (often a privilege or missing-tool issue).</p>')
-H.append('<p style="color:#94a3b8;font-size:0.82em;margin-top:8px">'
-         '&quot;NOT COLLECTED&quot; means the collector was not selected, the subsystem is absent on this host, '
-         'or it requires options/privileges not provided. This is expected, not necessarily an error.</p></div>')
+if _items:
+    _names = {'Collected': 'COLLECTED', 'Partly': 'PARTLY', 'Failed': 'FAILED', 'NotStarted': 'NOT STARTED', 'Skipped': 'SKIPPED', 'NotHere': 'NOT ON THIS COMPUTER'}
+    H.append('<table><tr><th>Item</th><th>Status</th><th>Why</th></tr>')
+    for i in _items:
+        why = ' '.join(str(r.get('text', '')) for r in i.get('reasons') or [] if r.get('kind') in ('fail', 'part', 'here'))
+        H.append(f'<tr><td>{html.escape(str(i.get("name", "")))}</td><td><span class="pill {"ok" if i.get("status") == "Collected" else "miss"}">'
+                 f'{html.escape(_names.get(i.get("status"), str(i.get("status"))))}</span></td><td>{html.escape(why)}</td></tr>')
+    H.append('</table><p style="color:#94a3b8;font-size:0.82em;margin-top:8px">The file COLLECTION_REPORT_*.html also says what to do about each gap.</p></div>')
+else:
+    H.append('<table><tr><th>Collector</th><th>Status</th><th>Items</th><th>Suspicious</th><th>Risk</th></tr>')
+    for friendly, st, items, susp, risk in status_rows:
+        if st == 'COLLECTED':
+            pill = '<span class="pill ok">COLLECTED</span>'
+        else:
+            pill = '<span class="pill miss">NOT COLLECTED</span>'
+        rk = f'<span style="color:{risk_color(risk)}">{risk}</span>' if isinstance(risk,int) else risk
+        H.append(f'<tr><td>{html.escape(friendly)}</td><td>{pill}</td><td>{items}</td><td>{susp}</td><td>{rk}</td></tr>')
+    H.append('</table>')
+    if failed:
+        H.append(f'<p style="color:#fca5a5;margin-top:10px">{failed} collector(s) reported a failure in the collection manifest. '
+                 'Review the COLLECTION_MANIFEST and re-run failed collectors (often a privilege or missing-tool issue).</p>')
+    H.append('<p style="color:#94a3b8;font-size:0.82em;margin-top:8px">'
+             '&quot;NOT COLLECTED&quot; means the collector was not selected, the subsystem is absent on this host, '
+             'or it requires options/privileges not provided. This is expected, not necessarily an error.</p></div>')
 
 # ---- Host & System Information ----
 if host_info:

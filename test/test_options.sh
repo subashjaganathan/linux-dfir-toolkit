@@ -31,7 +31,7 @@ check "--collectors overrides the profile" 'grep -q "1 passed" "$T/log"'
 
 run --output "$T/e" --profile triage
 check "no temporary folder is left in the evidence" '[ -z "$(find "$T" -name .tmp)" ]'
-check "triage runs its 10 collectors" 'grep -Eq "10 passed \| 0 failed" "$T/log"'
+check "triage runs its 11 collectors" 'grep -Eq "11 passed \| 0 failed" "$T/log"'
 # A slash in the case number once made every collector fail, silently.
 run --output "$T/f" --collectors 01,04 --case "2026/014 x"; code=$?
 check "case number with a slash: everything collected" '[ $code -eq 0 ] && grep -q "2 passed | 0 failed" "$T/log" && [ -s "$T/f/COLLECTION_MANIFEST_2026_014_x.txt" ]'
@@ -43,7 +43,7 @@ check "a failed collector gives exit code 2" '[ $code -eq 2 ] && grep -q "COLLEC
 cp Scripts/01_system_info.sh "$T/kit/Scripts/"; for n in 01_system_info 04_users; do { head -1 "Scripts/$n.sh"; echo 'cat > /dev/null'; tail -n +2 "Scripts/$n.sh"; } > "$T/kit/Scripts/$n.sh"; done
 bash "$T/kit/collect.sh" --case I --investigator ci --no-report --output "$T/i" --collectors 01,04,09 > "$T/log3" 2>&1; code=$?
 check "a collector that reads standard input does not stop the others" '[ $code -eq 0 ] && grep -q "3 passed | 0 failed" "$T/log3"'
-check "every collector on the list is accounted for" '[ "$(sed -n "s/.*| *\([0-9]*\) skipped.*/\1/p" "$T/log3")" -eq "$(($(sed -n "/^ALL_COLLECTORS/,/^\"/p" collect.sh | grep -c :) - 3))" ]'
+check "every collector on the list is accounted for" '[ "$(sed -n "s/.*Collectors : .*| *\([0-9]*\) skipped.*/\1/p" "$T/log3")" -eq "$(($(sed -n "/^ALL_COLLECTORS/,/^\"/p" collect.sh | grep -c :) - 3))" ]'
 env -u HOME bash collect.sh --case H --investigator ci --no-report --output "$T/h" --collectors 12,09 > "$T/log4" 2>&1; code=$?
 check "works without HOME, as under a service or an agent" '[ $code -eq 0 ] && grep -q "2 passed | 0 failed" "$T/log4"'
 # Unchanged .bashrc files keep the date of the package. A program with an old date in /opt is worth a look.

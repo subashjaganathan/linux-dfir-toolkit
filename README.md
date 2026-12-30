@@ -31,8 +31,8 @@ media, and it works without an internet connection.
 
 A run has three stages.
 
-**Collect.** Twenty-five collectors run in order of volatility (RFC 3227), starting with memory, network state and
-processes, and moving on to accounts, persistence, logs, files, kernel, containers and browsers. The whole of
+**Collect.** Twenty-six collectors run in order of volatility, as NIST SP 800-86 and RFC 3227 advise: network state and
+sessions first, then memory and processes, and after that accounts, persistence, logs, files, kernel, containers and browsers. The whole of
 `/var/log` is preserved as well. Packet capture is available as an extra collector.
 
 **Analyse.** Each collector checks what it reads. Logs, shell histories and running processes are also matched against
@@ -81,12 +81,15 @@ Most collections finish within a few minutes. Large disks and long audit logs ta
 ## Running a collection
 
 ```bash
-# Fast first look: 10 collectors
+# Fast first look: 11 collectors
 sudo bash collect.sh --profile triage --case IR-001 --investigator analyst
 
 # Full collection with memory, network traffic, copies of flagged files and one archive
 sudo bash collect.sh --case IR-001 --investigator analyst --output /mnt/evidence \
      --full-memory --with-pcap --preserve --archive
+
+# Collect again only what failed or is incomplete, into a new folder
+sudo bash collect.sh --recollect /mnt/evidence
 
 # Selected collectors only
 sudo bash collect.sh --collectors 00,02,03,06 --case IR-001 --investigator analyst
@@ -99,6 +102,8 @@ sudo bash collect.sh --collectors 00,02,03,06 --case IR-001 --investigator analy
 | `--preserve` | Copies flagged files to a separate folder with their hashes |
 | `--archive` | Packs the evidence into one hashed `.tar.gz` |
 | `--encrypt-to CERT` | Encrypts that archive to an X.509 certificate |
+| `--recollect DIR` | Collects again what is missing in an earlier collection of this computer. Add `--with-skipped` for what was left out |
+| `--disk-image DEV` | Also makes a full image of the disk at the end. Takes hours and as much space as the disk |
 | `--timeout N` | Time limit per collector in seconds, 600 by default |
 
 Exit code 0 means every collector completed, 1 that the collection could not start, and 2 that at least one collector
@@ -107,9 +112,14 @@ failed or never ran. Run `bash collect.sh --help` for all options. Encryption is
 
 ## Reading the results
 
+Start with the collection report. It lists every item the toolkit can collect with one of these states: collected,
+partly, failed, not started, skipped, or not on this computer. For each gap it gives the reason and what to do about
+it. A step that fails for no clear reason is tried a second time by itself.
+
 | File | Purpose |
 |---|---|
-| `SUMMARY_<case>.txt` and `.html` | What was found, how certain it is and what to do next. Start here |
+| `COLLECTION_REPORT_<case>.html` | What was collected, what was not, why, and what to do. Start here |
+| `SUMMARY_<case>.txt` and `.html` | What was found, how certain it is and what to do next |
 | `IR_Report_<case>_<time>.html` | Full report with findings, evidence and ATT&CK mapping |
 | `TIMELINE_<case>_<time>.json` | Events from all collectors in order |
 | `IOC_<case>_<time>.json` | Addresses, domains, hashes and paths |

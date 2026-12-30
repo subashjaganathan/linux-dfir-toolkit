@@ -13,7 +13,7 @@ Collectors, detections, output layout and troubleshooting. Start with the [READM
 
 ## What it collects
 
-26 collectors run in RFC 3227 order of volatility (most volatile first).
+26 collectors run from what disappears first to what stays, as NIST SP 800-86 (5.2.1.3) and RFC 3227 (2.1) advise.
 
 | # | Collector | Collects |
 |---|---|---|
@@ -40,6 +40,7 @@ Collectors, detections, output layout and troubleshooting. Start with the [READM
 | 22 | Community log rules | 236 [Sigma](https://github.com/SigmaHQ/sigma) rules on audit log, sign-in and system logs, shell histories and running processes |
 | 25 | Deleted files | ext2/3/4: deleted files found in the journal, content recovered while the space is free. Needs Python 3 and root |
 | 24 | Original files | One archive with the files behind the findings: units, cron, settings, histories, trash, temporary and web folders, package data. Password hashes and private keys are left out and listed |
+| 26 | Temporary folders | `/tmp`, `/var/tmp`, `/dev/shm` and other folders that exist only in memory, copied right after the running programs |
 | 17 | Timeline | MACB bodyfile and timestomping checks |
 | 19 | Forensic paths | Module autoload, systemd generators, network / package / login / boot hooks, polkit, D-Bus, cloud-init, Python and git hooks, SSH config, firewall and shares, **remote-control tools and tunnels**, USB history, recent and deleted files, crash dumps, io_uring use |
 | 13 | Packet capture | Opt-in (`--with-pcap`) timed PCAP + live connection snapshot |

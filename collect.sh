@@ -46,6 +46,7 @@ if [ ! -f "${TOOLS_DIR}/lib_common.sh" ]; then
 fi
 export DFIR_SCRIPT_DIR="$SCRIPT_DIR"
 . "${TOOLS_DIR}/lib_common.sh"
+. "${TOOLS_DIR}/collection_report.sh"
 
 # =============================================================================
 # BANNER
@@ -77,6 +78,9 @@ _ARG_ENCRYPT_TO=""         # X.509 certificate the archive is encrypted to
 _ARG_TIMEOUT=600          # per-collector hard timeout (seconds); 0 disables
 _ARG_ROOT=""              # mounted-image root prefix for dead-disk triage
 _ARG_SIGN=0               # GPG-sign the collection manifest
+_ARG_RECOLLECT=""         # an earlier evidence folder: collect only what is missing there
+_ARG_WITH_SKIPPED=0
+_ARG_DISK=""              # disk to image after everything else
 _ARG_EXTRA_LOGS=""        # extra application-log paths/globs outside /var/log
 
 while [ $# -gt 0 ]; do
@@ -110,6 +114,13 @@ while [ $# -gt 0 ]; do
         --sign)              _ARG_SIGN=1;            shift   ;;
         --extra-logs)        _ARG_EXTRA_LOGS="$2";   shift 2 ;;
         --extra-logs=*)      _ARG_EXTRA_LOGS="${1#*=}"; shift ;;
+        --recollect)         _ARG_RECOLLECT="${2:-}"; [ -n "$_ARG_RECOLLECT" ] || _ARG_RECOLLECT="(missing)"
+                             shift; [ $# -gt 0 ] && shift ;;
+        --recollect=*)       _ARG_RECOLLECT="${1#*=}"; shift ;;
+        --with-skipped)      _ARG_WITH_SKIPPED=1;    shift   ;;
+        --disk-image)        _ARG_DISK="${2:-}"; [ -n "$_ARG_DISK" ] || _ARG_DISK="(missing)"
+                             shift; [ $# -gt 0 ] && shift ;;
+        --disk-image=*)      _ARG_DISK="${1#*=}";    shift   ;;
         --debug)             export DFIR_DEBUG=1;    shift   ;;
         -h|--help)
             printf 'Usage: %s [options]\n' "$0" >&2
@@ -124,6 +135,9 @@ while [ $# -gt 0 ]; do
             printf '  --preserve         Copy flagged suspicious files into Artifacts/ (+SHA256)\n' >&2
             printf '  --archive          Bundle all evidence into a hashed .tar.gz for handover\n' >&2
             printf '  --encrypt-to CERT  Encrypt the archive to an X.509 certificate (implies --archive)\n' >&2
+            printf '  --recollect DIR    Collect again only what failed or is incomplete in DIR (into a new folder)\n' >&2
+            printf '  --with-skipped     With --recollect: also what was left out the first time\n' >&2
+            printf '  --disk-image DEV   Afterwards also make a full image of this disk (hours, much space)\n' >&2
             printf '  --timeout N        Per-collector timeout in seconds (default 600; 0=off)\n' >&2
             printf '  --root DIR         Dead-disk mode: target a mounted image root (env: DFIR_ROOT)\n' >&2
             printf '  --sign             GPG-sign the collection manifest (needs gpg + a secret key)\n' >&2
@@ -144,6 +158,41 @@ done
 
 print_banner
 
+# --recollect: find out what is missing before anything is written.
+CR_EARLIER=""; CR_OLD=""; CR_MODE="Full"
+if [ -n "$_ARG_RECOLLECT" ]; then
+    CR_OLD=$(find "$_ARG_RECOLLECT" -maxdepth 1 -type f -name 'COLLECTION_ITEMS_*.tsv' 2>/dev/null | head -n 1)
+    if [ -z "$CR_OLD" ]; then
+        log_error "There is no collection report in ${_ARG_RECOLLECT}. Give the folder of an earlier collection (v1.4.0 or later)."; exit 1
+    fi
+    _old() { awk -F '\t' -v k="#$1" '$1 == k { print $2; exit }' "$CR_OLD"; }
+    if [ "$(_old host)" != "$(hostname 2>/dev/null)" ]; then
+        log_error "That collection is from $(_old host), this computer is $(hostname 2>/dev/null). Run this on the same computer."; exit 1
+    fi
+    _gaps=$(cr_gaps "$CR_OLD" "$_ARG_WITH_SKIPPED")
+    if [ -z "$_gaps" ]; then log_info "Nothing is missing in ${_ARG_RECOLLECT} that can be collected again."; exit 0; fi
+    case "
+$_gaps
+" in *"
+RAM
+"*) _ARG_FULL_MEMORY=1; _gaps="$_gaps
+00" ;; esac
+    case "
+$_gaps
+" in *"
+13
+"*) _ARG_WITH_PCAP=1 ;; esac
+    _ARG_COLLECTORS=$(printf '%s\n' "$_gaps" | grep -v RAM | sort -u | tr '\n' ',' | sed 's/,$//')
+    CR_EARLIER=$(cd "$_ARG_RECOLLECT" && pwd); CR_MODE="Missing items again"
+    [ -n "$_ARG_CASE" ]   || _ARG_CASE=$(_old case)
+    [ -n "$_ARG_INV" ]    || _ARG_INV=$(_old investigator)
+    [ -n "$_ARG_OUTPUT" ] || _ARG_OUTPUT="${CR_EARLIER}_again_$(date -u '+%Y%m%dT%H%M%SZ')"
+    if [ -d "$_ARG_OUTPUT" ] && [ "$(cd "$_ARG_OUTPUT" && pwd)" = "$CR_EARLIER" ]; then
+        log_error "The earlier evidence is sealed. Choose another folder."; exit 1
+    fi
+fi
+[ -n "$_ARG_COLLECTORS" ] && [ -z "$CR_EARLIER" ] && CR_MODE="Only: $_ARG_COLLECTORS"
+
 # --profile picks a preset collector list. An explicit --collectors list wins.
 case "$_ARG_PROFILE" in
     ""|full) ;;
@@ -151,7 +200,7 @@ case "$_ARG_PROFILE" in
         if [ -n "$_ARG_COLLECTORS" ]; then
             log_warn "--profile triage ignored: --collectors was given"
         else
-            _ARG_COLLECTORS="00,01,02,03,04,05,06,14,19,23"
+            _ARG_COLLECTORS="00,01,02,03,04,05,06,14,19,23,26"; CR_MODE="Quick first look"
         fi ;;
     *)  log_error "Unknown profile '${_ARG_PROFILE}' (use triage or full). Nothing was collected."
         exit 1 ;;
@@ -265,16 +314,20 @@ fi
 } >> "$_MANIFEST"
 
 # =============================================================================
-# COLLECTOR REGISTRY  (RFC 3227 volatility order)
+# COLLECTOR REGISTRY, from what disappears first to what stays
+#   NIST SP 800-86, 5.2.1.3: connections, login sessions, memory, processes, open files, settings
+#   RFC 3227, 2.1: routing table, ARP cache, process table, memory; temporary files; disk; archives
+# Network and live state take seconds; copying the memory takes minutes.
 # Format: "NN:script_name:description"
 # =============================================================================
 ALL_COLLECTORS="
-00:00_memory.sh:Volatile memory stats RWX maps deleted-open files RAM capture
-01:01_system_info.sh:System information kernel distro uptime mounts env sysctl
 02:02_network.sh:Network connections ports ARP DNS routing interfaces
 21:21_live_state.sh:Tracked connections sockets shared memory sessions disks networks capabilities
+00:00_memory.sh:Volatile memory stats RWX maps deleted-open files RAM capture
 03:03_processes.sh:Running processes deleted binaries memory maps
 23:23_live_files.sh:Deleted programs and files still in use raw process data command output
+26:26_temp_files.sh:Temporary folders and other folders that exist only in memory
+01:01_system_info.sh:System information kernel distro uptime mounts env sysctl
 17:17_timeline.sh:MACB bodyfile filesystem timeline timestomping detection
 25:25_deleted_files.sh:Deleted files from the ext journal names times content
 04:04_users.sh:Users groups sudoers login history UID0 accounts
@@ -316,6 +369,22 @@ _FAILED=0
 _SKIPPED=0
 _OUTPUT_FILES=""
 
+cr_init "${DFIR_OUTPUT}/COLLECTION_ITEMS_$(printf '%s' "$DFIR_CASE" | tr -c 'A-Za-z0-9._-' '_').tsv"
+# Items of the first collection that are not collected again keep their result.
+if [ -n "$CR_OLD" ]; then
+    while IFS=$(printf '\t') read -r _n _rest; do
+        case "$_n" in \#*|"") continue ;; esac
+        printf '%s\n' "$_gaps" | grep -qxF "$_n" && continue
+        _row=$(awk -F '\t' -v n="$_n" '$1 == n { print; exit }' "$CR_OLD")
+        cr_set "$_n" "$(printf '%s' "$_row" | cut -f2)" "$(printf '%s' "$_row" | cut -f3)" "$(printf '%s' "$_row" | cut -f4)" \
+            "$(printf '%s' "$_row" | cut -f5)" "$(printf '%s' "$_row" | cut -f6)" "first collection" "$(printf '%s' "$_row" | cut -f8)"
+    done < "$CR_OLD"
+fi
+_not_asked() { # NUM: only when the first collection has nothing to say about it
+    [ -n "$CR_OLD" ] && return
+    cr_skip "$1" "$([ "$CR_MODE" = "Quick first look" ] && echo "Not part of the quick first look." || echo "Not asked for: only the collectors ${_ARG_COLLECTORS} were run.")" "Run a full collection."
+}
+
 log_info "Starting collection (RFC 3227 volatility order)..."
 printf '%s\n' "------------------------------------------------------------" >&2
 
@@ -324,6 +393,8 @@ while IFS=: read -r _num _script _desc; do
 
     if ! _should_run "$_num"; then
         log_skip "Collector ${_num} skipped (not in --collectors list)"
+        _not_asked "$_num"
+        [ "$_num" = 00 ] && _not_asked RAM      # collector 00 makes the memory copy
         _SKIPPED=$((_SKIPPED + 1))
         continue
     fi
@@ -331,11 +402,13 @@ while IFS=: read -r _num _script _desc; do
     _script_path="${SCRIPTS_DIR}/${_script}"
 
     if [ ! -f "$_script_path" ]; then
-        log_warn "Collector ${_num} script not found: ${_script_path}"
-        _SKIPPED=$((_SKIPPED + 1))
+        log_error "Collector ${_num} script not found: ${_script_path}"
+        cr_set "$_num" Failed 0 0 0 0 "" "$(cr_reason fail "This part of the toolkit is missing." "Use a complete copy of the toolkit.")"
+        _FAILED=$((_FAILED + 1))
         continue
     fi
 
+    for _try in 1 2; do
     log_info "Running collector ${_num}: ${_desc}"
     _col_start=$(epoch_seconds)
 
@@ -348,6 +421,7 @@ while IFS=: read -r _num _script _desc; do
     # Run collector; capture only stdout (the output file path).
     # Stderr (log messages AND shell errors) is kept in the collection log, so a
     # collector that dies leaves its reason in the evidence folder.
+    cr_begin
     printf '\n===== COLLECTOR %s: %s =====\n' "$_num" "$_desc" >> "$_COLLECT_LOG"
     # </dev/null matters: this loop reads its list from standard input. A program such as
     # ausearch that also reads standard input would swallow the collectors still to come.
@@ -365,8 +439,9 @@ while IFS=: read -r _num _script _desc; do
         if [ "$_col_exit" -eq 124 ] || [ "$_col_exit" -eq 137 ]; then
             log_error "  [TIMEOUT] Collector ${_num} exceeded ${_ARG_TIMEOUT}s and was terminated"
             printf 'COLLECTOR %s: TIMEOUT (>%ss)\n' "$_num" "$_ARG_TIMEOUT" >> "$_MANIFEST"
+            cr_finish "$_num" timeout "" "$_ARG_TIMEOUT" "$_try"
             _FAILED=$((_FAILED + 1))
-            continue
+            break
         fi
     else
         _out_file=$(bash "$_script_path" \
@@ -386,11 +461,19 @@ while IFS=: read -r _num _script _desc; do
         _PASSED=$((_PASSED + 1))
         _OUTPUT_FILES="${_OUTPUT_FILES} ${_out_file}"
         printf 'COLLECTOR %s: OK  %s  sha256:%s\n' "$_num" "$_out_file" "$_hash" >> "$_MANIFEST"
+        cr_finish "$_num" 0 "$_out_file" "$_col_duration" "$_try"
+    elif [ "$_try" = 1 ]; then
+        log_warn "  Collector ${_num} failed (exit=${_col_exit}). Trying once more."
+        continue
     else
         log_error "  [FAIL] Collector ${_num} failed or produced no output (exit=${_col_exit}) -- see $(basename "$_COLLECT_LOG")"
         _FAILED=$((_FAILED + 1))
         printf 'COLLECTOR %s: FAIL\n' "$_num" >> "$_MANIFEST"
+        cr_finish "$_num" 1 "" "$_col_duration" "$_try"
     fi
+    break
+    done
+    [ "$_num" = 00 ] && cr_memory
 
 done <<EOF
 $ALL_COLLECTORS
@@ -412,6 +495,7 @@ if [ "$_ARG_WITH_PCAP" = "1" ]; then
     _pcap_script="${SCRIPTS_DIR}/13_packet_capture.sh"
     if [ -f "$_pcap_script" ]; then
         log_info "Running packet capture (${_ARG_PCAP_DURATION}s) -- this will block..."
+        cr_begin; _col_start=$(epoch_seconds)
         _pcap_out=$(bash "$_pcap_script" \
             --case "$DFIR_CASE" \
             --investigator "$DFIR_INV" \
@@ -426,10 +510,32 @@ if [ "$_ARG_WITH_PCAP" = "1" ]; then
         else
             log_warn "  [WARN] Packet capture produced no JSON output"
         fi
+        cr_finish 13 0 "$_pcap_out" $(( $(epoch_seconds) - _col_start )) 1
     else
         log_skip "13_packet_capture.sh not found"
     fi
+elif [ -z "$CR_OLD" ]; then
+    cr_skip 13 "A recording of the traffic was not asked for." "Add --with-pcap."
 fi
+
+# The disk image comes last: it takes hours, and live data cannot wait.
+if [ -n "$_ARG_DISK" ]; then
+    log_info "Making a full image of ${_ARG_DISK}. This can take hours..."
+    cr_begin; _col_start=$(epoch_seconds)
+    printf '\n===== DISK IMAGE: %s =====\n' "$_ARG_DISK" >> "$_COLLECT_LOG"
+    _img=$(bash "${TOOLS_DIR}/disk_acquire.sh" --source "$_ARG_DISK" --output "${DFIR_OUTPUT}/DiskImage" \
+        --case "$DFIR_CASE" --investigator "$DFIR_INV" </dev/null 2>>"$_COLLECT_LOG"); _col_exit=$?
+    cr_finish DISK "$_col_exit" "$_img" $(( $(epoch_seconds) - _col_start )) 1
+    if [ "$CR_STATUS" = Failed ]; then log_error "  [FAIL] Disk image"; _FAILED=$((_FAILED + 1)); else log_info "  [OK] Disk image: ${_img}"; _PASSED=$((_PASSED + 1)); fi
+elif [ -z "$CR_OLD" ]; then
+    cr_skip DISK "Not asked for. The collection takes the evidence itself; an image also has the empty space of the disk." "Add --disk-image /dev/sdX."
+fi
+
+# =============================================================================
+# COLLECTION REPORT: before the other reports, and before the archive, so it is sealed.
+# =============================================================================
+_CR_SCREEN=$(cr_write)
+if [ -s "${CR_HTML:-}" ]; then log_info "Collection report: ${CR_HTML}"; else log_error "The collection report could not be written."; fi
 
 # =============================================================================
 # IOC EXTRACTION
@@ -599,6 +705,8 @@ fi
 printf '%s\n' "============================================================" >&2
 if [ "$_FAILED" -eq 0 ]; then log_info "COLLECTION COMPLETE"; else log_error "COLLECTION INCOMPLETE: ${_FAILED} collector(s) failed"; fi
 log_info "  Collectors : ${_PASSED} passed | ${_FAILED} failed | ${_SKIPPED} skipped"
+printf '%s\n' "$_CR_SCREEN" >&2
+log_info "  Read first : ${CR_HTML}"
 log_info "  Output dir : ${DFIR_OUTPUT}"
 log_info "  Manifest   : ${_MANIFEST}"
 log_info "  Finished   : ${_COLLECTION_END}"

@@ -4,6 +4,14 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
 ## v1.4.0
 
+- **New: collection report.** `COLLECTION_REPORT_<case>.html` lists every item, whether it was collected, partly
+  collected or not, the reason, and what to do. A failed collector is tried a second time by itself.
+- **New: `--recollect DIR`** collects only what is missing, into a new folder. The first evidence is not touched. Works
+  after an interrupted run too.
+- New option `--disk-image` makes a full image of a disk at the end of the collection.
+- **The order now follows NIST SP 800-86 and RFC 3227**: connections and sessions, which take seconds, are saved before
+  the memory copy, which takes minutes. The new collector 26 copies `/tmp`, `/dev/shm` and other folders that exist only
+  in memory right after the running programs, no longer near the end. System settings moved behind the running programs.
 - The AI assistant sees a fair choice of the evidence: many repeated alerts, or many from one source, no longer push the
   other findings out. What was left out is counted and named, and answers that cite an unknown finding get a warning.
 - Names, addresses and passwords are also masked inside URL and Base64 text before anything goes to an AI assistant.
