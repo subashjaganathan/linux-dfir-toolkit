@@ -48,13 +48,13 @@ The toolkit never downloads anything on the machine under investigation.
 
 ## Quick start
 
-1. Download `linux-dfir-toolkit-v1.4.0.tar.gz` and `SHA256SUMS.txt` from the
+1. Download `linux-dfir-toolkit-v1.0.tar.gz` and `SHA256SUMS.txt` from the
    [releases page](https://github.com/subashjaganathan/linux-dfir-toolkit/releases), then check and extract it:
 
    ```bash
    sha256sum --ignore-missing -c SHA256SUMS.txt
-   tar xzf linux-dfir-toolkit-v1.4.0.tar.gz
-   cd linux-dfir-toolkit-v1.4.0
+   tar xzf linux-dfir-toolkit-v1.0.tar.gz
+   cd linux-dfir-toolkit-v1.0
    ```
 
 2. Run the collection as root. Write the evidence to an external drive if you can:

@@ -10,7 +10,7 @@ data and the files that matter, checks them for signs of an attack, and reports 
 It uses the programs already on the system and can run from read-only media. Nothing is installed, and no internet
 connection is required.
 
-> **Using version 1.3.0 or older?** On machines with `auditd`, those versions stopped after the audit step and still
+> **Using a release numbered 1.1.0 to 1.3.0?** On machines with `auditd`, those versions stopped after the audit step and still
 > reported a complete collection. Update, and repeat affected collections where that is still possible.
 
 ## How it works
@@ -37,7 +37,7 @@ If a very small system lacks basic programs such as `find`, the report says so. 
 
    ```bash
    sha256sum --ignore-missing -c SHA256SUMS.txt
-   tar xzf linux-dfir-toolkit-v1.4.0.tar.gz && cd linux-dfir-toolkit-v1.4.0
+   tar xzf linux-dfir-toolkit-v1.0.tar.gz && cd linux-dfir-toolkit-v1.0
    ```
 
 2. Run the collection, with an external drive for the evidence:
@@ -47,6 +47,16 @@ If a very small system lacks basic programs such as `find`, the report says so. 
    ```
 
 3. Read `COLLECTION_REPORT_IR-2026-001.html` first, then `SUMMARY_IR-2026-001.txt`.
+
+## From a USB drive
+
+Extract the archive on the drive, add the memory tool (see [Requirements](#requirements)), and run it from there. Save
+the evidence on a second drive:
+
+```bash
+sudo bash /media/usb/linux-dfir-toolkit-v1.0/collect.sh --case IR-2026-001 --investigator "Your Name" \
+    --output /mnt/evidence --full-memory
+```
 
 ## Collection modes
 
@@ -83,8 +93,8 @@ With a path list, files that hold passwords or keys are named in the report but 
 - [Reference](docs/reference.md): every collector, detections and troubleshooting
 - [Changelog](CHANGELOG.md)
 
-Related: [Windows DFIR Toolkit](https://github.com/subashjaganathan/windows-dfir-toolkit), which also makes a USB kit
-with both toolkits, and [Hawk Malware Scan](https://github.com/subashjaganathan/hawk-malware-scan).
+Related: [Windows DFIR Toolkit](https://github.com/subashjaganathan/windows-dfir-toolkit) and
+[Hawk Malware Scan](https://github.com/subashjaganathan/hawk-malware-scan).
 
 ## License
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# collect.sh - Master Runner for Linux DFIR Toolkit v1.4.0
+# collect.sh - Master Runner for Linux DFIR Toolkit v1.0
 #
 # Orchestrates all collectors in RFC 3227 order of volatility:
 #   Most volatile first: memory/network/processes -> disk -> logs -> files
@@ -33,7 +33,7 @@ done
 IFS=$_old_ifs
 PATH=${_clean_path:-/usr/sbin:/usr/bin:/sbin:/bin}; export PATH
 
-TOOLKIT_VERSION="1.4.0"
+TOOLKIT_VERSION="1.0"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TOOLS_DIR="${SCRIPT_DIR}/Tools"
 SCRIPTS_DIR="${SCRIPT_DIR}/Scripts"
@@ -173,7 +173,7 @@ CR_EARLIER=""; CR_OLD=""; CR_MODE="Full"
 if [ -n "$_ARG_RECOLLECT" ]; then
     CR_OLD=$(find "$_ARG_RECOLLECT" -maxdepth 1 -type f -name 'COLLECTION_ITEMS_*.tsv' 2>/dev/null | head -n 1)
     if [ -z "$CR_OLD" ]; then
-        log_error "There is no collection report in ${_ARG_RECOLLECT}. Give the folder of an earlier collection (v1.4.0 or later)."; exit 1
+        log_error "There is no collection report in ${_ARG_RECOLLECT}. Give the folder of an earlier collection (made with the current version)."; exit 1
     fi
     _old() { awk -F '\t' -v k="#$1" '$1 == k { print $2; exit }' "$CR_OLD"; }
     if [ "$(_old host)" != "$(hostname 2>/dev/null)" ]; then

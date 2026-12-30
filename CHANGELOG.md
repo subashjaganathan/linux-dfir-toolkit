@@ -2,7 +2,7 @@
 
 All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
-## v1.4.0
+## v1.0 - 30 December 2026
 
 - **New: collection report.** `COLLECTION_REPORT_<case>.html` lists every item, whether it was collected, partly
   collected or not, the reason, and what to do. A failed collector is tried a second time by itself. It has numbered
@@ -32,6 +32,11 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 - Collector 25: finds deleted files in the journal of ext2, ext3 and ext4 disks and recovers those whose space is free.
 - Temporary files go to the evidence drive, not to `/tmp` of the examined machine.
 - The timeline now runs early, so that the collection does not change the access times it records.
+
+## Old numbering
+
+The numbering started again at 1.0 on 30 December 2026 and stays there until the toolkit is complete. The entries below
+use the old numbers. Those releases are no longer offered.
 
 ## v1.3.1
 
