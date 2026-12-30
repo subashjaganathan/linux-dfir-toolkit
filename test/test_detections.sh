@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# selftest_detections.sh - Detection Regression Test
+# test_detections.sh - Detection Regression Test
 # Linux DFIR Toolkit
 #
 # Proves the detection LOGIC actually fires (syntax-passing != works). Drops
@@ -8,7 +8,7 @@
 # flags them, and that benign inputs do NOT trip them (false-positive guard).
 #
 # Run after any change to lib_detect.sh or signatures.conf:
-#   bash Tools/selftest_detections.sh
+#   bash test/test_detections.sh
 #
 # Exit 0 = all tests pass; 1 = one or more failed.
 # =============================================================================

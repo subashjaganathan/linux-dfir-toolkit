@@ -13,3 +13,5 @@ SHA256SUMS* text eol=lf
 *.awk text eol=lf
 *.tsv text eol=lf
 *.sha256 text eol=lf
+# The tests hold samples of attack commands, which antivirus programs report. They stay out of the download.
+/test export-ignore

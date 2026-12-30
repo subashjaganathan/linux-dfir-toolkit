@@ -169,8 +169,8 @@ The toolkit can prove **its own** integrity, not just the evidence:
 # Verify the collection tool was not modified before running
 bash Tools/verify_toolkit.sh            # checks scripts vs SHA256SUMS.toolkit
 
-# Prove the detection logic actually works
-bash Tools/selftest_detections.sh       # 21 assertions; exits non-zero on failure
+# Prove the detection logic actually works (tests are in the repository, not in the download)
+bash test/test_detections.sh            # 21 assertions; exits non-zero on failure
 
 # Prove hostile host data cannot corrupt the evidence JSON
 bash Tools/selftest_output.sh

@@ -36,6 +36,8 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 - **Fixed: `--root` for a mounted disk image also collected from the computer it was run on**, mixed into the same
   folder. Now only the steps that read the image run, links that lead out of the image are not followed, and the
   evidence carries the name of the computer in the image.
+- The tests are no longer part of the download. They hold samples of attack commands, and Microsoft Defender removed one
+  of them, after which the toolkit reported itself as changed. They stay in the repository.
 - Fixed: `/etc/os-release` was run as shell code to read the name of the system. It is now read as text.
 
 ## Old numbering

@@ -85,7 +85,6 @@ STANDALONE TOOLS (run deliberately, not auto-invoked by collect.sh):
        Tools/preserve_artifacts.sh  Copy flagged malware into hashed quarantine
        Tools/ioc_extract.sh         Extract IOCs + build forensic timeline
        Tools/verify_toolkit.sh      Prove the tool itself was not modified
-       Tools/selftest_detections.sh Regression-test the detection logic
        Reports/generate_report.sh   Build the self-contained HTML report
        Tools/signatures.conf        Editable detection signatures (IOCs)
 
@@ -217,7 +216,7 @@ Tools/verify_toolkit.sh
   default verifies current scripts against it (flags MODIFIED/MISSING/NEW).
   Proves the collection tool itself was not altered before it ran.
 
-Tools/selftest_detections.sh
+test/test_detections.sh (in the repository, not in the download)
   Detection regression test: 21 assertions over reverse-shell, miner, tmp-exec,
   webshell, entropy, ELF, tripwire, and sysctl detection. Exit non-zero on any
   failure. Run after editing lib_detect.sh or signatures.conf.

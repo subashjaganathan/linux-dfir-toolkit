@@ -21,7 +21,7 @@ jobs:
         run: |
           grep -qx "TOOLKIT_VERSION=\"${TAG#v}\"" collect.sh
           bash Tools/verify_toolkit.sh
-          bash Tools/selftest_detections.sh
+          bash test/test_detections.sh
           bash Tools/selftest_output.sh
           bash test/test_forensic_paths.sh
           bash test/test_hawk.sh
@@ -39,6 +39,8 @@ jobs:
           for kind in zip tar.gz; do
             git archive --prefix="linux-dfir-toolkit-$TAG/" -o "out/linux-dfir-toolkit-$TAG.$kind" HEAD
           done
+          mkdir try && tar xzf "out/linux-dfir-toolkit-$TAG.tar.gz" -C try && bash try/*/Tools/verify_toolkit.sh
+          test ! -e try/linux-dfir-toolkit-$TAG/test
           cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Publish
         run: |

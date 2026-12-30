@@ -69,7 +69,7 @@ jobs:
         run: |
           cat > run.sh <<'SH'
           set -e
-          bash Tools/selftest_detections.sh
+          bash test/test_detections.sh
           bash Tools/selftest_output.sh
           # Harmless random text: exercises the high-entropy path that used to crash.
           { echo '#!/bin/bash'; head -c 6000 /dev/urandom | base64 | tr -d '\n'; } > /tmp/entropy_seed.sh
