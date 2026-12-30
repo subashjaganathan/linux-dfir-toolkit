@@ -2,8 +2,26 @@
 
 All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
-## Unreleased
+## v1.0 - 30 December 2026
 
+- **New: collection report.** `COLLECTION_REPORT_<case>.html` lists every item, whether it was collected, partly
+  collected or not, the reason, and what to do. A failed collector is tried a second time by itself. It has numbered
+  sections, the case and system details, where the hashes are and a handover table, and prints on A4.
+- **New: very small systems.** If basic programs such as `find` are missing, the log and the report say so for every
+  step that needs them. A static BusyBox in the `Tools` folder fills the gap.
+- **New: `--recollect DIR`** collects only what is missing, into a new folder. The first evidence is not touched. Works
+  after an interrupted run too.
+- **New: your own path list.** Put a list of places with priorities in `Paths/` and every line gets a result: collected,
+  not on this computer, or why not. `--profile triage` takes priority 1, a normal run 1 and 2, `--profile everything`
+  also 3. `/proc` and `/sys` are read early with a time limit (collector 27), files later (28). Program folders are
+  compared with their packages, and only what differs is copied. Log folders set in rsyslog, auditd, Apache, nginx,
+  MySQL, PostgreSQL and Docker are found too. See [Paths/README.md](Paths/README.md).
+- Files with passwords and keys are only listed. With `--seal-sensitive` they go into one encrypted file.
+- Collecting again does not copy a second time what the first collection saved and what has not changed since.
+- New option `--disk-image` makes a full image of a disk at the end of the collection.
+- **The order now follows NIST SP 800-86 and RFC 3227**: connections and sessions, which take seconds, are saved before
+  the memory copy, which takes minutes. The new collector 26 copies `/tmp`, `/dev/shm` and other folders that exist only
+  in memory right after the running programs, no longer near the end. System settings moved behind the running programs.
 - The AI assistant sees a fair choice of the evidence: many repeated alerts, or many from one source, no longer push the
   other findings out. What was left out is counted and named, and answers that cite an unknown finding get a warning.
 - Names, addresses and passwords are also masked inside URL and Base64 text before anything goes to an AI assistant.
@@ -14,6 +32,16 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 - Collector 25: finds deleted files in the journal of ext2, ext3 and ext4 disks and recovers those whose space is free.
 - Temporary files go to the evidence drive, not to `/tmp` of the examined machine.
 - The timeline now runs early, so that the collection does not change the access times it records.
+
+- **Fixed: `--root` for a mounted disk image also collected from the computer it was run on**, mixed into the same
+  folder. Now only the steps that read the image run, links that lead out of the image are not followed, and the
+  evidence carries the name of the computer in the image.
+- Fixed: `/etc/os-release` was run as shell code to read the name of the system. It is now read as text.
+
+## Old numbering
+
+The numbering started again at 1.0 on 30 December 2026 and stays there until the toolkit is complete. The entries below
+use the old numbers. Those releases are no longer offered.
 
 ## v1.3.1
 

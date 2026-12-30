@@ -72,7 +72,7 @@ _files() {
                 printf '%s\n' "$_f"
             fi
         done
-    done | sort -u | head -n "$_MAX_FILES"
+    done | while IFS= read -r _f; do in_image "$_f" && printf '%s\n' "$_f"; done | sort -u | head -n "$_MAX_FILES"
     set -f
 }
 

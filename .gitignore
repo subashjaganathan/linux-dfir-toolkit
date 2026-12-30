@@ -26,3 +26,7 @@ RawLogs_*/
 __pycache__/
 # Memory tool, added by you
 Tools/avml*
+Tools/busybox*
+
+# Your own path lists stay on your computer
+Paths/*.tsv

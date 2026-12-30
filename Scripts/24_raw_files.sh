@@ -47,14 +47,17 @@ export DFIR_CASE DFIR_INV DFIR_OUTPUT
 
 detect_distro; check_privilege
 init_output_dir "$DFIR_OUTPUT" || exit 1
-init_collector "raw_files"
+# 26_temp_files.sh starts this script with DFIR_RAW_PART=temp, early in the collection.
+_PART="${DFIR_RAW_PART:-all}"; _SUB=""; CAT="raw_files"
+[ "$_PART" = temp ] && { _SUB="_temp"; CAT="temp_files"; }
+init_collector "$CAT"
 
-CAT="raw_files"
 _seq=0
 _next() { _seq=$((_seq+1)); _ID=$(printf 'RAW-%03d' "$_seq"); }
 _num() { case "$1" in ''|*[!0-9]*) echo "$2" ;; *) echo "$1" ;; esac; }
 
-_DIR="${DFIR_OUTPUT}/RawFiles_${DFIR_CASE}"
+_DIR="${DFIR_OUTPUT}/RawFiles_${DFIR_CASE}${_SUB}"
+_HAVE_TEMP="${DFIR_OUTPUT}/RawFiles_${DFIR_CASE}_temp/raw_files_${DFIR_CASE}_temp.tar.gz"
 mkdir -p "$_DIR" 2>/dev/null
 _FILE_MB=$(_num "${DFIR_RAW_FILEMB:-}" 50)
 _MAX_KB=$(( $(_num "${DFIR_RAW_MAXMB:-}" 4096) * 1024 ))
@@ -98,6 +101,13 @@ EOF
 IFS_OLD=$IFS; IFS='
 '                                  # a space in a folder name is not a separator
 log_info "Listing original files..."
+if [ "$_PART" = temp ] || [ ! -s "$_HAVE_TEMP" ]; then
+    _take "Temporary folders" -- /tmp /var/tmp /dev/shm
+    # Other folders that exist only in memory. /run is left to the steps that know its files: it holds secrets.
+    [ -z "$_R" ] && _take "Other folders that exist only in memory" -- \
+        $(awk '($3 == "tmpfs" || $3 == "ramfs") && $2 !~ "^/(run|sys|dev|proc|tmp|var/run|var/tmp)(/|$)" { print $2 }' /proc/mounts 2>/dev/null | grep -v '[*?[\\]')
+fi
+if [ "$_PART" != temp ]; then
 _take "Run-time units and rules" -- /run/systemd/system /run/systemd/transient '/run/systemd/generator*' '/run/user/*/systemd' /run/udev/rules.d
 _take "Scheduled jobs" -- /var/spool/cron /var/spool/at /var/spool/atjobs /var/spool/anacron
 _take "System settings" -- /etc /usr/local/etc
@@ -106,7 +116,6 @@ _paths=(); _home '.*history*' .bashrc .bash_profile .bash_login .bash_logout .ba
 _take "Histories, start-up files and trash of every user" -- ${_paths[@]+"${_paths[@]}"}
 _paths=(); _home .local/bin bin
 _take "Programs in home folders" -- ${_paths[@]+"${_paths[@]}"}
-_take "Temporary folders" -- /tmp /var/tmp /dev/shm
 _take "Units of the system" -- /usr/lib/systemd/system /usr/lib/systemd/user '/usr/lib/systemd/system-*' /lib/systemd/system /usr/local/lib/systemd /usr/lib/udev/rules.d /lib/udev/rules.d
 _take "Package lists and scripts" -- /var/lib/dpkg/status /var/lib/dpkg/diversions /var/lib/dpkg/statoverride /var/lib/apt/extended_states /var/lib/rpm /usr/lib/sysimage/rpm /var/lib/dnf /lib/apk/db /var/lib/pacman/local /var/lib/snapd/state.json
 _take "Package scripts and checksums" '(' -name '*.md5sums' -o -name '*.preinst' -o -name '*.postinst' -o -name '*.prerm' -o -name '*.postrm' ')' -- /var/lib/dpkg/info
@@ -118,6 +127,7 @@ _take "Containers" '(' -name 'config.v2.json' -o -name hostconfig.json -o -name 
 _take "Crash dumps" -- /var/crash /var/lib/systemd/coredump /var/spool/abrt /sys/fs/pstore
 _take "Web scripts" '(' -name '*.php*' -o -name '*.jsp*' -o -name '*.asp*' -o -name '*.cgi' -o -name '*.pl' -o -name '*.py' -o -name '*.sh' -o -name '.htaccess' -o -name '.user.ini' ')' -- /var/www /srv /usr/share/nginx/html /opt/lampp/htdocs '/opt/tomcat*/webapps' '/var/lib/tomcat*/webapps'
 _take "Traces of cloud set-up" -- /var/lib/cloud/instances /var/lib/cloud/scripts
+fi
 IFS=$IFS_OLD
 
 # -- Leave out secrets, then keep inside the size limit ------------------------------------
@@ -142,7 +152,7 @@ fi
 { printf 'size\tmodified\tchanged\taccessed\towner\tmode\tname\n'; cat "$_LIST.stat"; } > "$_inv"
 
 log_info "Copying $(wc -l < "$_LIST.ok" | tr -d ' ') original files..."
-_tar="$_DIR/raw_files_${DFIR_CASE}.tar.gz"; _opt=()
+_tar="$_DIR/raw_files_${DFIR_CASE}${_SUB}.tar.gz"; _opt=()
 if cmd_available tar && [ -s "$_LIST.ok" ]; then
     tar --version 2>/dev/null | grep -q GNU && {
         _opt=(--ignore-failed-read --no-recursion --verbatim-files-from --warning=no-file-changed --sparse)
@@ -155,11 +165,11 @@ _got=0; [ -s "$_tar" ] && _got=$(tar -tzf "$_tar" 2>/dev/null | wc -l | tr -d ' 
 _want=$(wc -l < "$_LIST.ok" | tr -d ' ')
 _big=$(printf '%s' "$_big" | grep . | sed "s#^${_R}##" | sort -u | head -200)
 _next; add_finding "$_ID" "$CAT" "archive" "Original files saved: ${_got} of ${_want} listed" "false" "info" \
-    "$(json_obj archive "RawFiles_${DFIR_CASE}/$(basename "$_tar")" sha256 "$(sha256_file "$_tar")" size "$(stat_size "$_tar")" groups "$_groups" inventory "RawFiles_${DFIR_CASE}/raw_files_inventory.tsv" \
+    "$(json_obj archive "$(basename "$_DIR")/$(basename "$_tar")" sha256 "$(sha256_file "$_tar")" size "$(stat_size "$_tar")" groups "$_groups" inventory "$(basename "$_DIR")/raw_files_inventory.tsv" \
         not_readable "$(head -20 "$_LIST.err" 2>/dev/null)")" "T1005"
 _nsec=$(wc -l < "$_DIR/left_out_secrets.txt" | tr -d ' ')
 [ "$_nsec" -gt 0 ] && { _next; add_finding "$_ID" "$CAT" "left_out" "${_nsec} file(s) with passwords or private keys were left out on purpose" "false" "info" \
-    "$(json_obj list "RawFiles_${DFIR_CASE}/left_out_secrets.txt" first "$(head -40 "$_DIR/left_out_secrets.txt")")" ""; }
+    "$(json_obj list "$(basename "$_DIR")/left_out_secrets.txt" first "$(head -40 "$_DIR/left_out_secrets.txt")")" ""; }
 if [ -n "$_big" ] || [ "$_cut" -gt 0 ]; then
     _next; add_finding "$_ID" "$CAT" "too_large" "Some original files were not copied because of the size limits" "false" "info" \
         "$(json_obj over_the_limit "$_big" no_room_for "$_cut file(s)" limit "${_FILE_MB} MB per file, $((_MAX_KB / 1024)) MB in all")" ""
@@ -167,7 +177,7 @@ fi
 rm -f "$_LIST" "$_LIST".*
 
 # -- Swap ---------------------------------------------------------------------------------
-if [ -z "$_R" ] && [ -r /proc/swaps ]; then
+if [ "$_PART" != temp ] && [ -z "$_R" ] && [ -r /proc/swaps ]; then
     _sw=$(awk 'NR > 1 {print $1, $3}' /proc/swaps)
     if [ -n "$_sw" ] && [ "${DFIR_COPY_SWAP:-0}" = "1" ] && [ "$IS_ROOT" = "1" ]; then
         while read -r _dev _kb; do

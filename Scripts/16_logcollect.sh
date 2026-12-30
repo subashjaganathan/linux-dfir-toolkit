@@ -176,7 +176,7 @@ if [ -s "$_cand_list" ]; then
     _seen=0
     printf '%s\n' "$_deduped" | while IFS= read -r _f; do
         [ -z "$_f" ] && continue
-        [ -f "$_f" ] && [ -r "$_f" ] || continue
+        [ -f "$_f" ] && [ -r "$_f" ] && in_image "$_f" || continue
         _seen=$((_seen + 1))
         [ "$_seen" -gt "$_EXTLOG_MAX" ] && break
         # Logical path (strip dead-disk root prefix if present) preserves structure
@@ -227,7 +227,7 @@ mkdir -p "$_bin_dir" 2>/dev/null
 _bin_preserved=""
 for _bl in /var/log/wtmp /var/log/btmp /var/log/lastlog /var/run/utmp /run/utmp; do
     _blp=$(rp "$_bl")
-    [ -r "$_blp" ] || continue
+    [ -r "$_blp" ] && in_image "$_blp" || continue
     _bn=$(printf '%s' "$_bl" | sed 's#/#_#g')
     if cp -p "$_blp" "${_bin_dir}/${_bn}" 2>/dev/null; then
         _blh=$(sha256_file "${_bin_dir}/${_bn}")
@@ -246,8 +246,8 @@ if { [ "$IS_SYSTEMD" = "1" ] || [ -n "${DFIR_ROOT:-}" ]; } && cmd_available jour
     _jexport="${_RAW_DIR}/journald_export_${DFIR_CASE}.txt"
     # For dead-disk (--root), read the image's journal store directly with -D;
     # for a live host, read the running journal. Full export (not a tail).
-    if [ -n "${DFIR_ROOT:-}" ] && [ -d "$(rp /var/log/journal)" ]; then
-        journalctl -D "$(rp /var/log/journal)" --no-pager -o short-iso > "$_jexport" 2>/dev/null || true
+    if [ -n "${DFIR_ROOT:-}" ]; then      # never the journal of the computer the image is mounted on
+        [ ! -d "$(rp /var/log/journal)" ] || journalctl -D "$(rp /var/log/journal)" --no-pager -o short-iso > "$_jexport" 2>/dev/null || true
     else
         journalctl --no-pager -o short-iso > "$_jexport" 2>/dev/null || true
     fi
