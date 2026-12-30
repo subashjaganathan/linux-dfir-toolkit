@@ -64,7 +64,8 @@ DFIR_PATH_PART=live run "$T/d"
 check "live paths: read, names only, not here" '[ "$(st d T12) $(st d T13) $(st d T14)" = "Collected Collected NotHere" ] && grep -q "===== /proc/uptime" "$T"/d/PathFiles_P/live/T12*'
 run "$T/e" DFIR_PATH_LIST="$T/none.tsv"; code=$?
 check "without a list there is nothing to do" '[ $code -eq 0 ] && [ ! -e "$T/e/PATHS_P_files.tsv" ]'
-timeout 200 bash collect.sh --case Q --investigator ci --output "$T/q" --collectors 27,28 > "$T/q.log" 2>&1
+# On a real, large disk the search and the package check take many minutes.
+timeout 1500 bash collect.sh --case Q --investigator ci --output "$T/q" --collectors 27,28 > "$T/q.log" 2>&1
 check "the report has a page with every line" 'grep -q "Every path on the list" "$T/q/COLLECTION_PATHS_Q.html" && grep -q COLLECTION_PATHS_Q.html "$T/q/COLLECTION_REPORT_Q.html" && [ "$(grep -c "<tr><td>T" "$T/q/COLLECTION_PATHS_Q.html")" = 14 ]'
 [ "$fail" = 0 ] || { cat "$T/a/PATHS_P_files.tsv"; tail -n 15 "$T/a.log" "$T/q.log"; }
 exit "$fail"
