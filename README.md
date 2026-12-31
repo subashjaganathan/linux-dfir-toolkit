@@ -19,7 +19,7 @@ connection is required.
 |---|---|
 | 1. Collect | Evidence is taken in order of volatility, following NIST SP 800-86 and RFC 3227: connections, memory, running programs, temporary folders, then logs, accounts and files |
 | 2. Analyse | Logs, shell histories and processes are checked against 236 Sigma rules, and findings are linked and mapped to MITRE ATT&CK. You approve what counts |
-| 3. Report | A collection report, an analysis report, a timeline and a list of indicators. Results are hashed with SHA-256. `./hawk.sh case` and `./hawk.sh result` turn several machines and logs into [one story](docs/guide.md#one-case-from-many-machines-and-logs) |
+| 3. Report | A collection report, an analysis report, a timeline and a list of indicators. Results are hashed with SHA-256. `./hawk.sh case` and `./hawk.sh report` turn several machines and logs into [one story](docs/guide.md#one-case-from-many-machines-and-logs), as a final report and a report for the team |
 
 ## Requirements
 
@@ -47,6 +47,8 @@ If a very small system lacks basic programs such as `find`, the report says so. 
    ```
 
 3. Read `COLLECTION_REPORT_IR-2026-001.html` first, then open `OPEN-RESULT.html` to look at everything.
+
+![A quick collection in the terminal](docs/pictures/collection.png)
 
 ## From a USB drive
 
@@ -91,6 +93,27 @@ never change it. Open them on your own computer rather than on the one under inv
 the computer that makes it. Leave it out with `--no-viewer`, and make it later on your own computer with
 `./hawk.sh view <folder>`.
 
+## Analyse and report
+
+`./hawk.sh case /cases` reads the collections and logs of a case, and `./hawk.sh ui /cases` opens a page on your own computer. There
+you look through the records, and approve or reject each finding.
+
+![Overview of a case](docs/pictures/console-overview.png)
+
+![Findings by stage of the attack, MITRE ATT&CK](docs/pictures/console-attack.png)
+
+From the approved findings come two reports, as Word files and web pages. The final report starts with one page for a
+manager:
+
+![Final report: first page for a manager, then findings with their records](docs/pictures/report-final.png)
+
+The report for the team tells the case step by step, with a timeline, indicators, detection ideas and MITRE ATT&CK. A
+second version hides computer names, accounts and private addresses.
+
+![Report for the team: key points, summary, and evidence below each finding](docs/pictures/report-team.png)
+
+The [guide](docs/guide.md#one-case-from-many-machines-and-logs) explains every step. The pictures show an invented practice case.
+
 ## Files with passwords
 
 With a path list, files that hold passwords or keys are named in the report but not copied. With written permission,
@@ -102,6 +125,12 @@ With a path list, files that hold passwords or keys are named in the report but 
 - Deleted files are recovered only from ext2, ext3 and ext4 disks, and only while their space has not been used again.
 - A kernel rootkit can hide from any live tool. Take a memory or disk image in such cases.
 - Findings are leads for an analyst to verify, not conclusions.
+
+## Tests
+
+The scripts in [test](test) check the toolkit with planted evidence, damaged files and harmless look-alikes. A run:
+
+![Result of the tests](docs/pictures/tests.png)
 
 ## Documentation
 

@@ -11,7 +11,7 @@
 #                [--archive] [--encrypt-to CERT.pem] [--debug] [--no-report] [--no-viewer]
 #
 # Env vars: DFIR_CASE, DFIR_INV, DFIR_OUTPUT
-# Standards: RFC 3227, NIST SP 800-61, NIST SP 800-86, ISO 27035
+# Follows: RFC 3227 and NIST SP 800-86
 # License:   MIT
 # =============================================================================
 
@@ -54,7 +54,7 @@ export DFIR_SCRIPT_DIR="$SCRIPT_DIR"
 print_banner() {
     printf '%s\n' "============================================================" >&2
     printf '%s\n' "  Linux DFIR Toolkit v${TOOLKIT_VERSION}" >&2
-    printf '%s\n' "  Standards: RFC 3227 | NIST SP 800-61/86 | ISO 27035" >&2
+    printf '%s\n' "  Follows RFC 3227 and NIST SP 800-86 (no certificate)" >&2
     printf '%s\n' "  MITRE ATT&CK mapping embedded in all output" >&2
     printf '%s\n' "============================================================" >&2
 }
@@ -334,7 +334,7 @@ fi
     printf 'Time Zone    : UTC (all timestamps)\n'
     printf 'Clock Sync   : %s (source: %s, offset: %s)\n' \
         "${CLOCK_SYNCED:-unknown}" "${CLOCK_SOURCE:-none}" "${CLOCK_OFFSET:-unknown}"
-    printf 'Standards    : RFC 3227, NIST SP 800-61, NIST SP 800-86, ISO 27037, ISO 27035, MITRE ATT&CK\n'
+    printf 'Follows      : RFC 3227, NIST SP 800-86 (no certificate)\n'
     printf 'Collection   : LIVE RESPONSE. Per NIST SP 800-86 sec 3, live collection\n'
     printf '               necessarily touches volatile state (page cache, access\n'
     printf '               times, process table). This tool makes NO modifications\n'

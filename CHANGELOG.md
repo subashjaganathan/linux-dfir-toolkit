@@ -8,6 +8,18 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
   of everything, the programs with their connections, a page for each topic, a search, and what happened around any
   moment. You can mark lines and write comments. It opens by double-click without internet or installation.
   `--no-viewer` leaves it out, `./hawk.sh view` makes it later.
+- **New: two reports from the approved findings.** The final report starts with one page for a manager in plain words, then
+  gives the technical part with the record behind every finding. The report for the team goes through the case step by
+  step, with a timeline, indicators, detection ideas and MITRE ATT&CK. Both as Word file and web page, the indicators also
+  as a table. A second version hides computer names, accounts and private addresses. You can add your own texts and
+  approve the report. A later change of the case takes the approval away. `report`, or the page "Reports".
+- Fixed: a private address at the end of a sentence was not masked for the assistant, and a computer known only by its
+  address made the masking replace ordinary numbers.
+- Fixed: the case result took the date of a later malware scan for the date of the collection.
+- Removed: the names of ISO and SANS guidelines. The toolkit was never checked against them. It follows the order of
+  NIST SP 800-86 and RFC 3227, and claims no certificate.
+- Findings that only count events, such as a cleared log, now get the time and the record of the event. A finding is no
+  longer "confirmed" only because another one names the same account or another computer.
 - **New: tools to look through a case by hand.** The local page, the commands and the connected assistant can show what
   happened around a record on every computer, put equal records of a minute into one line, filter by user, time and
   pattern, show the program tree, mark records for the report, compare a case with a list of indicators, and leave out

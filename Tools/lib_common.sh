@@ -6,7 +6,7 @@
 #           JSON emission, SHA256 hashing, collector state management,
 #           argument/env resolution, output directory management
 #
-# Standards: NIST SP 800-61, NIST SP 800-86, RFC 3227, ISO 27035
+# Follows: NIST SP 800-86, RFC 3227
 # License:   MIT
 # Usage:     Source this file at the top of every collector script
 # =============================================================================
@@ -244,7 +244,7 @@ epoch_seconds() {
 }
 
 # =============================================================================
-# CLOCK SYNCHRONIZATION STATUS (ISO/IEC 27037 time-accuracy documentation)
+# CLOCK SYNCHRONIZATION STATUS
 # Captures whether the system clock is NTP-synchronized and the offset, so that
 # evidence timestamps are court-defensible. Tries chrony -> timedatectl ->
 # ntpq -> ntpstat. Sets globals: CLOCK_SYNCED CLOCK_SOURCE CLOCK_OFFSET
@@ -733,7 +733,7 @@ calc_risk_score() {
 _build_coc_block() {
     local findings_hash="${1:-}"
     local collected_at; collected_at=$(iso_timestamp)
-    # Capture clock-sync status once per collector run (ISO/IEC 27037 time accuracy)
+    # Capture clock-sync status once per collector run
     if [ -z "${CLOCK_SYNCED:-}" ]; then detect_clock_sync; fi
     printf \
         '{"case_number":"%s","hostname":"%s","collected_at":"%s","time_zone":"UTC","clock_synchronized":"%s","clock_sync_source":"%s","clock_offset":"%s","tool_version":"%s","tool_name":"%s","investigator":"%s","privilege_level":"%s","distro":"%s","distro_version":"%s","distro_id":"%s","pkg_manager":"%s","init_system":"%s","collector":"%s","collector_start":"%s","findings_hash":"sha256:%s","collection_type":"%s","collection_impact":"%s","note":"Read-only collection. Do not modify this file."}' \

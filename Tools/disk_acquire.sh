@@ -16,7 +16,7 @@
 #   - dcfldd (preferred, built-in hashing) -> dc3dd -> dd fallback
 #   - JSON acquisition log with chain of custody
 #
-# MITRE/standards: NIST SP 800-86 (media acquisition), ISO 27037
+# MITRE/standards: NIST SP 800-86 (media acquisition)
 # =============================================================================
 
 set -u

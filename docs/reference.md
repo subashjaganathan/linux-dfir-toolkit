@@ -5,7 +5,7 @@ Collectors, detections, output layout and troubleshooting. Start with the [READM
 - [What it collects](#what-it-collects)
 - [What it detects](#what-it-detects)
 - [Output](#output)
-- [Standards compliance](#standards-compliance)
+- [Guidelines](#guidelines)
 - [Design principles](#design-principles)
 - [Integrity & validation](#integrity--validation)
 - [Encrypted handover](#encrypted-handover)
@@ -136,15 +136,15 @@ collection status (collected / failed), host information, chain of custody, MITR
 ATT&CK heatmap, suspicious findings, full per-collector detail, and a recursive
 evidence inventory with SHA256 of every file.
 
-## Standards compliance
+## Guidelines
+
+What the toolkit follows. This is not a certificate.
 
 | Standard | Role | How it is met |
 |---|---|---|
 | **RFC 3227** | Order of volatility | Collectors execute most-volatile-first |
 | **NIST SP 800-86** | Forensic technique | SHA256 integrity, chain of custody, read-only, documented live-collection impact |
-| **ISO/IEC 27037** | Evidence handling | Identify / collect / preserve / document; clock-synchronization recorded for timestamp accuracy |
 | **NIST SP 800-61 Rev. 3** | Incident response | Findings link to related NIST CSF 2.0 outcomes and SP 800-53 Rev. 5 controls (our own mapping: guidance, not proof of compliance) |
-| **ISO/IEC 27035** | Incident management | Evidence logging and documentation |
 | **MITRE ATT&CK v20.1** | Technique mapping | Every finding tagged with technique IDs |
 
 ## Design principles

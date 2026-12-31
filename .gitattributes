@@ -10,6 +10,7 @@
 SHA256SUMS* text eol=lf
 *.html  text eol=lf
 *.gz binary
+*.png binary
 *.awk text eol=lf
 *.tsv text eol=lf
 *.sha256 text eol=lf

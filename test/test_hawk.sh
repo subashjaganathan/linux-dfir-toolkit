@@ -47,6 +47,14 @@ r=$(grep -m1 -o '^R[0-9]*' "$T/out")
 bash hawk.sh search "$C" --around "$r" --minutes 5 --fold > "$T/out"; ok "ALLOW TCP"
 bash hawk.sh mark "$C" "$r" --as report --note "the way out" --by "Test Analyst" > "$T/out"; ok "Goes into the report"
 bash hawk.sh result "$C" > "$T/out";                                  ok "RECORDS MARKED BY THE ANALYST"; ok "the way out"
+# Two reports, a version without names, and an approval that ends when a text changes
+bash hawk.sh report "$C" --title "Case 7" --approve --by "Test Analyst" > "$T/out"; ok "approved by Test Analyst"
+bash hawk.sh report "$C" -o "$T/rep" > "$T/out";                      ok "8 files"; test -s "$T/rep/Final-Report.docx"
+cp "$T/rep/Final-Report.html" "$T/out";                               ok "Approved by Test Analyst on"; ok "Case 7"; ok "firewall.log"
+cp "$T/rep/Team-Report-Names-Hidden.html" "$T/out";                   not "Test Analyst"; not "Case 7"; not "10.20.30.40"
+bash hawk.sh report "$C" --lessons "Test the restore" --by "Test Analyst" -o "$T/rep" > /dev/null
+cp "$T/rep/Final-Report.html" "$T/out";                               ok "changed after the last approval"
+if bash hawk.sh report "$C" -o "$C/srv" > "$T/out" 2>&1; then echo "UNEXPECTED: a report inside the evidence"; exit 1; fi
 printf '203.0.113[.]50\n198.51.100.9\n' > "$T/list.txt"
 bash hawk.sh indicators "$C" --add "$T/list.txt" > "$T/out" 2>/dev/null; ok "Found: 1"; ok "Not found: 1"
 if bash hawk.sh search "$C" --match '(a+)+$' > "$T/out" 2>&1; then echo "UNEXPECTED: a pattern that never ends"; exit 1; fi
