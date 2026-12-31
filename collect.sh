@@ -8,7 +8,7 @@
 # Usage:
 #   ./collect.sh [--case CASE_ID] [--investigator NAME] [--output DIR]
 #                [--profile triage|full|everything] [--collectors 01,02,03]
-#                [--archive] [--encrypt-to CERT.pem] [--debug] [--no-report]
+#                [--archive] [--encrypt-to CERT.pem] [--debug] [--no-report] [--no-viewer]
 #
 # Env vars: DFIR_CASE, DFIR_INV, DFIR_OUTPUT
 # Standards: RFC 3227, NIST SP 800-61, NIST SP 800-86, ISO 27035
@@ -68,6 +68,7 @@ _ARG_OUTPUT=""
 _ARG_COLLECTORS=""
 _ARG_PROFILE=""
 _ARG_NO_REPORT=0
+_ARG_NO_VIEWER=0
 _ARG_AI=0                 # ask Claude for advice after collecting (sends a masked summary)
 _ARG_FULL_MEMORY=0
 _ARG_WITH_PCAP=0
@@ -101,6 +102,7 @@ while [ $# -gt 0 ]; do
         --encrypt-to=*)      _ARG_ENCRYPT_TO="${1#*=}"
                              [ -n "$_ARG_ENCRYPT_TO" ] || _ARG_ENCRYPT_TO="(missing)"; shift ;;
         --no-report)         _ARG_NO_REPORT=1;       shift   ;;
+        --no-viewer)         _ARG_NO_VIEWER=1;       shift   ;;
         --ai)                _ARG_AI=1;              shift   ;;
         --full-memory)       _ARG_FULL_MEMORY=1;     shift   ;;
         --with-pcap)         _ARG_WITH_PCAP=1;       shift   ;;
@@ -148,6 +150,7 @@ while [ $# -gt 0 ]; do
             printf '  --sign             GPG-sign the collection manifest (needs gpg + a secret key)\n' >&2
             printf '  --extra-logs LIST  Extra app-log paths/globs outside /var/log (env: DFIR_EXTRA_LOG_PATHS)\n' >&2
             printf '  --no-report        Skip the HTML report and the plain-language summary\n' >&2
+            printf '  --no-viewer        Do not make OPEN-RESULT.html, the page to look at everything (hawk.sh view makes it later)\n' >&2
             printf '  --ai               Also ask Claude: sends a MASKED summary to Anthropic (needs\n' >&2
             printf '                     ANTHROPIC_API_KEY). Better run on your own computer afterwards:\n' >&2
             printf '                     ./hawk.sh summary EVIDENCE_DIR --ai\n' >&2
@@ -433,6 +436,7 @@ _not_asked() { # NUM: only when the first collection has nothing to say about it
 }
 
 log_info "Starting collection (RFC 3227 volatility order)..."
+log_info "Steps: $(printf '%s\n' "$ALL_COLLECTORS" | while IFS=: read -r _n _rest; do [ -n "$_n" ] && _should_run "$_n" && echo "$_n"; done | grep -c .)"
 printf '%s\n' "------------------------------------------------------------" >&2
 
 while IFS=: read -r _num _script _desc; do
@@ -496,6 +500,7 @@ while IFS=: read -r _num _script _desc; do
             log_error "  [TIMEOUT] Collector ${_num} exceeded ${_limit}s and was terminated"
             printf 'COLLECTOR %s: TIMEOUT (>%ss)\n' "$_num" "$_limit" >> "$_MANIFEST"
             cr_finish "$_num" timeout "" "$_limit" "$_try"
+            log_info "  Result of ${_num}: ${CR_STATUS:-Failed}"
             _FAILED=$((_FAILED + 1))
             break
         fi
@@ -527,6 +532,7 @@ while IFS=: read -r _num _script _desc; do
         printf 'COLLECTOR %s: FAIL\n' "$_num" >> "$_MANIFEST"
         cr_finish "$_num" 1 "" "$_col_duration" "$_try"
     fi
+    log_info "  Result of ${_num}: ${CR_STATUS:-unknown}"
     break
     done
     [ "$_num" = 00 ] && cr_memory
@@ -635,12 +641,12 @@ if [ "$_ARG_NO_REPORT" = "0" ]; then
     _summary="${DFIR_OUTPUT}/SUMMARY_${DFIR_CASE}.txt"
     _py=$(python_cmd)
     # -I: ignore Python settings and modules planted in the environment or current folder
-    if [ -n "$_py" ] && "$_py" -I "${TOOLS_DIR}/hawk_core.py" summary "$DFIR_OUTPUT" \
+    if [ -n "$_py" ] && "$_py" -IB "${TOOLS_DIR}/hawk_core.py" summary "$DFIR_OUTPUT" \
             --html "${DFIR_OUTPUT}/SUMMARY_${DFIR_CASE}.html" > "$_summary" 2>>"$_COLLECT_LOG"; then
         log_info "Plain-language summary: ${_summary}"
         if [ "$_ARG_AI" = "1" ]; then
             log_warn "Sending a masked summary to the Claude API (--ai was given)"
-            "$_py" -I "${TOOLS_DIR}/hawk_core.py" summary "$DFIR_OUTPUT" --ai \
+            "$_py" -IB "${TOOLS_DIR}/hawk_core.py" summary "$DFIR_OUTPUT" --ai \
                 --ai-log "${DFIR_OUTPUT}/AI_REQUEST_${DFIR_CASE}.json" \
                 > "${DFIR_OUTPUT}/AI_ADVICE_${DFIR_CASE}.txt" 2>>"$_COLLECT_LOG"
             if grep -q '^AI ADVICE' "${DFIR_OUTPUT}/AI_ADVICE_${DFIR_CASE}.txt"; then
@@ -758,11 +764,37 @@ if [ "$_ARG_SIGN" = "1" ]; then
     fi
 fi
 
+# =============================================================================
+# VIEWER: OPEN-RESULT.html, the page to look at everything that was collected.
+# Last of all: the evidence is listed, hashed and packed by now, and it is only read.
+# =============================================================================
+_VIEWER=""
+if [ "$_ARG_NO_VIEWER" = "0" ] && [ "${DFIR_VIEWER:-1}" != "0" ]; then
+    _py=$(python_cmd)
+    _free=$(df -Pk "$DFIR_OUTPUT" 2>/dev/null | awk 'NR == 2 { print $4 }')
+    if [ -z "$_py" ]; then
+        log_info "The page to look at everything needs Python 3.6. On your own computer: ./hawk.sh view EVIDENCE_DIR"
+    elif [ "${_free:-1048576}" -lt 1048576 ]; then
+        log_info "The page to look at everything was not made: less than 1 GB is free. On your own computer: ./hawk.sh view EVIDENCE_DIR"
+    else
+        log_info "Making the page to look at everything..."
+        _limit=""; cmd_available timeout && _limit="timeout $(( ${DFIR_VIEWER_MINUTES:-30} * 60 ))"
+        # shellcheck disable=SC2086
+        if nice -n 10 $_limit "$_py" -IB "${TOOLS_DIR}/hawk_core.py" view "$DFIR_OUTPUT" >/dev/null 2>>"$_COLLECT_LOG" && [ -s "${DFIR_OUTPUT}/OPEN-RESULT.html" ]; then
+            _VIEWER="${DFIR_OUTPUT}/OPEN-RESULT.html"
+        else
+            rm -rf "${DFIR_OUTPUT:?}/Hawk_View"
+            log_info "The page to look at everything was not made: $(tail -n 1 "$_COLLECT_LOG"). The evidence is complete without it."
+        fi
+    fi
+fi
+
 printf '%s\n' "============================================================" >&2
 if [ "$_FAILED" -eq 0 ]; then log_info "COLLECTION COMPLETE"; else log_error "COLLECTION INCOMPLETE: ${_FAILED} collector(s) failed"; fi
 log_info "  Collectors : ${_PASSED} passed | ${_FAILED} failed | ${_SKIPPED} skipped"
 printf '%s\n' "$_CR_SCREEN" >&2
 log_info "  Read first : ${CR_HTML}"
+[ -n "$_VIEWER" ] && log_info "  Everything : ${_VIEWER}  (best on your own computer)"
 log_info "  Output dir : ${DFIR_OUTPUT}"
 log_info "  Manifest   : ${_MANIFEST}"
 log_info "  Finished   : ${_COLLECTION_END}"

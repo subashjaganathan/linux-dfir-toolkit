@@ -299,7 +299,7 @@ if [ "$_want" -gt 0 ] && cmd_available tar; then
     tar -czf "$_tar" -C "$_BASE" ${_opt[@]+"${_opt[@]}"} -T "$_T/names2" 2>"$_T/tarerr" || true
     # SHA-256 of what is in the archive, so the disk is read only once.
     if cmd_available python3; then
-        python3 -I - "$_tar" > "$_T/sha" 2>/dev/null <<'P'
+        python3 -IB - "$_tar" > "$_T/sha" 2>/dev/null <<'P'
 import hashlib, sys, tarfile
 out = open(1, "w", encoding="utf-8", errors="surrogateescape", newline="\n")
 with tarfile.open(sys.argv[1], "r|gz", errorlevel=0, encoding="utf-8", errors="surrogateescape") as t:

@@ -18,13 +18,13 @@ connection is required.
 | Stage | What happens |
 |---|---|
 | 1. Collect | Evidence is taken in order of volatility, following NIST SP 800-86 and RFC 3227: connections, memory, running programs, temporary folders, then logs, accounts and files |
-| 2. Analyse | Logs, shell histories and processes are checked against 236 Sigma rules, and findings are linked and mapped to MITRE ATT&CK |
-| 3. Report | A collection report, an analysis report, a timeline and a list of indicators. Results are hashed with SHA-256 |
+| 2. Analyse | Logs, shell histories and processes are checked against 236 Sigma rules, and findings are linked and mapped to MITRE ATT&CK. You approve what counts |
+| 3. Report | A collection report, an analysis report, a timeline and a list of indicators. Results are hashed with SHA-256. `./hawk.sh case` and `./hawk.sh result` turn several machines and logs into [one story](docs/guide.md#one-case-from-many-machines-and-logs) |
 
 ## Requirements
 
 Bash 4.0 or later, and root for a full collection. Tested in CI on Ubuntu 24.04, Debian 12, Rocky Linux 9 and Alpine 3.
-Python 3 is optional and adds the HTML analysis report.
+Python 3 is optional and adds the HTML analysis report and the page to look at everything.
 
 If a very small system lacks basic programs such as `find`, the report says so. A static
 [BusyBox](https://busybox.net/) saved as `Tools/busybox` fills that gap. For a memory image, save
@@ -46,7 +46,7 @@ If a very small system lacks basic programs such as `find`, the report says so. 
    sudo bash collect.sh --case IR-2026-001 --investigator "Your Name" --output /mnt/evidence
    ```
 
-3. Read `COLLECTION_REPORT_IR-2026-001.html` first, then `SUMMARY_IR-2026-001.txt`.
+3. Read `COLLECTION_REPORT_IR-2026-001.html` first, then open `OPEN-RESULT.html` to look at everything.
 
 ## From a USB drive
 
@@ -74,6 +74,22 @@ the whole disk.
 
 Each item is marked collected, partly, failed, skipped or not on this computer. For every gap the report gives the
 reason and what to do about it. If you supply [your own list of paths](Paths/README.md), each path gets a result too.
+
+## Look at everything that was collected
+
+When the collection is done, the evidence folder holds `OPEN-RESULT.html`. Double-click it. It opens in Edge, Chrome,
+Firefox or Safari, without internet, installation or server, and shows the facts as they were collected:
+
+- a timeline of everything that has a time: log lines, programs, files, logins, commands
+- the programs that were running, each below the one that started it, with its connections
+- one page for each topic, such as users, services, scheduled jobs, network and all files, also deleted ones
+- a search over everything, and "what else happened" 1, 5 or 30 minutes around any line
+
+You can mark lines, write comments and save them. [The analysis](docs/guide.md#one-case-from-many-machines-and-logs)
+reads them in. The page and its folder `Hawk_View` belong together. They are made after the evidence was hashed and
+never change it. Open them on your own computer rather than on the one under investigation. The page needs Python 3 on
+the computer that makes it. Leave it out with `--no-viewer`, and make it later on your own computer with
+`./hawk.sh view <folder>`.
 
 ## Files with passwords
 

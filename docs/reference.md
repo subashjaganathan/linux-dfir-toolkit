@@ -43,7 +43,7 @@ Collectors, detections, output layout and troubleshooting. Start with the [READM
 | 24 | Original files | One archive with the files behind the findings: units, cron, settings, histories, trash, temporary and web folders, package data. Password hashes and private keys are left out and listed |
 | 28 | Path list | Every path of your list by priority, one result for each, SHA-256 and all times; files with passwords only listed or encrypted |
 | 26 | Temporary folders | `/tmp`, `/var/tmp`, `/dev/shm` and other folders that exist only in memory, copied right after the running programs |
-| 17 | Timeline | MACB bodyfile and timestomping checks |
+| 17 | Timeline | Times of all files as a bodyfile, which `OPEN-RESULT.html` shows in its timeline, and timestomping checks |
 | 19 | Forensic paths | Module autoload, systemd generators, network / package / login / boot hooks, polkit, D-Bus, cloud-init, Python and git hooks, SSH config, firewall and shares, **remote-control tools and tunnels**, USB history, recent and deleted files, crash dumps, io_uring use |
 | 13 | Packet capture | Opt-in (`--with-pcap`) timed PCAP + live connection snapshot |
 

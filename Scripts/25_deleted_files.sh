@@ -88,7 +88,7 @@ while read -r _dev _mnt _type; do
     if [ "${DFIR_RECOVER:-1}" = "0" ]; then _only="--list-only"; _note="listed only (DFIR_RECOVER=0)"
     elif [ "$_st" = "$_out_dev" ] && [ "${DFIR_RECOVER_SAME_VOLUME:-0}" != "1" ]; then _only="--list-only"; _note="listed only: the evidence is saved on this disk, and saving more would overwrite deleted files. Collect to another disk to recover them."; fi
     # shellcheck disable=SC2086
-    if _json=$("$_py" -I "${TOOLKIT_ROOT}/Tools/ext_recover.py" "$_dev" "$_to" --files "$(_num "${DFIR_RECOVER_FILES:-}" 5000)" --file-mb "$(_num "${DFIR_RECOVER_FILEMB:-}" 100)" --max-mb "$_left" $_only 2>"$_to/error.txt"); then
+    if _json=$("$_py" -IB "${TOOLKIT_ROOT}/Tools/ext_recover.py" "$_dev" "$_to" --files "$(_num "${DFIR_RECOVER_FILES:-}" 5000)" --file-mb "$(_num "${DFIR_RECOVER_FILEMB:-}" 100)" --max-mb "$_left" $_only 2>"$_to/error.txt"); then
         rm -f "$_to/error.txt"
         _sum=$(printf '%s' "$_json" | sed -n 's/^{"journal_copies": \([0-9]*\), "deleted": \([0-9]*\), "whole": \([0-9]*\), "part": \([0-9]*\), "gone": \([0-9]*\), "not_tried": \([0-9]*\), "saved_mb": \([0-9]*\).*/\2 \3 \4 \7/p')
         read -r _d _w _p _mb <<EOF2

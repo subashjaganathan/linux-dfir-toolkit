@@ -143,6 +143,60 @@ The same commands read evidence from the
 [Hawk Malware Scan](https://github.com/subashjaganathan/hawk-malware-scan), so a case with several kinds of machine
 can be handled in one place.
 
+### One case from many machines and logs
+
+Put everything that belongs to the case into one folder: the collections, and next to them logs from other systems such
+as a firewall, proxy, web server or mail gateway.
+
+```bash
+./hawk.sh case /cases                            # 1. read every file once
+./hawk.sh ui /cases                              # 2. review the findings on a local page
+./hawk.sh result /cases -o result.docx           # 3. the case result, .html, .docx or .txt
+```
+
+**1. Read.** `case` opens the collections, the files they copied (also inside `.zip` and `.tar.gz`), and the other logs.
+It never changes the evidence. Everything it reads goes into the folder `Hawk_Case`: one searchable store of records,
+each with its file and place. It then says how many files it read and why the others were not read. From the records it
+looks for large transfers to the internet, machines that nobody collected, password guessing that worked, mass renaming
+of files, and attack patterns from the community rules. When two computers recorded the same connection, it compares
+their clocks. Add `--files` to list every file that was not read, `--zone fw01=+05:30` for a log without a time zone,
+`--clock fw01=+120` when a clock ran ahead, and `--days 90` for file times further back than 30 days.
+
+**2. Review.** Every finding waits until a person approves or rejects it. The page shows the source of each, takes your
+own findings, and searches the records. Without the page, use
+`./hawk.sh review /cases --approve C1,NET-001 --by "Your Name"`. Rejecting needs a reason.
+
+**Look for yourself.** The findings are only a start. The page, and the commands below, also help to look through
+everything by hand:
+
+| On the page | Command | What it does |
+|---|---|---|
+| Search records | `./hawk.sh search /cases powershell --host PC1` | Words, computer, kind, user, time and pattern. Records of one kind in the same minute can stand in one line |
+| A record, then "5 min around" | `./hawk.sh search /cases --around R12 --minutes 5` | Everything around that time, on every computer |
+| Program tree | `./hawk.sh tree /cases PC1` | Each program below the one that started it, with its connections |
+| Marks | `./hawk.sh mark /cases R12 --as report --note "..." --by "Your Name"` | Follow up, for the report, or normal, with a comment. "For the report" quotes the record in the case result |
+| Marks, "Read marks from a collection" | `./hawk.sh mark /cases --read Hawk_marks_PC1.json --by "Your Name"` | Takes over the marks that were saved in `OPEN-RESULT.html` |
+| Indicator check | `./hawk.sh indicators /cases --add list.txt` | Compares all records and the lists of all files with addresses, names, file names and hashes. Text, CSV or STIX 2 |
+| Known good files | `./hawk.sh known /cases --add clean-pc.csv` | A list of SHA-256 values that searches can leave out. Nothing is deleted, and the number of hidden records is shown |
+
+The indicator check has three answers: found, not found, and could not be checked. The third means that too little was
+collected to say so, for example when no list of all files exists. `--csv FILE` writes the result of a search, of the
+marks or of the check into a table.
+
+**3. Result.** Only approved findings go in, and the records you marked for the report. It answers four questions: how did they get in, are they still inside, what
+left the network, and from which date is it safe to restore. Then come the story in order of time, the computers, the
+clocks and what is not known. Each point has a label that is set by fixed rules, not by a person or an AI:
+
+| Label | Meaning |
+|---|---|
+| Confirmed | A record of the event itself, such as a log entry or a running program |
+| Likely | Several independent signs agree, or strong signs without a record of the event |
+| Possible | One indirect sign |
+| Not visible | The evidence that would show it is missing. No conclusion is drawn |
+
+`Hawk_Case` holds the content of the evidence in readable form. Protect it like the evidence. Your decisions are in
+`Hawk_Notes`; keep both with the case.
+
 ### Online features
 
 Nothing leaves the computer by default. The only exception is `--ai`, which sends suspicious findings to the Anthropic
@@ -152,9 +206,12 @@ what would be sent. Never put an API key on a machine you believe is compromised
 
 ### Connecting an AI assistant (MCP)
 
-The toolkits include a read-only [MCP](https://modelcontextprotocol.io/) server. An assistant can list cases, read
-summaries and findings, compare collections and check logs against the rules. It cannot start a collection or change
-evidence. Add this to the configuration of your MCP client:
+The toolkits include an [MCP](https://modelcontextprotocol.io/) server. An assistant can list cases, read summaries and
+findings, compare collections and check logs against the rules. After `case` it can also search the single records, see
+the program tree, your marks and the result of the indicator check, and hand in suggestions. Each suggestion must quote its record word for word. The server checks the quote and refuses
+anything that is not in the evidence. What it accepts waits for your approval like any other finding. The assistant cannot
+start a collection, change evidence or approve anything. With `--read-only` it cannot hand in suggestions either. Add
+this to the configuration of your MCP client:
 
 ```json
 {

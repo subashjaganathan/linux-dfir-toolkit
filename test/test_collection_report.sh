@@ -42,6 +42,24 @@ print("yes" if "Not collected: Users and logins" in notes else notes)
 P
 )"
 fi
+if command -v python3 >/dev/null; then
+    is "the page to look at everything is there, with its data" "yes yes" "$(cmp -s "$W/one/OPEN-RESULT.html" Tools/hawk_view.html && echo yes) $(grep -q '^HAWK_INDEX(' "$W/one/Hawk_View/index.hawk" && echo yes)"
+    is "what it holds was read from this collection" "yes yes" "$(python3 - "$W/one" <<'P'
+import base64, gzip, json, os, re, sys
+d = os.path.join(sys.argv[1], "Hawk_View")
+index = json.loads(re.match(r"HAWK_INDEX\((.*)\);\s*$", open(os.path.join(d, "index.hawk"), encoding="utf-8").read(), re.S).group(1))
+rows = 0
+for t in index["tables"]:
+    for n in range(t["parts"]):
+        text = open(os.path.join(d, "%s_%d.hawk" % (t["id"], n + 1)), encoding="utf-8").read()
+        rows += len(json.loads(gzip.decompress(base64.b64decode(re.match(r'HAWK_PART\("\w+","([^"]*)"\)', text).group(1))).decode()))
+print("yes" if index["about"]["case"] == "CASE_1" else index["about"], "yes" if rows and rows == sum(t["rows"] for t in index["tables"]) else rows)
+P
+)"
+    is "the sealed hashes do not count the page" 0 "$(cat "$W"/one/COLLECTION_MANIFEST_* 2>/dev/null | grep -c 'Hawk_View\|OPEN-RESULT')"
+fi
+bash collect.sh --case V --investigator t --output "$W/plain" --collectors 02 --no-viewer > "$W/log" 2>&1
+is "--no-viewer makes no page" "0 no" "$? $([ -e "$W/plain/OPEN-RESULT.html" ] || [ -e "$W/plain/Hawk_View" ] && echo yes || echo no)"
 before=$(cd "$W/one" && find . -type f -exec sha256sum {} + | sort | sha256sum)
 
 cp "$SRC/Scripts/04_users.sh" "$SRC/Scripts/10_containers.sh" Scripts/

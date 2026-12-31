@@ -4,6 +4,29 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
 ## v1.0 - 30 December 2026
 
+- **New: look at everything that was collected.** After a collection the evidence folder holds `OPEN-RESULT.html`: a timeline
+  of everything, the programs with their connections, a page for each topic, a search, and what happened around any
+  moment. You can mark lines and write comments. It opens by double-click without internet or installation.
+  `--no-viewer` leaves it out, `./hawk.sh view` makes it later.
+- **New: tools to look through a case by hand.** The local page, the commands and the connected assistant can show what
+  happened around a record on every computer, put equal records of a minute into one line, filter by user, time and
+  pattern, show the program tree, mark records for the report, compare a case with a list of indicators, and leave out
+  known good files. The indicator check says when something could not be checked.
+- **New: one result for a whole case.** `case` reads every file once: the collections, the files they copied, and logs from
+  firewalls and other systems. It lists what was not read and why, finds large transfers, password guessing that worked and
+  mass renaming, and compares the clocks of the machines. `review` approves or rejects findings, also on the local page,
+  where you can add your own. `result` writes one story from approved findings only, answers four questions, and marks each
+  point confirmed, likely, possible or not visible by fixed rules.
+- An AI assistant connected over MCP can now search the single records and suggest findings. A suggestion without an exact
+  quote from the evidence is refused, and nothing counts until a person approves it.
+- Account names that appear only in raw logs are masked for the assistant too.
+- `ask` finds the findings that fit the question best, understands more questions and explains some terms.
+- **New look for the local page.** A console with a side menu, light and dark colours, findings on a time axis, a MITRE
+  ATT&CK view, filters, a panel with the source records of each finding, a search over all records, and a list of every
+  evidence file. It still works without the internet.
+- The log says how many steps will run and the result of each one. The USB kit shows this as a short list.
+- Fixed: writing the summary left compiled Python files in the toolkit folder. On a writable USB kit the check afterwards
+  then reported that the kit was changed.
 - **New: collection report.** `COLLECTION_REPORT_<case>.html` lists every item, whether it was collected, partly
   collected or not, the reason, and what to do. A failed collector is tried a second time by itself. It has numbered
   sections, the case and system details, where the hashes are and a handover table, and prints on A4.
