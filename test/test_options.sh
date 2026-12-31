@@ -31,7 +31,7 @@ check "--collectors overrides the profile" 'grep -q "1 passed" "$T/log"'
 
 run --output "$T/e" --profile triage
 check "no temporary folder is left in the evidence" '[ -z "$(find "$T" -name .tmp)" ]'
-check "triage runs its 13 collectors" 'grep -Eq "13 passed \| 0 failed" "$T/log"'
+check "triage runs its 14 collectors" 'grep -Eq "14 passed \| 0 failed" "$T/log"'
 # A slash in the case number once made every collector fail, silently.
 run --output "$T/f" --collectors 01,04 --case "2026/014 x"; code=$?
 check "case number with a slash: everything collected" '[ $code -eq 0 ] && grep -q "2 passed | 0 failed" "$T/log" && [ -s "$T/f/COLLECTION_MANIFEST_2026_014_x.txt" ]'
@@ -76,7 +76,7 @@ mkdir -p "$T/mine/d" "$I"/{etc/ssh,opt,home/anna/.config/google-chrome/Default};
 for x in var/log/auth.log var/log/wtmp etc/ssh/sshd_config etc/cron.d/x etc/crontab home/anna/.zsh_history home/anna/.config/google-chrome/Default/History; do ln -s "$T/mine/a" "$I/$x"; done; ln -s "$T/mine/d" "$I/opt/d"
 run --output "$T/im" --root "$I"; c=$?
 check "disk image: the collection ends" '[ $c -eq 0 ] || [ $c -eq 2 ]'
-check "disk image: only steps that read files were run" '[ "$(awk -F "\t" "\$1 ~ /^[0-9][0-9]\$/ && \$2 != \"Skipped\" { print \$1 }" "$T"/im/COLLECTION_ITEMS_OPT.tsv | sort | tr "\n" ",")" = 16,17,18,19,20,22,24,25,28, ]'
+check "disk image: only steps that read files were run" '[ "$(awk -F "\t" "\$1 ~ /^[0-9][0-9]\$/ && \$2 != \"Skipped\" { print \$1 }" "$T"/im/COLLECTION_ITEMS_OPT.tsv | sort | tr "\n" ",")" = 16,17,18,19,20,22,24,25,28,29, ]'
 check "disk image: the evidence names the computer in the image" 'grep -q image-host-7 "$T"/im/COLLECTION_REPORT_OPT.html && [ "$(cat "$T"/im/*.json | grep -o "\"hostname\":\"[^\"]*\"" | sort -u)" = "\"hostname\":\"image-host-7\"" ]'
 check "disk image: this computer is not in it" '! grep -rqwF "$(uname -r)" "$T"/im --include="*.json" --include="*.html" && grep -q "Image Linux" "$T"/im/COLLECTION_REPORT_OPT.html'
 for f in "$T"/im/*/*.tar.gz; do mkdir -p "$T/im/x"; tar -xzf "$f" -C "$T/im/x" 2>/dev/null; done

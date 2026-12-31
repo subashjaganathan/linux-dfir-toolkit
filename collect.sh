@@ -179,7 +179,7 @@ if [ -n "$_ARG_ROOT" ] && [ "$_ARG_ROOT" != / ]; then
     if ! in_image "$DFIR_ROOT/etc/passwd" && [ -e "$DFIR_ROOT/etc/passwd" ]; then log_error "--root: the account list of the image is a link to a file outside of it. Nothing was collected."; exit 1; fi
     if [ "$_ARG_FULL_MEMORY" = 1 ] || [ "$_ARG_WITH_PCAP" = 1 ] || [ -n "$_ARG_DISK" ]; then log_error "--full-memory, --with-pcap and --disk-image are for a running computer, not for --root. Nothing was collected."; exit 1; fi
 fi
-_IMAGE_STEPS="16,17,18,19,20,22,24,25,28"     # these read only what is below DFIR_ROOT
+_IMAGE_STEPS="16,17,18,19,20,22,24,25,28,29"     # these read only what is below DFIR_ROOT
 
 # --recollect: find out what is missing before anything is written.
 CR_EARLIER=""; CR_OLD=""; CR_MODE="Full"
@@ -225,7 +225,7 @@ case "$_ARG_PROFILE" in
         if [ -n "$_ARG_COLLECTORS" ]; then
             log_warn "--profile triage ignored: --collectors was given"
         else
-            _ARG_COLLECTORS="00,01,02,03,04,05,06,14,19,23,26,27,28"; CR_MODE="Quick first look"
+            _ARG_COLLECTORS="00,01,02,03,04,05,06,14,19,23,26,27,28,29"; CR_MODE="Quick first look"
         fi ;;
     *)  log_error "Unknown profile '${_ARG_PROFILE}' (use triage, full or everything). Nothing was collected."
         exit 1 ;;
@@ -396,6 +396,7 @@ ALL_COLLECTORS="
 22:22_log_rules.sh:Community attack rules on audit log sign-in log system log histories processes
 24:24_raw_files.sh:Original files etc units cron histories trash temporary folders packages
 28:28_path_list.sh:Every path of your own list by priority
+29:29_suspect_files.sh:Copies of programs and scripts that deserve a malware check
 "
 # Packet capture (13) is opt-in only via --with-pcap (it blocks for the
 # capture duration), so it is NOT in the default volatility-ordered registry.

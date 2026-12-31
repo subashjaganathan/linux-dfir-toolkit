@@ -20,7 +20,7 @@ jobs:
       - name: Shared analyst matches Hawk Malware Scan
         shell: bash
         run: |
-          for f in hawk_core.py hawk_logs.py hawk_records.py hawk_case.py hawk_work.py hawk_report.py hawk_view.py hawk_view.html hawk_rules.json.gz hawk_knowledge.json hawk_ui.html; do
+          for f in hawk_core.py hawk_logs.py hawk_records.py hawk_case.py hawk_work.py hawk_report.py hawk_skills.py hawk_manual.py hawk_guides.json hawk_view.py hawk_view.html hawk_rules.json.gz hawk_knowledge.json hawk_ui.html; do
             curl -fsSL "https://raw.githubusercontent.com/subashjaganathan/hawk-malware-scan/main/hawk_malware_scan/$f" | tr -d '\r' > "$RUNNER_TEMP/$f" || continue
             tr -d '\r' < "Tools/$f" | cmp -s - "$RUNNER_TEMP/$f" || echo "::warning file=Tools/$f::Differs from the copy in hawk-malware-scan. Copy the newest one."
           done
@@ -46,6 +46,8 @@ jobs:
         run: sudo bash test/test_raw_evidence.sh
       - name: Path list (root)
         run: sudo bash test/test_path_list.sh
+      - name: Copies of files that deserve a malware check
+        run: sudo bash test/test_suspect_files.sh
       - name: The same on the oldest supported Python
         run: docker run --rm -v "$PWD:/tk:ro" -w /tk python:3.6-slim bash test/test_hawk.sh
 

@@ -1706,3 +1706,652 @@ detection:
 falsepositives:
 - Certificate of the own company
 level: medium
+---
+# ---- Windows, from recorded attacks
+title: Windows Event Log Service Crashed
+id: 848981b8-b753-504b-9fdf-32aa8e555cd6
+status: experimental
+description: The program that writes the event logs crashed. Attackers crash it so that nothing more is recorded.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1685.001
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    Image|endswith: \WerFault.exe
+    ParentImage|endswith: \svchost.exe
+    ParentCommandLine|contains: EventLog
+  condition: selection
+level: high
+---
+title: Document Reader Or Internet Explorer Started A Command Program
+id: 163e18d5-2db7-5afe-93b4-268ee4c97857
+status: experimental
+description: These programs have no reason to open a command window. It is typical for a harmful page or document.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1203
+- attack.t1059
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    ParentImage|endswith:
+    - \iexplore.exe
+    - \AcroRd32.exe
+    - \Acrobat.exe
+    - \FoxitPDFReader.exe
+    - \hh.exe
+    - \wordpad.exe
+    - \eqnedt32.exe
+    Image|endswith:
+    - \cmd.exe
+    - \powershell.exe
+    - \pwsh.exe
+    - \wscript.exe
+    - \cscript.exe
+    - \mshta.exe
+    - \rundll32.exe
+    - \regsvr32.exe
+    - \certutil.exe
+    - \bitsadmin.exe
+  condition: selection
+level: high
+---
+title: Empty Command Window Started By A Service Host
+id: e9212f97-f1bb-550d-8eee-6babd76371e4
+status: experimental
+description: A service opened a command window with full rights and no command. Services give a command. A person who types does not.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1059.003
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    ParentImage|endswith:
+    - \svchost.exe
+    - \services.exe
+    - \lsass.exe
+    - \winlogon.exe
+    CommandLine:
+    - C:\Windows\system32\cmd.exe
+    - cmd.exe
+    - cmd
+    - '"C:\Windows\system32\cmd.exe"'
+    - powershell.exe
+    - powershell
+    IntegrityLevel: System
+  condition: selection
+level: high
+falsepositives:
+- An administrator who opens a window as SYSTEM
+---
+title: Script Loaded From The Internet With The Options Of Regsvr32
+id: 203fef0a-bb0d-5567-91b9-a063d4ce2aee
+status: experimental
+description: The options /i:http belong to regsvr32. Another program name means that regsvr32 was renamed.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1218.010
+- attack.t1036.003
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|contains:
+    - /i:http
+    - -i:http
+    - /i:ftp
+  other:
+    Image|endswith:
+    - \regsvr32.exe
+    - \msiexec.exe
+  condition: selection and not other
+level: high
+---
+title: Windows Tool Copied To A User Folder Under Another Name
+id: 00840069-2c92-5d4a-89b5-8d3f7753ac4f
+status: experimental
+description: The file says that it is a Windows tool, but it lies in a user or temporary folder.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1036.003
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    OriginalFileName:
+    - CALC.EXE
+    - Cmd.Exe
+    - PowerShell.EXE
+    - RUNDLL32.EXE
+    - REGSVR32.EXE
+    - MSHTA.EXE
+    - wscript.exe
+    - cscript.exe
+    - CertUtil.exe
+    - bitsadmin.exe
+    - NOTEPAD.EXE
+    - schtasks.exe
+    - net.exe
+    - wmic.exe
+    Image|contains:
+    - \AppData\Local\Temp\
+    - \AppData\Roaming\
+    - C:\ProgramData\
+    - C:\Users\Public\
+    - C:\Windows\Temp\
+    - C:\PerfLogs\
+    - \Downloads\
+  condition: selection
+level: high
+---
+title: Known Attack Program By Its Name
+id: 134209eb-3be3-57d4-a396-70575577f201
+status: experimental
+description: The program carries the name of a public attack program.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1588.002
+- attack.t1059
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  name:
+    OriginalFileName:
+    - SharpRDP.exe
+    - SpoolFool.exe
+    - SharpHound.exe
+    - Rubeus.exe
+    - Seatbelt.exe
+    - SharpUp.exe
+    - SharpDPAPI.exe
+    - SharpChrome.exe
+    - Certify.exe
+    - Whisker.exe
+    - PrintSpoofer.exe
+    - GodPotato.exe
+    - SafetyKatz.exe
+  line:
+    CommandLine|contains:
+    - winpwnage
+    - SharpRDP.exe
+    - SpoolFool.exe
+    - lazagne
+    - sharphound
+  condition: 1 of them
+level: high
+falsepositives:
+- A security test that was ordered
+---
+title: Known Attack Program In The Security Log
+id: 08db28da-27e7-5818-9828-67e5a72af943
+status: experimental
+description: A security event names a public attack program as its cause.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1588.002
+- attack.t1003
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    ProcessName|endswith:
+    - \mimikatz.exe
+    - \Rubeus.exe
+    - \SharpHound.exe
+    - \lazagne.exe
+    - \procdump64.exe
+    - \nanodump.exe
+    - \SharpRDP.exe
+    - \juicypotato.exe
+  condition: selection
+level: high
+falsepositives:
+- A security test that was ordered
+---
+title: Local Groups Or Accounts Listed With Net
+id: 593f6db1-34e7-59c7-a8eb-23f89b7dc5a1
+status: experimental
+description: The command net was used to list accounts or the members of a group.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1069.001
+- attack.t1087.001
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID:
+    - 4798
+    - 4799
+    CallerProcessName|endswith:
+    - \net.exe
+    - \net1.exe
+  condition: selection
+level: low
+falsepositives:
+- Administrators and logon scripts
+---
+title: Services Or Tasks Controlled From Another Computer
+id: c8c3552e-74ec-53c2-9dae-467d07ae6afe
+status: experimental
+description: Another computer opened the channel that creates services or tasks here.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1021.002
+- attack.t1569.002
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 5145
+    ShareName|endswith: \IPC$
+    RelativeTargetName:
+    - svcctl
+    - atsvc
+    - ITaskSchedulerService
+  local:
+    IpAddress:
+    - 127.0.0.1
+    - ::1
+    - '-'
+  condition: selection and not local
+level: medium
+falsepositives:
+- Management software and administrators
+---
+title: Task That Writes The Result Of A Command To A Temporary File
+id: 72a55d91-a182-50fc-9322-17d16f630c17
+status: experimental
+description: Attack programs that run commands on other computers make a task that saves the answer in a file and read it from there.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1053.005
+- attack.t1021.002
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4698
+    TaskContent|contains|all:
+    - .tmp
+    - Temp\
+  answer:
+    TaskContent|contains:
+    - 2>&1
+    - 2&gt;&amp;1
+    - 2&gt;&1
+  condition: selection and answer
+level: high
+---
+title: Repair Entry For A Logon Screen Program Used
+id: acf7f1f5-d1ef-59ba-9457-d3b9f8dc7e17
+status: experimental
+description: A compatibility entry changed a program of the logon screen or a command window. That is a way to come back without a password.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1546.011
+logsource:
+  product: windows
+  service: hawk:Microsoft-Windows-Application-Experience/Program-Telemetry
+detection:
+  selection:
+    EventID:
+    - 500
+    - 505
+    ExePath|endswith:
+    - \osk.exe
+    - \sethc.exe
+    - \utilman.exe
+    - \magnify.exe
+    - \narrator.exe
+    - \displayswitch.exe
+    - \atbroker.exe
+    - \explorer.exe
+    - \lsass.exe
+  condition: selection
+level: high
+---
+title: Control Panel File Opened From A User Folder
+id: d2f254bd-685f-59f2-89ba-481e41c94de8
+status: experimental
+description: A .cpl file is a program. Opened from a user folder it is a known trick in mails.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1218.002
+- attack.t1204.002
+logsource:
+  product: windows
+  service: hawk:Microsoft-Windows-Application-Experience/Program-Compatibility-Assistant
+detection:
+  selection:
+    EventID: 17
+    ResolverName: ControlPanelApplet
+    ExePath|contains:
+    - \Users\
+    - \Temp\
+  condition: selection
+level: high
+---
+title: Local Account Written To The Account Database
+id: 489f8dff-1d15-50c4-bb0e-1c7d1925bb79
+status: experimental
+description: A new local account appeared in the registry of the account database.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1136.001
+logsource:
+  product: windows
+  category: registry_add
+detection:
+  selection:
+    EventType: CreateKey
+    TargetObject|contains: \SAM\Domains\Account\Users\Names\
+  condition: selection
+level: medium
+falsepositives:
+- Administrators who create an account
+---
+title: Pending Group Policy Entry Written
+id: a8fac52d-69e1-5d3e-9e53-563332b6137c
+status: experimental
+description: This rarely used place starts a program when group policy is applied at the next logon.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1546
+logsource:
+  product: windows
+  category: registry_set
+detection:
+  selection:
+    TargetObject|contains: \Software\Microsoft\IEAK\GroupPolicy\PendingGPOs
+  condition: selection
+level: high
+---
+title: Registry Link Created By A Program Outside Windows
+id: 422eb744-4ab5-5b31-bbad-83cd046d2040
+status: experimental
+description: A link inside the registry can lead a Windows service to write to a protected place.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1068
+logsource:
+  product: windows
+  category: registry_set
+detection:
+  selection:
+    TargetObject|endswith: \SymbolicLinkValue
+  own:
+    Image|startswith:
+    - C:\Windows\
+    - C:\Program Files
+  condition: selection and not own
+level: high
+---
+title: Printer Entry That Loads A Library
+id: eac31251-1a7e-5b42-b887-4d28868aff99
+status: experimental
+description: A printer was told to load a library through its list of files to copy. That was used to get full rights.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1068
+- attack.t1547.012
+logsource:
+  product: windows
+  category: registry_set
+detection:
+  selection:
+    TargetObject|contains|all:
+    - \Print\Printers\
+    - \CopyFiles\
+    TargetObject|endswith: \Module
+  known:
+    Details|endswith:
+    - \mscms.dll
+    - (Empty)
+  condition: selection and not known
+level: high
+falsepositives:
+- Some printer drivers
+---
+title: System Folder Redirected For One User
+id: f44f0779-767d-5313-8ae3-07316ec8ddeb
+status: experimental
+description: The folder of Windows was changed for one user. Programs with more rights then start a false file.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1548.002
+- attack.t1574.007
+logsource:
+  product: windows
+  category: registry_set
+detection:
+  selection:
+    TargetObject|endswith:
+    - \Volatile Environment\SYSTEMROOT
+    - \Volatile Environment\windir
+    - \Environment\windir
+    - \Environment\SYSTEMROOT
+    TargetObject|startswith:
+    - HKU
+    - HKCU
+  condition: selection
+level: high
+---
+title: Settings Program Redirected To Another Command
+id: 73b6eec3-6d4f-5c64-a812-a910ea944654
+status: experimental
+description: The command of a settings or licence program was changed for one user, a known way around the question for administrator rights.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1548.002
+logsource:
+  product: windows
+  category: registry_set
+detection:
+  selection:
+    TargetObject|contains:
+    - Launcher.SystemSettings\shell\open\command
+    - \ms-settings\shell\open\command
+    - AppX82a6gwre4fdg3bt635tn5ctqjf8msdd2\shell\open\command
+  condition: selection
+level: high
+---
+title: Program Started Through The Windows Update Client
+id: 088878f3-5c1a-5380-8a3c-74dd0d71f9cb
+status: experimental
+description: The update client was told to load a library. That runs foreign code under the name of Windows Update.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1218
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    ParentCommandLine|contains|all:
+    - wuauclt
+    - /RunHandlerComServer
+  condition: selection
+level: high
+---
+title: Lock Screen Downloader Used
+id: f1abb793-dc29-5c85-8e11-34a4eaa5dcbd
+status: experimental
+description: A little known Windows program downloaded a file from any address.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1105
+- attack.t1197
+logsource:
+  product: windows
+  service: bits-client
+detection:
+  selection:
+    EventID: 3
+    processPath|endswith: \desktopimgdownldr.exe
+  condition: selection
+level: high
+---
+title: Remote Start Of A Windows Program Object Refused
+id: 558ef161-423e-52c4-8b7f-e2a85000001b
+status: experimental
+description: Another computer tried to start a program through DCOM with an object that attackers use, and was refused.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1021.003
+logsource:
+  product: windows
+  service: system
+detection:
+  selection:
+    EventID: 10016
+    param2: Remote
+    param4:
+    - '{C08AFD90-F2A1-11D1-8455-00A0C91F3880}'
+    - '{9BA05972-F6A8-11CF-A442-00A0C90A8F39}'
+    - '{49B2791A-B1AE-4C90-9B8E-E860BA07F889}'
+    - '{00024500-0000-0000-C000-000000000046}'
+  condition: selection
+level: high
+---
+title: Windows Explorer Accepted A Connection
+id: 964671db-2734-56e2-ad4b-466212892ce9
+status: experimental
+description: The desktop program took a connection from another computer. That happens when it is controlled through DCOM.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1021.003
+logsource:
+  product: windows
+  category: network_connection
+detection:
+  selection:
+    Image|endswith: \explorer.exe
+    Initiated: 'false'
+  local:
+    DestinationIp|startswith:
+    - '127.'
+    - 0:0:0:0:0:0:0:1
+    - ::1
+  condition: selection and not local
+level: medium
+---
+title: PowerShell Session From Another Computer
+id: 0489aa32-50af-5793-9d3a-928eb0c7e8cd
+status: experimental
+description: Somebody opened a PowerShell session on this computer over the network.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1021.006
+logsource:
+  product: windows
+  service: hawk:Microsoft-Windows-WinRM/Operational
+detection:
+  selection:
+    EventID: 91
+  condition: selection
+level: low
+falsepositives:
+- Administrators and management software
+---
+title: Remote Desktop Through A Tunnel (Event 1149)
+id: 513fad2e-f79b-54dc-bb04-efb52673d4e4
+status: experimental
+description: The remote desktop connection came from this computer itself. That is what a tunnel looks like.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1572
+- attack.t1021.001
+logsource:
+  product: windows
+  service: hawk:Microsoft-Windows-TerminalServices-RemoteConnectionManager/Operational
+detection:
+  selection:
+    EventID: 1149
+    Param3|startswith:
+    - '127.'
+    - ::1
+    - '[::1]'
+    - ::%
+  condition: selection
+level: high
+---
+title: Remote Desktop Through A Tunnel (Event 131)
+id: e2646826-61d4-5c94-afbe-a03577fa4efb
+status: experimental
+description: The remote desktop connection came from this computer itself. That is what a tunnel looks like.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1572
+- attack.t1021.001
+logsource:
+  product: windows
+  service: hawk:Microsoft-Windows-RemoteDesktopServices-RdpCoreTS/Operational
+detection:
+  selection:
+    EventID: 131
+    ClientIP|startswith:
+    - '127.'
+    - ::1
+    - '[::1]'
+    - ::%
+  condition: selection
+level: high
+---
+title: Remote Desktop Attack Channel MS_T120
+id: b025ba9d-8275-52e1-b2d2-e18d2f87f780
+status: experimental
+description: A client asked for the inner channel MS_T120. Only a scan or an attack for the weakness BlueKeep does that.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1210
+logsource:
+  product: windows
+  service: hawk:Microsoft-Windows-RemoteDesktopServices-RdpCoreTS/Operational
+detection:
+  selection:
+    EventID: 148
+  name:
+  - MS_T120
+  condition: selection and name
+level: high

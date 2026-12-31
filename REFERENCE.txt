@@ -32,6 +32,8 @@ ORDER  SCRIPT                VOLATILITY TIER
 13     13_packet_capture.sh  OPT-IN: Timed PCAP (--with-pcap), blocks
 24     24_raw_files.sh       TIER 3: Original files in one archive, no secrets
 
+29     29_suspect_files.sh   TIER 3: Copies of files that deserve a malware check
+
 KEY CAPABILITIES:
   - 17_timeline.sh   : Sleuth Kit bodyfile (MACB) for mactime/Plaso super-
                        timeline; timestomping detection (mtime<<ctime, future

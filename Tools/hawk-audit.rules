@@ -1,0 +1,38 @@
+# Audit rules for servers. Without them Linux does not record which commands were run,
+# and nobody can say later what an attacker did.
+#
+# Install before an incident (as root), then check with: auditctl -l
+#   cp hawk-audit.rules /etc/audit/rules.d/50-hawk.rules && augenrules --load
+#
+# The collector reads the result from /var/log/audit. Set max_log_file and num_logs in
+# /etc/audit/auditd.conf so that at least 30 days fit. Busy build servers write a lot:
+# there, keep only the lines for root (euid=0).
+
+# Every program that people start, and every one that runs as root
+-a always,exit -F arch=b64 -S execve,execveat -F auid>=1000 -F auid!=unset -k commands
+-a always,exit -F arch=b32 -S execve,execveat -F auid>=1000 -F auid!=unset -k commands
+-a always,exit -F arch=b64 -S execve,execveat -F euid=0 -F auid!=unset -k commands
+-a always,exit -F arch=b32 -S execve,execveat -F euid=0 -F auid!=unset -k commands
+# Programs started by service accounts, for example a shell below the web server
+-a always,exit -F arch=b64 -S execve -F uid>=1 -F uid<=999 -F auid=unset -k service_commands
+
+# Accounts, passwords and rights
+-w /etc/passwd -p wa -k accounts
+-w /etc/shadow -p wa -k accounts
+-w /etc/group -p wa -k accounts
+-w /etc/sudoers -p wa -k rights
+-w /etc/sudoers.d/ -p wa -k rights
+-w /root/.ssh/ -p wa -k ssh_keys
+-w /etc/ssh/sshd_config -p wa -k ssh_config
+
+# Places that start programs by themselves
+-w /etc/crontab -p wa -k autostart
+-w /etc/cron.d/ -p wa -k autostart
+-w /var/spool/cron/ -p wa -k autostart
+-w /etc/systemd/system/ -p wa -k autostart
+-w /etc/ld.so.preload -p wa -k preload
+-w /etc/pam.d/ -p wa -k logon_config
+
+# Kernel modules, and changes to the audit log itself
+-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k modules
+-w /etc/audit/ -p wa -k audit_config

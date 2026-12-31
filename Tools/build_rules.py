@@ -62,6 +62,8 @@ def targets(src):
         if cat == "antivirus" or cat not in SYSMON_IDS and cat not in OTHER:
             raise Skip("log source " + cat)
         return ([[SYSMON, SYSMON_IDS[cat]]] if cat in SYSMON_IDS else []) + OTHER.get(cat, [])
+    if str(svc).startswith("hawk:"):         # the name of a channel, in rules of this project
+        return [[svc[5:], []]]
     if svc not in SERVICES:
         raise Skip("log source %s" % svc)
     return [[c, []] for c in SERVICES[svc]]
@@ -326,13 +328,19 @@ def for_awk(rules):
 def main():
     import yaml
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("sigma")
+    p.add_argument("sigma", nargs="?", default="")
     here = os.path.dirname(os.path.abspath(__file__))
+    p.add_argument("--own", action="store_true", help="build only hawk_own_rules.yml again, without a copy of Sigma")
     p.add_argument("-o", "--output", default=os.path.join(here, "hawk_rules.json.gz"))
     p.add_argument("--awk", default=os.path.join(here, "hawk_rules_linux.tsv"))
     a = p.parse_args()
-    rules, left = [], {}
-    for folder in FOLDERS:
+    if a.own:                       # only the rules of this project: the others stay as they were built
+        with gzip.open(a.output, "rb") as fh:
+            before = json.loads(fh.read().decode("utf-8"))
+        rules, left = [r for r in before["rules"] if r["a"] != "Hawk project"], before["left_out"]
+    else:
+        rules, left = [], {}
+    for folder in () if a.own else FOLDERS:
         for root, dirs, files in os.walk(os.path.join(a.sigma, folder)):
             dirs.sort()
             for name in sorted(files):
@@ -352,7 +360,7 @@ def main():
     with open(os.path.join(here, "hawk_own_rules.yml"), encoding="utf-8") as fh:
         rules += [convert(d) for d in yaml.safe_load_all(fh)]
     rules.sort(key=lambda r: r["id"])
-    commit = subprocess.run(["git", "-C", a.sigma, "log", "-1", "--format=%H %cs"], stdout=subprocess.PIPE, universal_newlines=True).stdout.split()
+    commit = [before["commit"], before["date"]] if a.own else subprocess.run(["git", "-C", a.sigma, "log", "-1", "--format=%H %cs"], stdout=subprocess.PIPE, universal_newlines=True).stdout.split()
     doc = {"source": "SigmaHQ (https://github.com/SigmaHQ/sigma) and the Hawk project", "license": "Detection Rule License (DRL) 1.1", "commit": commit[0],
            "date": commit[1], "left_out": left, "rules": rules}
     data = json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode("utf-8")

@@ -24,6 +24,7 @@ RAM|Memory|Copy of the memory (RAM)|Everything that was running, also what never
 13|Network|Live network traffic|A short recording of the traffic|R
 03|Running programs|Running programs|Programs, their files and memory maps|R
 23|Running programs|Files of running programs|Deleted programs that still run, raw process data|R
+29|Files|Suspicious files for the malware check|Copies of programs that run, start by themselves or were named in a finding|R
 27|Running programs|Live paths of your list|The /proc and /sys lines of the path list|R
 26|Files|Temporary folders|/tmp, /dev/shm and others that a restart can empty|R
 17|Files|File timeline|Times of all files|R

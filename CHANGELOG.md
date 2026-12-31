@@ -4,6 +4,17 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
 ## v1.0 - 31 December 2026
 
+- **New: attack stories.** Findings on the same computer or address are joined into one story with a name, such as ransomware
+  or data theft. It says how sure that is, what is not visible and what else it could be. A score with reasons shows which
+  computer to look at first.
+- **New: guides, actions and a folder for work by hand.** Six step-by-step guides are filled with what the case holds. A list
+  of actions goes into both reports. `manual` makes a folder with the original files for any other program and tables that
+  open with a double click.
+- **Both reports** now also show the files that were studied, the questions worked through by hand, and which findings came
+  from rules, from a person or from the assistant.
+- **New: copies of files that deserve a malware check** (collector 29): programs and scripts that run or start by themselves
+  from unusual places or belong to no package. The copies end in `.suspect` and cannot be started.
+- **New: `Tools/hawk-audit.rules`**, audit rules to install on a server before an incident.
 - **Better attack detection.** In a test with 290 single attack steps, 59 are now shown as medium or higher instead of 31, with
   fewer false alarms on ordinary work. The guide has the whole table and its limits.
   - 41 new rules, among them: account files, sign-in settings, cron tables and boot scripts written by a shell, emptied
