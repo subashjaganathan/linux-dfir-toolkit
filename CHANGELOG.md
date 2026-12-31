@@ -2,8 +2,21 @@
 
 All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
-## v1.0 - 30 December 2026
+## v1.0 - 31 December 2026
 
+- **Better attack detection.** In a test with 290 single attack steps, 59 are now shown as medium or higher instead of 31, with
+  fewer false alarms on ordinary work. The guide has the whole table and its limits.
+  - 41 new rules, among them: account files, sign-in settings, cron tables and boot scripts written by a shell, emptied
+    logs, history or audit log switched off, programs that run from memory or hidden folders, scripts hidden behind the
+    ending of a picture, a password file that is read, and data packed with a password.
+  - The audit log is now read for what happened to a file (read, changed, emptied, deleted) and by which program, not only for
+    new files. In a shell history, `> file` and `>> file` count as a change of that file.
+  - Start-up files of the shell are compared with the template of the system, and Python start-up files are checked.
+  - Programs that borrow the name of a system program, and programs hidden by a mount over `/proc`.
+- **The first page says when commands were not recorded**, because `auditd` is missing, switched off or has no rule for it.
+- Fixed: suspicious service files were only looked at when they were newer than the last change of `/etc/passwd`.
+- Fixed: emptying the log of one own program, and `alias sudo='sudo '`, no longer raise an alarm.
+- Corrected: the guide gave the level inside the rules as the level of the report, which made the result look better.
 - **New: look at everything that was collected.** After a collection the evidence folder holds `OPEN-RESULT.html`: a timeline
   of everything, the programs with their connections, a page for each topic, a search, and what happened around any
   moment. You can mark lines and write comments. It opens by double-click without internet or installation.

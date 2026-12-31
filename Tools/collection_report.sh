@@ -185,7 +185,26 @@ cr_paths() {
         m = split(o, a, "/"); print "<h2>Path list</h2><div><p>" total " paths were on the list: " s ".</p><p>Each path with its reason: <a href=\"" h(a[m]) "\">" h(a[m]) "</a></p></div>" }'
 }
 
+# Did this computer record which programs were started? Prints: state|sentence. Nothing when it did, or when it cannot be told.
+# Without such a record "nothing found" says much less, so the reader has to know it before anything else.
+cr_commands() {
+    local _d _f _st=""
+    _d=$(rp /var/log/audit)
+    if [ -z "${DFIR_ROOT:-}" ]; then
+        [ "${IS_ROOT:-0}" = 1 ] || return 0
+        if command -v auditctl >/dev/null 2>&1; then _st=$(auditctl -s 2>/dev/null | tr '=' ' ' | awk '$1 == "enabled" { print $2; exit }'); fi
+    elif [ ! -d "$(rp /var/log)" ]; then return 0; fi
+    if ! ls "$_d"/audit.log* >/dev/null 2>&1; then printf 'none|The audit system (auditd) left no log here. It is not installed, was never started, or its log was deleted.'; return 0; fi
+    for _f in "$_d"/audit.log*; do
+        case "$_f" in *.gz) gzip -dc "$_f" 2>/dev/null ;; *) cat "$_f" 2>/dev/null ;; esac | LC_ALL=C grep -aq '^\(node=[^ ]* \)\{0,1\}type=EXECVE ' || continue
+        [ "$_st" = 0 ] && printf 'off|There is an audit log, but recording is switched off at the moment. Later commands are missing from it.'
+        return 0
+    done
+    printf 'partly|There is an audit log, but it does not record which programs were started. No audit rule asks for that.'
+}
+
 cr_write() {
+    CR_COMMANDS=$(cr_commands); export CR_COMMANDS
     CR_PATHS=$(cr_paths); export CR_PATHS
     CR_CATALOG="$CR_CATALOG" CR_DIR="$DFIR_OUTPUT" awk -F '\t' -v html="$CR_HTML" -v json="$CR_JSON" -v secs="$(( $(epoch_seconds) - CR_T0 ))" -v now="$(iso_timestamp)" '
     function h(t) { gsub(/&/, "\\&amp;", t); gsub(/</, "\\&lt;", t); gsub(/>/, "\\&gt;", t); gsub(/"/, "\\&quot;", t); gsub(/\047/, "\\&#39;", t); return t }
@@ -215,7 +234,8 @@ cr_write() {
         # ---- for programs
         printf "{\n \"report_type\": \"collection_report\",\n \"host\": %s, \"case\": %s, \"investigator\": %s, \"started\": %s, \"finished\": %s, \"root\": %s, \"mode\": %s, \"earlier_collection\": %s,\n \"counts\": {", j(meta["host"]), j(meta["case"]), j(meta["investigator"]), j(meta["started"]), j(now), (meta["root"] == 1 ? "true" : "false"), j(meta["mode"]), j(meta["earlier"]) > json
         for (i = 1; i <= c; i++) printf "%s\"%s\": %d", (i > 1 ? ", " : ""), order[i], n[order[i]] > json
-        printf "},\n \"items\": [" > json
+        split(ENVIRON["CR_COMMANDS"], cm, "|")
+        printf "},\n \"commands_recorded\": %s, \"commands_note\": %s,\n \"items\": [" , j(cm[1] == "" ? "yes or unknown" : cm[1]), j(cm[2]) > json
         for (i = 1; i <= items; i++) { x = ids[i]
             printf "%s\n  {\"id\": %s, \"group\": %s, \"name\": %s, \"status\": %s, \"files\": %d, \"size_kb\": %d, \"seconds\": %d, \"tries\": %d, \"from\": %s, \"reasons\": [", (i > 1 ? "," : ""), j(x), j(group[x]), j(name[x]), j(st[x]), files[x], kb[x], sec[x], tries[x], j(from[x]) > json
             q = split(reason[x], r, "\036"); first = 1
@@ -236,6 +256,8 @@ cr_write() {
         for (i = 1; i <= c; i++) if (n[order[i]] || (order[i] != "NotStarted" && order[i] != "NotHere")) print "<div><b>" (n[order[i]] + 0) "</b>" tag(order[i]) "</div>" > o
         print "</div><p class=\"m\" style=\"margin-top:10px\">" (n["Collected"] + 0) " of the " applies " items that apply to this computer were collected in full.</p>" > o
         if (meta["root"] != 1) print "<p class=\"box\"><b>This collection ran without root rights.</b> Linux hides much of the evidence from normal users. Collect again as root if you can.</p>" > o
+        if (ENVIRON["CR_COMMANDS"] != "") { split(ENVIRON["CR_COMMANDS"], cm, "|")
+            print "<p class=\"box\"><b>This computer " (cm[1] == "off" ? "stopped recording" : "did not record") " which commands were run.</b> " h(cm[2]) " Commands of an attacker can then only be seen in shell histories, which are easy to delete, and in the traces they left in files, logs and running programs. If nothing was found, that does not mean nothing happened.</p>" > o }
         if (meta["earlier"] != "") print "<p class=\"box\">This is a repeat of an earlier collection. Items marked <b>first collection</b> are in <code>" h(meta["earlier"]) "</code>. Keep both folders together.</p>" > o
         print "<h2>Case and system</h2><table class=\"d\">" row("Case", meta["case"], "Investigator", meta["investigator"]) row("Computer", meta["host"], "Operating system", meta["os"]) row("Started", meta["started"], "Finished", now) row("Duration", (secs < 60 ? secs " s" : int(secs / 60 + 0.5) " min"), "Time zone of the computer", meta["tz"]) row("Collection", meta["mode"], "Root rights", (meta["root"] == 1 ? "Yes" : "No")) row("Evidence", tf " files, " size(tk), "Tool", "Linux DFIR Toolkit v" meta["version"]) "</table>" > o
         gap = 0
@@ -266,6 +288,7 @@ cr_write() {
                 print "<tr><td>" h(name[x]) "<p class=\"m\">" h(what[x]) "</p></td><td>" tag(st[x]) (from[x] != "" ? "<p class=\"m\">" h(from[x]) "</p>" : "") "</td><td class=\"r\">" (files[x] > 0 ? files[x] : "") "</td><td class=\"r\">" size(kb[x]) "</td><td class=\"r\">" (tries[x] > 0 ? sec[x] " s" : "") "</td><td class=\"m\">" why(x, "info") "</td></tr>" > o } }
         print "</table><h2>Integrity</h2><p>The SHA-256 value of each result file is in <code>COLLECTION_MANIFEST_" h(meta["case"]) ".txt</code>. With <code>--archive</code>, <code>SHA256SUMS_" h(meta["case"]) ".txt</code> lists every file of the evidence folder.</p><h2>Notes</h2><p><b>Collected</b> means that the tool read this place and saved what was there. It does not mean that something bad was found.</p><p>Data that was overwritten, or that was only in the memory before the last restart, cannot be collected by any tool.</p><p>This report describes the collection only. Findings are in the analysis report.</p><h2>Handover</h2><table class=\047s\047><tr><th style=\047width:20%\047></th><th>Name</th><th>Signature</th><th>Date and time</th></tr><tr><td>Collected by</td><td>" h(meta["investigator"]) "</td><td></td><td></td></tr><tr><td>Received by</td><td></td><td></td><td></td></tr></table></main></body></html>" > o
         # ---- for the screen
+        if (ENVIRON["CR_COMMANDS"] != "") { split(ENVIRON["CR_COMMANDS"], cm, "|"); print "  Commands   : NOT RECORDED on this computer. " cm[2] }
         printf "  Collected  : %d in full | %d partly | %d failed | %d skipped | %d not on this computer\n", n["Collected"], n["Partly"], bad, n["Skipped"], n["NotHere"]
         for (i = 1; i <= items; i++) { x = ids[i]; if (st[x] != "Failed" && st[x] != "NotStarted" && st[x] != "Partly") continue
             q = split(reason[x], r, "\036"); t = (st[x] == "NotStarted") ? "The collection stopped before it reached this item." : ""; for (k = 1; k <= q && t == ""; k++) { split(r[k], p, "\037"); if (p[1] == "fail" || p[1] == "part") t = p[2] }

@@ -110,7 +110,7 @@ BEGIN { FS = "\t"; load() }
     same = index($1, "process_creation") ? $1 "\t" $5 : ""
     if (same != "" && (same in known)) { n = split(known[same], hits, " "); for (i = 1; i <= n; i++) note(hits[i], $2); next }
     split("", F); split("", LOW); has_every = 0; every = ""
-    shown_line = $1 ~ /^(process_creation|file_event|auditd)/ ? "" : $4
+    shown_line = $1 ~ /^(process_creation|file_event|file_access|auditd)/ ? "" : $4
     nf = split($5, pair, "\001")
     for (i = 1; i <= nf; i++) { k = index(pair[i], "\002"); name[i] = substr(pair[i], 1, k - 1); F[name[i]] = substr(pair[i], k + 1) }
     found = ""; nk = split($1, kind, ",")

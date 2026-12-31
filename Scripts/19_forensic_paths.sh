@@ -76,6 +76,9 @@ _files() {
     set -f
 }
 
+# File names from find, without the folder of a mounted image: _files adds it again
+_strip_root() { while IFS= read -r _x; do _logical "$_x"; printf '\n'; done; }
+
 # One inventory line per file: path | sha256 | owner | mtime
 _describe() {
     local _f="$1" _h="-"
@@ -194,6 +197,43 @@ _home_group python_startup "Python user start-up file" "T1546.018" conf \
     '.local/lib/python3*/site-packages/*.pth' '.local/lib/python3*/site-packages/usercustomize.py' \
     '.local/lib/python3*/site-packages/sitecustomize.py'
 
+
+# --- start-up files of the shell: only what differs from the template counts ----
+_RC_NET='(curl|wget)[[:space:]].*(\||&&|;)[[:space:]]*(sudo[[:space:]]+)?((ba|da|z|k)?sh|python[0-9.]*|perl|chmod)|base64[[:space:]]+(-d|--decode)|/dev/(tcp|udp)/|(^|[^A-Za-z0-9_-])(nc|ncat|netcat|socat)[[:space:]].*(-e|-c|exec:|system:)|LD_PRELOAD=|mkfifo|ssh[[:space:]].*-[a-zA-Z]*R[[:space:]]*[0-9]|(python[0-9.]*|perl|ruby)[[:space:]]+-[ce][[:space:]].*(socket|exec|base64|urllib|system)'
+# an own version of a program that shows or asks something: a place where a user can write, or more than one command
+_RC_X='(/(tmp|var/tmp|dev/shm|home|root)/|\||;|&&)'
+_RC_ALIAS="alias[[:space:]]+(sudo|su|ssh|scp|passwd|ps|top|ss|netstat|lsof|last|who|w)=('[^']*${_RC_X}|\"[^\"]*${_RC_X}|[^\"'[:space:];]*/(tmp|var/tmp|dev/shm|home|root)/)"
+_RC_ODD='(^|[;&|(]|then|do|nohup|setsid|exec|source|\.)[[:space:]]*"?/?(tmp|var/tmp|dev/shm)/[^[:space:]]|>[[:space:]]*"?/(tmp|var/tmp|dev/shm)/|trap[[:space:]].*[[:space:]]DEBUG|(nohup|setsid)[[:space:]]|HISTFILE=/dev/null|unset[[:space:]]+HISTFILE|HISTSIZE=0([^0-9]|$)|set[[:space:]]+\+o[[:space:]]+history|(useradd|usermod|chpasswd)[[:space:]]|authorized_keys|chmod[[:space:]]+[ug+]*\+s|(^|[;&|])[[:space:]]*crontab[[:space:]]'
+log_info "Comparing shell start-up files with their templates..."
+_rc_list=$(_files /etc/profile /etc/bash.bashrc /etc/bashrc /etc/bash.bash_logout /etc/environment /etc/profile.d /etc/zsh /etc/zshrc /etc/zshenv /etc/csh.login /etc/csh.cshrc /etc/skel
+    # shellcheck disable=SC2046
+    _files $(_home_patterns .bashrc .bash_profile .bash_login .bash_logout .bash_aliases .profile .shrc .kshrc .zshrc .zshenv .zprofile .zlogin .zlogout .xprofile .xsessionrc .xinitrc .config/fish/config.fish))
+_rc_lines=""; _rc_n=0
+while IFS= read -r _f; do
+    [ -n "$_f" ] && [ -f "$_f" ] && [ -r "$_f" ] || continue
+    _rc_n=$((_rc_n+1)); _name="$(_logical "$_f")"
+    _skel="$(rp /etc/skel)/$(basename "$_f")"
+    case "$_name" in
+        /etc/*) _pkg_state "$_name"; [ "$_STATE" = "clean" ] && continue; _skel=/dev/null ;;
+    esac
+    [ -f "$_skel" ] || _skel=/dev/null
+    # lines that are not in the template, without comments
+    _own=$(head -c 262144 "$_f" 2>/dev/null | tr -d '\000' | awk -v t="$_skel" 'BEGIN { while ((getline l < t) > 0) s[l] = 1 } !($0 in s) && $0 !~ /^[ \t]*(#|$)/' | cut -c1-400)
+    [ -n "$_own" ] || continue
+    _rc_lines="${_rc_lines}$(_describe "$_f")
+$(printf '%s\n' "$_own" | head -40 | sed 's/^/    /')
+"
+    _bad=$(printf '%s\n' "$_own" | grep -E -- "$_RC_NET" | head -5); _sev=high
+    [ -n "$_bad" ] || { _bad=$(printf '%s\n' "$_own" | grep -E -- "$_RC_ODD|$_RC_ALIAS" | head -5); _sev=medium; }
+    [ -n "$_bad" ] || continue
+    _next; add_finding "$_ID" "$CAT" "shell_startup" "Every new shell runs an unusual command from ${_name}" "true" "$_sev" \
+        "$(json_obj path "$_name" matched "$_bad" details "$(_describe "$_f")" note "This line is not in the template of the system.")" "T1546.004" "file:${_f}"
+done <<RC_EOF
+$_rc_list
+RC_EOF
+_next; add_finding "$_ID" "$CAT" "shell_startup" "Shell start-up files: ${_rc_n} read, lines that differ from the template are listed" "false" "info" \
+    "$(json_obj differences "$(printf '%s' "$_rc_lines" | head -c 60000)")" "T1546.004"
+
 # --- specific settings that the generic pattern cannot judge ------------------
 _flag_lines() {         # SUB SEVERITY MITRE DESCRIPTION REGEX PATTERNS...
     local _sub="$1" _sev="$2" _tid="$3" _desc="$4" _rx="$5"; shift 5
@@ -217,6 +257,27 @@ _flag_lines module_autoload medium "T1547.006" "A module rule runs a command" \
     '^[[:space:]]*install[[:space:]]+[^[:space:]]+[[:space:]]+' '/etc/modprobe.d/*'
 _flag_lines polkit_rule medium "T1548" "A local polkit rule grants rights without asking" \
     'polkit\.Result\.YES|Result(Any|Inactive|Active)=yes' /etc/polkit-1/rules.d /etc/polkit-1/localauthority
+# Python runs these files at every start. Ordinary ones only name folders or load their own package.
+_py_places=""
+for _d in /opt /srv /var/www /usr/local /home /root; do [ -d "$(rp "$_d")" ] && _py_places="${_py_places} $(rp "$_d")"; done
+# shellcheck disable=SC2086
+_py_files=$([ -n "$_py_places" ] && timeout 40 find $_py_places -xdev -maxdepth 9 \( -name proc -o -name node_modules -o -name .git \) -prune -o -type f \
+    \( -path '*-packages/*.pth' -o -name sitecustomize.py -o -name usercustomize.py \) -print 2>/dev/null | head -300 | _strip_root)
+_flag_python() {
+    local IFS='
+'
+    # shellcheck disable=SC2086
+    _flag_lines python_startup high "T1546.018" "Python runs commands from a start-up file" \
+        'os\.(system|popen|exec)|subprocess|(^|[^a-z_.])(exec|eval)[[:space:]]*\(|base64|socket|urllib|/dev/tcp' "$@"
+}
+_flag_python '/usr/lib/python3*/sitecustomize.py' '/etc/python3*/sitecustomize.py' '/usr/lib/python3/dist-packages/*.pth' '/usr/lib/python3*/site-packages/*.pth' '/usr/lib64/python3*/site-packages/*.pth'
+if [ -n "$_py_files" ]; then _oifs="$IFS"; IFS='
+'
+    # shellcheck disable=SC2086
+    set -- $_py_files; IFS="$_oifs"; _flag_python "$@"
+fi
+_flag_lines transient_unit medium "T1053.006,T1543.002" "A service made on the command line starts a shell" \
+    '^Exec[A-Za-z]*=.*/(ba|da|z|k)?sh"?[[:space:]]+"?-[a-z]*c' '/run/systemd/transient/*'
 _flag_lines package_hook medium "T1546" "A package manager hook runs a command" \
     '(Pre|Post)-Invoke' '/etc/apt/apt.conf.d/*' /etc/apt/apt.conf
 _flag_lines sshd_setting medium "T1098.004" "The SSH server looks up keys with a command or an unusual file" \

@@ -42,6 +42,21 @@ print("yes" if "Not collected: Users and logins" in notes else notes)
 P
 )"
 fi
+# A program with a borrowed name, and one that is hidden by a mount (only inside this test: unshare gives it its own mounts)
+mkdir -p "$W/odd" "$W/empty" "$W/hid"; cp "$(readlink -f "$(command -v bash)")" "$W/odd/crond"
+if unshare -m true 2>/dev/null; then       # not allowed inside some containers
+    "$W/odd/crond" -c 'for i in $(seq 90); do sleep 1; done' & a=$!; sleep 90 & b=$!
+    W="$W" b=$b unshare -m sh -c 'mount --bind "$W/empty" "/proc/$b" && bash Scripts/03_processes.sh --case H --output "$W/hid"' >/dev/null 2>&1
+    kill $a $b 2>/dev/null
+    is "a borrowed program name is found, once" 1 "$(cat "$W"/hid/*.json | grep -o 'calls itself crond, but the program is [^"]*/odd/crond' | sort -u | wc -l | tr -d ' ')"
+    is "a program hidden by a mount is found" yes "$(grep -qs hidden_by_mount "$W"/hid/*.json && echo yes)"
+fi
+
+# A computer that did not record its commands: the reader must know it on page one.
+rec() { mkdir -p "$W/img/var/log/audit"; rm -f "$W"/img/var/log/audit/*; [ -z "$1" ] || printf '%s\n' "$1" > "$W/img/var/log/audit/audit.log"; (DFIR_ROOT="$W/img"; . Tools/lib_common.sh; . Tools/collection_report.sh; cr_commands | cut -d'|' -f1); }
+is "no audit log: said"                          none   "$(rec '')"
+is "audit log without program starts: said"      partly "$(rec 'type=USER_AUTH msg=audit(1.1:1): pid=1 msg=type=EXECVE')"
+is "audit log with program starts: nothing said" ""     "$(rec 'type=EXECVE msg=audit(1.1:1): argc=1 a0="ls"')"
 if command -v python3 >/dev/null; then
     is "the page to look at everything is there, with its data" "yes yes" "$(cmp -s "$W/one/OPEN-RESULT.html" Tools/hawk_view.html && echo yes) $(grep -q '^HAWK_INDEX(' "$W/one/Hawk_View/index.hawk" && echo yes)"
     is "what it holds was read from this collection" "yes yes" "$(python3 - "$W/one" <<'P'

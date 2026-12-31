@@ -25,7 +25,7 @@ sessions first, then memory and processes, and after that accounts, persistence,
 `/var/log` is preserved as well. Packet capture is available as an extra collector.
 
 **Analyse.** Each collector checks what it reads. Logs, shell histories and running processes are also matched against
-236 Sigma rules, and commands from different sources are joined to show patterns such as password theft or
+277 Sigma rules, and commands from different sources are joined to show patterns such as password theft or
 preparation for encryption. Findings carry MITRE ATT&CK technique IDs.
 
 **Report.** You get an HTML report, a timeline, a list of indicators and a short summary in plain language. Every
@@ -241,27 +241,47 @@ may pass them to an online service, so check that this is allowed for the case.
 
 ## Community log rules
 
-Collector 22 runs 236 [Sigma](https://github.com/SigmaHQ/sigma) rules in plain `awk`. You can also run the rules on
-logs copied from another machine:
+Collector 22 runs 277 [Sigma](https://github.com/SigmaHQ/sigma) rules in plain `awk`. 41 of them were written for this
+project. You can also run the rules on logs copied from another machine:
 
 ```bash
 ./hawk.sh logs /cases/logs -o /cases/web1
 ```
 
-The rules were measured in December 2026 on a virtual machine without a network, with `auditd` logging every command.
-291 [Atomic Red Team](https://github.com/redcanaryco/atomic-red-team) tests covering 82 techniques were run:
+### How much is found
 
-| Level reported | Tests | Techniques |
+Measured on 31 December 2026 on a virtual machine without a network, with `auditd` recording every program start and
+changes of important files. 290 [Atomic Red Team](https://github.com/redcanaryco/atomic-red-team) tests from 82 techniques
+were run, each judged on its own. "Before" is the first 1.0, "now" is this version, both on the same recordings.
+
+| Found, as shown in the report | Before | Now |
 |---|---|---|
-| Medium or higher | 93 of 291 | 38 of 82 |
-| High or higher | 31 of 291 | 16 of 82 |
+| Medium or higher, all sources together | 31 of 290 | 59 of 290 |
+| Low or higher, all sources together | 102 of 290 | 153 of 290 |
+| Medium or higher, audit log only | 16 of 290 | 29 of 290 |
+| Medium or higher, shell history only | 19 of 290 | 49 of 290 |
 
-Rules that also fired on ordinary administration were not counted. Most misses were simple discovery commands, changes
-made inside a Python or C program, and edits to shell start-up files. The other collectors look for some of these in
-other ways, which this measurement does not include.
+- Of the 82 techniques, 25 were shown as medium or higher in at least one test (before: 16).
+- To see whether the new rules only fit the tests they were written with, the techniques were split in two halves. The
+  misses of the second half were not looked at. There the number went from 8 to 24 of 120 tests.
+- 64 jobs of ordinary administration were run as well. The audit log rules raised a medium or higher alarm in 2 of them, as
+  before, and the shell history checks in 2 instead of 4.
+- Rules that also fire on ordinary administration were not counted for the audit log.
+- The shell history figures assume that the history holds every command. An attacker can switch it off or delete it.
+- Collectors that look at running programs, accounts, open connections and the kernel were not part of this measurement.
 
-Most rules depend on `auditd`. Without it, only sign-in logs, shell histories and running processes are covered.
-Enabling `auditd` before an incident is the most useful preparation you can make on a Linux server.
+So **about four of five single attack steps are not shown as medium or higher.** Many of them are ordinary commands such as
+`ps`, `whoami` or `tar`, which would raise an alarm on every healthy server. A real attack has many steps, and
+several serious rules within one hour are joined to one finding. "Nothing found" is still no proof that nothing happened.
+
+An earlier version of this page gave 93 of 291 as "medium or higher". That was the level inside the rules. The report shows
+rule matches one level lower, so the comparable number was much smaller. The table above uses the level you see.
+
+### Prepare a server
+
+Most rules depend on `auditd`. Without it, only sign-in logs, shell histories, files and running processes are covered, and
+the collection report says so on its first page. Installing `auditd` before an incident, with rules that record program
+starts and changes of important files, is the most useful preparation you can make on a Linux server.
 
 ## Evidence handling
 

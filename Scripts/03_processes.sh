@@ -155,6 +155,8 @@ for _pid_dir in /proc/[0-9]*/; do
     fi
 
     # -- DETECT: Comm/exe name mismatch (process masquerading) ----------------
+    # Names of system programs and kernel threads that attackers like to borrow
+    _SYS_NAMES='^(kworker|kthreadd|ksoftirqd|migration/|rcu_|kswapd|khugepaged|kdevtmpfs|watchdogd?|jbd2|systemd(-[a-z]+)?|sshd|cron|crond|atd|rsyslogd|auditd|dbus-daemon|agetty|udevd|polkitd|chronyd|ntpd)([/:_ ]|$)'
     if [ -n "$_comm" ] && [ -n "$_exe_target" ]; then
         _exe_basename=$(basename "$_exe_target" 2>/dev/null | sed 's/ (deleted)//')
         # If process claims to be a kernel worker but has a readable exe, suspicious
@@ -166,10 +168,27 @@ for _pid_dir in /proc/[0-9]*/; do
                     "$_pid" "$(json_escape "$_comm")" \
                     "$(json_escape "$_exe_target")" "$(json_escape "$_cmdline_raw")")" \
                 "T1036.005" "pid:${_pid}"
+        elif printf '%s' "$_comm" | grep -qE "$_SYS_NAMES" && ! printf '%s' "$_exe_target" | grep -qE '^/(usr/|snap/|opt/)?(s?bin|lib(64|exec)?)/|^/(nix|gnu|snap|var/lib/(docker|containers|containerd))/'; then
+            add_finding "$(_id)" "$CAT" "name_masquerade" \
+                "PID=${_pid} calls itself ${_comm}, but the program is ${_exe_target}" \
+                "true" "high" \
+                "$(json_obj pid "$_pid" comm "$_comm" exe "$_exe_target" cmdline "$_cmdline_raw")" \
+                "T1036.004,T1036.005" "pid:${_pid}"
         fi
     fi
 
 done
+
+# -- DETECT: a program covered by a mount -------------------------------------
+# A mount on top of /proc/NUMBER hides that program from ps and top.
+_covered=$(awk '$2 ~ /^\/proc\/[0-9]+(\/|$)/' /proc/mounts 2>/dev/null | head -50)
+if [ -n "$_covered" ]; then
+    add_finding "$(_id)" "$CAT" "hidden_by_mount" \
+        "Something is mounted on top of a program folder in /proc, which hides that program" \
+        "true" "critical" \
+        "$(json_obj mounts "$_covered" next_step "Note the numbers, then remove the mount on a copy or read the memory image to see the hidden program.")" \
+        "T1564,T1014"
+fi
 
 add_finding "$(_id)" "$CAT" "anomaly_summary" \
     "Process anomaly summary: deleted=${_deleted_count} tmp_exec=${_tmp_exec_count} revshell=${_revshell_count} miners=${_miner_count}" \

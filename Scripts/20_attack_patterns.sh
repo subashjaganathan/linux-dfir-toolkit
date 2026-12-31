@@ -105,6 +105,8 @@ _total=$(wc -l < "$_W/cmds" | tr -d ' ')
 # 2. LOOK FOR SIGNS   group | kind | technique | extended regular expression
 # =============================================================================
 _c='(^|[;&|(/[:space:]])'        # start of a command, with or without a path
+# logs that show what people and visitors did, or all logs at once; emptying the log of one own program is ordinary
+_l='(\*|[[:space:]]|$|[;&]|audit|auth|secure|syslog|messages|wtmp|btmp|lastlog|faillog|tallylog|cron|kern|mail|sudo|journal|apache2|httpd|nginx|mysql|postgres)'
 cat > "$_W/rules" <<RULES
 creds|password file read or copied|T1003.008|${_c}(cat|cp|less|more|head|tail|scp|rsync|base64|xxd|tar|dd|strings|awk|grep|unshadow|install|tee)[[:space:]].*/etc/(shadow|gshadow)
 creds|password cracking or theft tool|T1003|${_c}(unshadow|john|hashcat|hydra|medusa|mimi[p]enguin|laza[g]ne|linpe[a]s|pspy(32|64)?)(\.sh|\.py)?([[:space:]]|\$)
@@ -119,7 +121,7 @@ theft|upload tool used|T1567.002|${_c}rclone[[:space:]].*(copy|sync|move)|${_c}(
 theft|file sent over a raw connection|T1048|${_c}(nc|ncat|netcat)[[:space:]][^|]*<[[:space:]]*[^[:space:]]|(tar|cat|gzip|dd)[[:space:]].*\|[[:space:]]*(nc|ncat|netcat)[[:space:]]|>[[:space:]]*/dev/tcp/
 prep|protection switched off|T1685|systemctl[[:space:]]+(stop|disable|mask)[[:space:]].*(auditd|falcon|mdatp|clamav|crowdsec|wazuh|ossec|sentinel|osquery|fail2ban)|${_c}(setenforce[[:space:]]+0|auditctl[[:space:]]+-(e[[:space:]]*0|D)|ufw[[:space:]]+disable|iptables[[:space:]]+-F)
 prep|backups or snapshots deleted|T1490|${_c}rm[[:space:]]+-[a-z]*r[a-z]*[[:space:]].*(backup|snapshot|\.snap)|${_c}(btrfs[[:space:]]+subvolume[[:space:]]+delete|zfs[[:space:]]+destroy|lvremove|vgremove|snapper[[:space:]]+delete|borg[[:space:]]+delete|restic[[:space:]]+forget)
-prep|logs deleted|T1685.006|${_c}(rm|shred|truncate)[[:space:]].*/var/log/|>[[:space:]]*/var/log/|journalctl[[:space:]].*--vacuum-(time|size)=(1s|1[^0-9]|0)
+prep|logs deleted|T1685.006|${_c}(rm|shred|truncate)[[:space:]].*/var/log/?${_l}|>[[:space:]]*/var/log/${_l}|journalctl[[:space:]].*--vacuum-(time|size)=(1s|1[^0-9]|0)
 prep|databases or virtual machines stopped|T1489|systemctl[[:space:]]+stop[[:space:]].*(mysql|mariadb|postgres|mongod|docker|libvirt|veeam)|${_c}virsh[[:space:]]+destroy
 crypt|files encrypted in a loop|T1486|(find|for)[[:space:]].*(openssl[[:space:]]+enc|gpg[[:space:]].*(-c|-e|--encrypt|--symmetric)|${_c}age[[:space:]]+-)
 RULES

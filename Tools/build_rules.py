@@ -55,7 +55,7 @@ def targets(src):
     """Where a rule applies: [channel, [event IDs]] or, on Linux, [kind, []]."""
     cat, svc = src.get("category"), src.get("service")
     if src.get("product") == "linux":
-        if cat in ("process_creation", "file_event", "network_connection"):
+        if cat in ("process_creation", "file_event", "file_access", "network_connection"):
             return [["linux:" + cat, []]]
         return [["linux:" + (svc or "any"), []]]
     if cat:

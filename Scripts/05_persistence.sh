@@ -173,21 +173,22 @@ if [ "$IS_SYSTEMD" = "1" ]; then
     fi
 
     # Scan unit file contents for suspicious commands
-    for _unit_dir in /etc/systemd/system /lib/systemd/system; do
+    # Every unit counts, not only new ones: any later change of /etc/passwd would hide the older ones.
+    for _unit_dir in /etc/systemd/system /lib/systemd/system /usr/local/lib/systemd/system /run/systemd/system /run/systemd/transient; do
         [ -d "$_unit_dir" ] || continue
         while IFS= read -r _uf; do
             [ -n "$_uf" ] || continue
             _uf_content=$(cat "$_uf" 2>/dev/null)
-            if printf '%s' "$_uf_content" | grep -qiE 'ExecStart.*(base64|/tmp/|wget|curl.*sh|/dev/shm)' && ! is_pkg_clean "$_uf"; then
+            if printf '%s' "$_uf_content" | grep -qiE 'Exec(Start|Stop|Reload|Condition).*(base64|/tmp/|wget|curl.*sh|/dev/shm|/dev/tcp)' && ! is_pkg_clean "$_uf"; then
                 add_finding "$(_id)" "$CAT" "suspicious_systemd_unit" \
-                    "Suspicious ExecStart in new systemd unit: $(basename "$_uf")" \
+                    "Suspicious command in systemd unit: $(basename "$_uf")" \
                     "true" "critical" \
                     "$(printf '{"unit_file":"%s","content":"%s"}' \
                         "$(json_escape "$_uf")" "$(json_escape "$_uf_content")")" \
                     "T1543.002" "file:${_uf}"
             fi
         done <<UNITS_EOF
-$(find "$_unit_dir" -name "*.service" -newer /etc/passwd 2>/dev/null)
+$(find "$_unit_dir" -name "*.service" -type f 2>/dev/null | head -2000)
 UNITS_EOF
     done
 else
@@ -237,7 +238,7 @@ for _rcf in $_rc_files; do
     _rcf_content=$(cat "$_rcf" 2>/dev/null)
 
     # Check for suspicious patterns: encoded payloads, reverse connections, alias hijacking
-    if printf '%s' "$_rcf_content" | grep -qiE \
+    if printf '%s' "$_rcf_content" | grep -vE "^[[:space:]]*(#|alias[[:space:]]+(sudo|su)=[\"']?(sudo|su)[[:space:]]*[\"']?[[:space:]]*\$)" | grep -qiE \
         '(base64[[:space:]]+-d|wget[[:space:]]+.*\|[[:space:]]*(ba)?sh|curl[[:space:]]+.*\|[[:space:]]*(ba)?sh|/dev/tcp/|nc[[:space:]]+-e|ncat[[:space:]]+-e|alias[[:space:]]+sudo=|alias[[:space:]]+su=|export[[:space:]]+PATH=.*/tmp|LD_PRELOAD=)'; then
         add_finding "$(_id)" "$CAT" "shell_rc_backdoor" \
             "Suspicious content in shell RC file: ${_rcf}" \

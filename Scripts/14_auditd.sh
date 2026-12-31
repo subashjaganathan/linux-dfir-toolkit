@@ -68,7 +68,7 @@ if [ "$_has_auditd" = "no" ] && [ ! -f "$_AUDIT_LOG" ]; then
     # auditd is not installed by default on Debian/Ubuntu/Kali, so its absence
     # is a visibility-gap NOTE, not attacker activity -- recorded, not scored.
     add_finding "$(_id)" "$CAT" "auditd_absent" \
-        "Linux Audit framework (auditd) is NOT installed/present -- highest-fidelity execution record unavailable (common default; visibility gap)" \
+        "The audit system (auditd) is not installed, so this computer did not record which commands were run. This is the default of many systems." \
         "false" "low" \
         '{"auditctl":false,"audit_log_present":false}' \
         "T1685"
@@ -88,6 +88,14 @@ fi
 
 _audit_status=""
 [ "$_has_auditd" = "yes" ] && [ "$IS_ROOT" = "1" ] && _audit_status=$(_run 'auditctl -s')
+
+# The service can run while the kernel records nothing: "auditctl -e 0" leaves no other trace.
+if [ "$_auditd_running" = "yes" ] && printf '%s\n' "$_audit_status" | grep -qE '^enabled 0|enabled=0'; then
+    add_finding "$(_id)" "$CAT" "audit_switched_off" \
+        "The audit service runs, but recording is switched off in the kernel" "true" "high" \
+        "$(json_obj status "$_audit_status" note "Somebody may have switched it off to hide commands. Commands from that time on are not in the audit log.")" \
+        "T1685.004"
+fi
 
 add_finding "$(_id)" "$CAT" "auditd_status" \
     "auditd present=${_has_auditd}, running=${_auditd_running}" \

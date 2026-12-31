@@ -31,16 +31,59 @@ function pairs(s, kind,   k, v, p) {
         V[k] = v; keys[++nk] = k
     }
 }
-function flush(   f, i, c) {
+# Lowest bits of a hexadecimal number, as audit writes the arguments of a system call
+function bits(h,   n, i, v) { h = toupper(h); n = length(h); for (i = (n > 4 ? n - 3 : 1); i <= n; i++) v = v * 16 + index(H, substr(h, i, 1)) - 1; return v }
+function has(v, bit) { return int(v / bit) % 2 }
+# What a system call did to the file it names: read, write (with append or empty), create, delete, change. Empty: not a file call.
+function action(type,   s, m) {
+    if (sc_ok == "no") return ""
+    s = (arch == "c000003e") ? X64[nr] : (arch == "c00000b7") ? ARM[nr] : (arch == "40000003") ? X86[nr] : ""
+    if (s == "") return ""
+    if (type == "CREATE") return "create"
+    if (type == "DELETE") return "delete"
+    if (s == "other") return "change"
+    if (s == "empty") return "empty"
+    m = bits(s == "a1" ? sa1 : sa2)
+    if (has(m, 512)) return "empty"
+    if (m % 4 == 0) return "read"
+    return has(m, 1024) ? "append" : "write"
+}
+function full(p) { if (p !~ /^\// && cwd ~ /^\// && p != "") { sub(/^\.\//, "", p); p = (cwd == "/" ? "" : cwd) "/" p } return p }
+function flush(   f, i, c, w) {
     if (argc) {
         c = ""; for (i = 0; i < argc; i++) c = c (i ? " " : "") A[i]
         f = add("", "CommandLine", c); f = add(f, "Image", exe != "" ? exe : A[0]); f = add(f, "User", uid); f = add(f, "CurrentDirectory", cwd); f = add(f, "LogonId", auid)
         event("process_creation", "at:" sec, "audit log", c, f)
     }
-    for (i = 1; i <= made; i++) { f = add("", "TargetFilename", P[i]); f = add(f, "Image", exe); event("file_event", "at:" sec, "audit log", exe " made " P[i], f) }
-    split("", A); argc = made = 0; exe = uid = auid = cwd = ""
+    for (i = 1; i <= made; i++) {
+        c = full(P[i])
+        if (PT[i] == "CREATE") { f = add("", "TargetFilename", c); f = add(f, "Image", exe); event("file_event", "at:" sec, "audit log", exe " made " c, f) }
+        w = argc ? "" : action(PT[i])
+        if (w == "") continue
+        f = add("", "TargetFilename", c); f = add(f, "Image", exe); f = add(f, "Action", w); f = add(f, "User", uid); f = add(f, "LogonId", auid)
+        event("file_access", "at:" sec, "audit log", exe " " DID[w] " " c, f)
+    }
+    split("", A); argc = made = 0; exe = uid = auid = cwd = arch = nr = sa1 = sa2 = sc_ok = ""
 }
 
+# "> file" and ">> file" change a file without any program that a log would show.
+function redirect(line, i, when, who, src, all,   add_to, c, q, t, f) {
+    if (substr(line, i + 1, 1) == ">") { add_to = 1; i++ }
+    if (substr(line, i + 1, 1) ~ /[&(]/) return
+    if (substr(line, i + 1, 1) == "|") i++
+    while (substr(line, i + 1, 1) == " ") i++
+    for (i++; i <= length(line); i++) {
+        c = substr(line, i, 1)
+        if (q != "") { if (c == q) q = ""; else t = t c; continue }
+        if (c == "\"" || c == "'") { q = c; continue }
+        if (c ~ /[ \t;|&<>()]/) break
+        t = t c
+    }
+    if (home != "") { sub(/^~\//, home "/", t); sub(/^\$\{?HOME\}?\//, home "/", t) }
+    if (t !~ /^\// || t ~ /^\/dev\//) return
+    f = add("", "TargetFilename", t); f = add(f, "Image", "/usr/bin/bash"); f = add(f, "Action", add_to ? "append" : "empty"); f = add(f, "User", who)
+    event("file_access", when, src, all, f)
+}
 # One history line can hold several commands. The folder of a program is not in a history: /usr/bin is assumed.
 function commands(line, when, who, src,   c, i, n, ch, q, part) {
     n = length(line); if (n > 4000) n = 4000
@@ -50,6 +93,7 @@ function commands(line, when, who, src,   c, i, n, ch, q, part) {
         if (q != "") { if (ch == q) q = ""; part = part ch; continue }
         if (ch == "\\") { part = part ch substr(line, ++i, 1); continue }
         if (ch == "\"" || ch == "'") { q = ch; part = part ch; continue }
+        if (ch == ">" && substr(line, i - 1, 1) != ">" && (i == 1 || substr(line, i - 1, 1) !~ /[2&]/)) redirect(line, i, when, who, src, line)
         if (ch == "|" || ch == ";" || (ch == "&" && substr(line, i + 1, 1) == "&")) { one(part, when, who, src, line); part = ""; if (substr(line, i + 1, 1) == ch) i++; continue }
         part = part ch
     }
@@ -66,7 +110,15 @@ function one(c, when, who, src, line,   w, f, u) {
     event("process_creation", when, src, line, f)
 }
 
-BEGIN { H = "0123456789ABCDEF" }
+BEGIN {
+    H = "0123456789ABCDEF"
+    # number of the system call -> argument that holds the open mode, or what the call does
+    n = split("2:a1 257:a2 85:empty 76:empty 82:other 264:other 316:other 87:other 263:other 86:other 265:other 88:other 266:other 90:other 268:other 452:other 92:other 94:other 260:other 188:other 189:other", W, " "); for (i = 1; i <= n; i++) { split(W[i], w, ":"); X64[w[1]] = w[2] }
+    n = split("56:a2 45:empty 38:other 276:other 35:other 37:other 36:other 53:other 452:other 54:other 5:other 6:other", W, " "); for (i = 1; i <= n; i++) { split(W[i], w, ":"); ARM[w[1]] = w[2] }
+    n = split("5:a1 295:a2 8:empty 92:empty 193:empty 38:other 302:other 353:other 10:other 301:other 9:other 303:other 83:other 304:other 15:other 306:other 182:other 212:other 298:other 226:other 227:other", W, " "); for (i = 1; i <= n; i++) { split(W[i], w, ":"); X86[w[1]] = w[2] }
+    split("", W); split("", w)
+    DID["read"] = "read"; DID["write"] = "changed"; DID["append"] = "added to"; DID["empty"] = "emptied"; DID["create"] = "made"; DID["delete"] = "deleted"; DID["change"] = "changed the entry of"
+}
 
 what == "audit" {
     if (!match($0, /type=[^ ]+ msg=audit\([0-9]+(\.[0-9]+)?:[0-9]+\):/)) next
@@ -78,10 +130,10 @@ what == "audit" {
     split("", V); nk = 0; inner = ""; pairs(rest, kind); if (inner != "") pairs(inner, kind)
     f = add("", "type", kind); for (i = 1; i <= nk; i++) f = add(f, keys[i], V[keys[i]])
     event("auditd,any", "at:" sec, "audit log", $0, f)
-    if (kind == "SYSCALL") { exe = V["exe"]; uid = ("UID" in V) ? V["UID"] : V["uid"]; auid = V["auid"] }
+    if (kind == "SYSCALL") { exe = V["exe"]; uid = ("UID" in V) ? V["UID"] : V["uid"]; auid = V["auid"]; arch = V["arch"]; nr = V["syscall"]; sa1 = V["a1"]; sa2 = V["a2"]; sc_ok = V["success"] }
     else if (kind == "CWD") cwd = V["cwd"]
     else if (kind == "EXECVE") { for (i = 1; i <= nk; i++) if (keys[i] ~ /^a[0-9]+$/) { n = substr(keys[i], 2) + 0; if (n < 2000) { A[n] = V[keys[i]]; if (n >= argc) argc = n + 1 } } }
-    else if (kind == "PATH" && V["nametype"] == "CREATE") P[++made] = V["name"]
+    else if (kind == "PATH" && V["nametype"] ~ /^(CREATE|DELETE|NORMAL)$/) { P[++made] = V["name"]; PT[made] = V["nametype"] }
     next
 }
 
@@ -108,11 +160,12 @@ what == "text" {
 }
 
 what == "history" {
+    if (home == "") { home = source; sub(/^history /, "", home); sub(/\/[^\/]*$/, "", home); sub(/\/\.local\/share\/fish$/, "", home) }
     if (/^#[0-9]+$/) { t = substr($0, 2); next }
     if (/^- cmd: /)  { c = substr($0, 8); next }                       # fish: the time follows
-    if (/^ +when: [0-9]+$/) { commands(c, "at:" $2, user, source); c = ""; next }
+    if (/^ +when: [0-9]+$/) { event("any", "at:" $2, source, c, ""); commands(c, "at:" $2, user, source); c = ""; next }
     if (match($0, /^: [0-9]+:[0-9]+;/)) { t = substr($0, 3); sub(/:.*/, "", t); $0 = substr($0, RLENGTH + 1) }   # zsh
-    if ($0 !~ /^[ \t]*(#|$)/) commands($0, t == "" ? "" : "at:" t, user, source)
+    if ($0 !~ /^[ \t]*(#|$)/) { event("any", t == "" ? "" : "at:" t, source, $0, ""); commands($0, t == "" ? "" : "at:" t, user, source) }
     t = ""
     next
 }

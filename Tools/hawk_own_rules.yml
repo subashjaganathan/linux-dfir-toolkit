@@ -386,3 +386,1323 @@ detection:
 falsepositives:
 - LAPS and planned resets
 level: medium
+---
+title: Account Or Sudo File Changed By A Shell Or Script
+id: 0904e5cf-f514-5807-96b8-2ba6a1f3d029
+status: experimental
+description: The files with accounts, passwords or sudo rights were written by a shell, an editor command or a script instead of the account programs.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1098
+- attack.t1136.001
+- attack.t1548.003
+logsource:
+  product: linux
+  category: file_access
+detection:
+  file:
+    TargetFilename:
+    - /etc/passwd
+    - /etc/shadow
+    - /etc/gshadow
+    - /etc/group
+    - /etc/sudoers
+    Action:
+    - create
+    - write
+    - append
+    - empty
+  tool:
+  - Image|endswith:
+    - /sh
+    - /bash
+    - /dash
+    - /zsh
+    - /ksh
+    - /busybox
+    - /tee
+    - /sed
+    - /cat
+    - /cp
+    - /mv
+    - /dd
+    - /ln
+    - /perl
+    - /awk
+    - /gawk
+    - /mawk
+  - Image|contains:
+    - /python
+    - /ruby
+  condition: file and tool
+falsepositives:
+- Configuration management written in Python
+level: high
+---
+title: Start-Up File Of A User's Shell Changed
+id: 9c8066cc-a961-5efc-85f0-0fcc72824d6c
+status: experimental
+description: A file that runs at every sign-in or new shell was changed.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1546.004
+logsource:
+  product: linux
+  category: file_access
+detection:
+  file:
+    TargetFilename|endswith:
+    - /.bashrc
+    - /.bash_profile
+    - /.bash_login
+    - /.bash_logout
+    - /.bash_aliases
+    - /.profile
+    - /.shrc
+    - /.zshrc
+    - /.zprofile
+    - /.zshenv
+    - /.zlogin
+    - /.kshrc
+    - /.xprofile
+    - /.xsessionrc
+    Action:
+    - create
+    - write
+    - append
+    - empty
+  condition: file
+falsepositives:
+- A user who sets up the shell
+- Creation of an account
+level: medium
+---
+title: SSH Key List Changed By A Shell Or Script
+id: 477399a2-5ab8-5ecf-a7a1-2958af65697e
+status: experimental
+description: The list of keys that may sign in was written by a shell command or a script.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1098.004
+logsource:
+  product: linux
+  category: file_access
+detection:
+  file:
+    TargetFilename|endswith:
+    - /.ssh/authorized_keys
+    - /.ssh/authorized_keys2
+    Action:
+    - create
+    - write
+    - append
+    - empty
+  tool:
+  - Image|endswith:
+    - /sh
+    - /bash
+    - /dash
+    - /zsh
+    - /ksh
+    - /busybox
+    - /tee
+    - /sed
+    - /cat
+    - /cp
+    - /mv
+    - /dd
+    - /ln
+    - /perl
+    - /awk
+    - /gawk
+    - /mawk
+  - Image|contains:
+    - /python
+    - /ruby
+  condition: file and tool
+falsepositives:
+- ssh-copy-id and set-up scripts
+level: medium
+---
+title: Security Log Emptied Or Deleted
+id: 5a73aa1f-be4f-5d0e-a314-5fe173a6ba0a
+status: experimental
+description: A log that records sign-ins or commands was emptied or deleted by a shell or file command. Log rotation uses other programs.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1685.006
+- attack.t1070
+logsource:
+  product: linux
+  category: file_access
+detection:
+  file:
+  - TargetFilename|startswith:
+    - /var/log/audit/
+  - TargetFilename:
+    - /var/log/wtmp
+    - /var/log/btmp
+    - /var/log/lastlog
+    - /var/log/faillog
+    - /var/log/tallylog
+    - /var/log/auth.log
+    - /var/log/secure
+    - /var/log/messages
+    - /var/log/syslog
+    - /var/log/cron
+    - /var/log/cron.log
+    - /var/log/sudo.log
+    - /var/log/maillog
+    - /var/log/mail.log
+    - /var/log/kern.log
+  action:
+    Action:
+    - empty
+    - delete
+  tool:
+  - Image|endswith:
+    - /sh
+    - /bash
+    - /dash
+    - /zsh
+    - /ksh
+    - /busybox
+    - /tee
+    - /sed
+    - /cat
+    - /cp
+    - /mv
+    - /dd
+    - /ln
+    - /perl
+    - /awk
+    - /gawk
+    - /mawk
+    - /rm
+    - /shred
+    - /truncate
+    - /unlink
+  - Image|contains:
+    - /python
+    - /ruby
+  condition: file and action and tool
+falsepositives:
+- An administrator who frees space by hand
+level: high
+---
+title: Sign-In Configuration Changed By A Shell Or Script
+id: 12d4a389-1c09-5567-b880-6d04fafbb0dd
+status: experimental
+description: A PAM file decides who may sign in. It was changed by a shell command or a script.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1556.003
+logsource:
+  product: linux
+  category: file_access
+detection:
+  file:
+    TargetFilename|startswith: /etc/pam.d/
+    Action:
+    - create
+    - write
+    - append
+    - empty
+  tool:
+  - Image|endswith:
+    - /sh
+    - /bash
+    - /dash
+    - /zsh
+    - /ksh
+    - /busybox
+    - /tee
+    - /sed
+    - /cat
+    - /cp
+    - /mv
+    - /dd
+    - /ln
+    - /perl
+    - /awk
+    - /gawk
+    - /mawk
+  - Image|contains:
+    - /python
+    - /ruby
+  condition: file and tool
+falsepositives:
+- Hardening scripts
+level: medium
+---
+title: Boot Script Changed By A Shell Or Script
+id: 780453a6-d878-57a0-a209-36aeff7fb122
+status: experimental
+description: A script that runs at every start of the computer was written by a shell command or a script.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1037.004
+logsource:
+  product: linux
+  category: file_access
+detection:
+  file:
+  - TargetFilename:
+    - /etc/rc.local
+    - /etc/rc.d/rc.local
+  - TargetFilename|startswith:
+    - /etc/init.d/
+    - /etc/rc.d/init.d/
+  action:
+    Action:
+    - create
+    - write
+    - append
+    - empty
+  tool:
+  - Image|endswith:
+    - /sh
+    - /bash
+    - /dash
+    - /zsh
+    - /ksh
+    - /busybox
+    - /tee
+    - /sed
+    - /cat
+    - /cp
+    - /mv
+    - /dd
+    - /ln
+    - /perl
+    - /awk
+    - /gawk
+    - /mawk
+  - Image|contains:
+    - /python
+    - /ruby
+  condition: file and action and tool
+falsepositives:
+- Installers of old programs
+level: medium
+---
+title: Service Of A User Created
+id: 016f8bd0-df12-510f-9c77-89715f0545a7
+status: experimental
+description: A systemd service or timer in a home folder runs without administrator rights at every sign-in.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1543.002
+- attack.t1053.006
+logsource:
+  product: linux
+  category: file_access
+detection:
+  file:
+    TargetFilename|contains:
+    - /.config/systemd/user/
+    - /.local/share/systemd/user/
+    TargetFilename|endswith:
+    - .service
+    - .timer
+    Action:
+    - create
+    - write
+    - append
+    - empty
+  condition: file
+falsepositives:
+- Desktop programs that sync files
+level: medium
+---
+title: Python Start-Up File Created
+id: f1f39e99-21b4-59b6-b3d8-e4267cdfcc9f
+status: experimental
+description: Python runs these files by itself at every start.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1546.018
+logsource:
+  product: linux
+  category: file_access
+detection:
+  file:
+    TargetFilename|endswith:
+    - .pth
+    - /sitecustomize.py
+    - /usercustomize.py
+    Action:
+    - create
+    - write
+    - append
+    - empty
+  package:
+  - Image|endswith:
+    - /dpkg
+    - /rpm
+    - /dnf
+    - /yum
+  - TargetFilename|contains:
+    - distutils-precedence
+    - __editable__
+    - /tmp/pip-
+  condition: file and not package
+falsepositives:
+- Python packages installed with pip
+level: medium
+---
+title: Password File Read By A Common Command
+id: 4bbfce20-c82b-5900-9552-7563aaa5af36
+status: experimental
+description: The file with password hashes was read by a general command instead of a sign-in program.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1003.008
+logsource:
+  product: linux
+  category: file_access
+detection:
+  file:
+    TargetFilename:
+    - /etc/shadow
+    - /etc/gshadow
+    - /etc/shadow-
+    Action: read
+  tool:
+  - Image|endswith:
+    - /sh
+    - /bash
+    - /dash
+    - /zsh
+    - /ksh
+    - /busybox
+    - /tee
+    - /sed
+    - /cat
+    - /cp
+    - /mv
+    - /dd
+    - /ln
+    - /perl
+    - /awk
+    - /gawk
+    - /mawk
+    - /less
+    - /more
+    - /head
+    - /tail
+    - /grep
+    - /base64
+    - /xxd
+    - /od
+    - /strings
+    - /tar
+    - /rsync
+    - /scp
+    - /curl
+    - /vim.basic
+    - /nano
+  - Image|contains:
+    - /python
+    - /ruby
+  condition: file and tool
+falsepositives:
+- Security scanners
+- Backups
+level: medium
+---
+title: Password File Named In A Command
+id: cb9d96fa-5819-5fb2-a51d-368271d5e486
+status: experimental
+description: A command reads or copies the file with password hashes.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1003.008
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  tool:
+    Image|endswith:
+    - /cat
+    - /tac
+    - /less
+    - /more
+    - /head
+    - /tail
+    - /cp
+    - /mv
+    - /tar
+    - /rsync
+    - /scp
+    - /base64
+    - /xxd
+    - /od
+    - /strings
+    - /awk
+    - /gawk
+    - /mawk
+    - /sed
+    - /cut
+    - /grep
+    - /dd
+    - /tee
+    - /curl
+    - /unshadow
+  file:
+    CommandLine|contains:
+    - /etc/shadow
+    - /etc/gshadow
+    - /etc/master.passwd
+    - /etc/security/passwd
+  condition: tool and file
+falsepositives:
+- Security scanners
+level: medium
+---
+title: Program In A Folder Made To Be Overlooked
+id: 9599bfba-a9dc-5177-b18e-2085de7914b8
+status: experimental
+description: A program runs from a folder named with only dots or spaces, or from a hidden folder in a place for temporary files.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1564.001
+- attack.t1036.005
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    Image|re|i: (/\.\.\.+/|/\.+ +/|/ +/|^/(tmp|var/tmp|dev/shm)/\.[^/]+/)
+  condition: selection
+falsepositives:
+- Installers that unpack into a hidden temporary folder
+level: high
+---
+title: Copy Of A Shell Made
+id: 69dd0a5a-dcf0-5efa-ab84-3ec4270a83f7
+status: experimental
+description: A shell was copied to another place. Attackers keep such a copy to hide it or to get rights back.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1036.003
+- attack.t1548.001
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  tool:
+    Image|endswith:
+    - /cp
+    - /install
+    - /mv
+  shell:
+    CommandLine|re|i: '[ ](/usr)?/bin/(ba|da|z|k|c|tc)?sh[ ]+[^ ]'
+  boot:
+    CommandLine|contains:
+    - initramfs
+    - dracut
+  condition: tool and shell and not boot
+falsepositives:
+- Building a container or a chroot
+level: medium
+---
+title: Shell Runs A File With The Ending Of A Picture Or Document
+id: f58655ba-21ce-5a10-88cb-20d61d444217
+status: experimental
+description: A script is hidden behind the ending of a picture, document or sound.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1036.008
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  shell:
+    Image|endswith:
+    - /sh
+    - /bash
+    - /dash
+    - /zsh
+    - /ksh
+    - /busybox
+    - /perl
+  file:
+    CommandLine|re|i: ^[^ ]+([ ]+-[a-z]+)*[ ]+[^ ]+\.(png|jpg|jpeg|gif|bmp|ico|svg|pdf|doc|docx|xls|xlsx|mp3|mp4|avi|css|woff|ttf)([ ]|$)
+  condition: shell and file
+falsepositives:
+- None known
+level: high
+---
+title: Timer Made On The Command Line Starts A Shell
+id: ccb1db80-b0d3-51ee-bb12-959d97966c5b
+status: experimental
+description: systemd-run plans a command without leaving a unit file on the disk. Here it starts a shell or something in a temporary folder.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1053.006
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  tool:
+    Image|endswith: /systemd-run
+    CommandLine|contains: --on-
+  what:
+    CommandLine|re|i: ((/|[ ])(ba|da|z|k)?sh([ ]|$)|/tmp/|/dev/shm/|curl[ ]|wget[ ]|python|perl[ ])
+  condition: tool and what
+falsepositives:
+- Administration scripts
+level: high
+---
+title: Audit Log Switched Off
+id: 6b34277e-2d83-5964-9855-34b27c6e6f2f
+status: experimental
+description: The kernel stopped recording commands.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1685.004
+logsource:
+  product: linux
+  service: auditd
+detection:
+  selection:
+    type: CONFIG_CHANGE
+    audit_enabled: '0'
+  condition: selection
+falsepositives:
+- Planned work on the audit rules
+level: high
+---
+title: Command That Switches The Audit Log Off
+id: cb6fdaec-e7d0-5914-9baf-dd568d152976
+status: experimental
+description: auditctl was told to stop recording.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1685.004
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    Image|endswith: /auditctl
+    CommandLine|re|i: '[ ]-e[ ]*0([ ]|$)'
+  condition: selection
+falsepositives:
+- Planned work on the audit rules
+level: high
+---
+title: Security Or Logging Program Killed
+id: 12f6c84f-33ea-58e6-8858-2dc82d4d9a72
+status: experimental
+description: A program that protects or records was ended with a kill command.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1685
+- attack.t1489
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  tool:
+    Image|endswith:
+    - /pkill
+    - /killall
+  name:
+    CommandLine|re|i: (auditd|syslog|journald|falcon|mdatp|wdavdaemon|wazuh|ossec|clamd|freshclam|fail2ban|crowdsec|osquery|sysmon|sentinel|elastic-|filebeat|auditbeat|aide|rkhunter|cbagent|cbdaemon|xagt|ds_agent)
+  gentle:
+    CommandLine|re|i: -(s[ ]*)?(sig)?(hup|usr1|usr2|1|0)([ ]|$)
+  condition: tool and name and not gentle
+falsepositives:
+- Updates of the security program
+level: high
+---
+title: System Account With A Shell Created
+id: 0707ace7-0bf0-5f11-b8ec-cf68fa01c62d
+status: experimental
+description: An account was made as a system account or without a home folder, but it can sign in with a shell.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1136.001
+- attack.t1564.002
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  tool:
+    Image|endswith:
+    - /useradd
+    - /adduser
+  quiet:
+    CommandLine|re: '[ ](-[a-zA-Z]*[rM][a-zA-Z]*|--system|--no-create-home)([ ]|$)'
+  shell:
+    CommandLine|re|i: '[ ](-[a-z]*s|--shell)[ =]+[^ ]*/(ba|da|z|k)?sh([ ]|$)'
+  condition: tool and quiet and shell
+falsepositives:
+- Database and build accounts
+level: medium
+---
+title: Second Account With Administrator Number Zero
+id: 36c80cb5-a19a-5f7d-b31e-d15693514f68
+status: experimental
+description: An account was given the user number 0, which is the number of root.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1136.001
+- attack.t1098
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  tool:
+    Image|endswith:
+    - /useradd
+    - /adduser
+    - /usermod
+  zero:
+    CommandLine|re: '[ ](-[a-zA-Z]*u|--uid)[ =]*0([ ]|$)'
+  condition: tool and zero
+falsepositives:
+- None known
+level: high
+---
+title: Files Packed Or Encrypted With A Password On The Command Line
+id: 92b2e7e4-7d39-50b7-9f4b-8f673e50515e
+status: experimental
+description: A password in the command that packs or encrypts files is typical for stolen data and for ransom scripts.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1560.001
+- attack.t1486
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  zip:
+    Image|endswith:
+    - /zip
+    - /7z
+    - /7za
+    - /7zr
+    - /7zz
+    - /rar
+    CommandLine|re: '[ ](-P|--password|-e|-hp|-p)[^ ]*([ ]|$)'
+  openssl:
+    Image|endswith: /openssl
+    CommandLine|re: '[ ]enc[ ].*[ ](-pass(in|out)?[ ]+pass:|-k[ ])'
+  gpg:
+    Image|endswith:
+    - /gpg
+    - /gpg2
+    CommandLine|re: --passphrase(-fd)?[ =]
+  condition: 1 of them
+falsepositives:
+- Backup scripts with a weak set-up
+level: medium
+---
+title: Folder Of A Program Covered In Proc
+id: 671171a4-1030-5f1e-8d32-d84819ed45f5
+status: experimental
+description: A mount on top of /proc/NUMBER hides a running program from ps and top.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1564
+- attack.t1014
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    Image|endswith: /mount
+    CommandLine|re: '[ ]/proc/[0-9]+/?([ ]|$)'
+  condition: selection
+falsepositives:
+- None known
+level: high
+---
+title: Memory Of A Running Program Changed From Outside
+id: b58e5af8-a54f-57b0-b7b2-802c727144ae
+status: experimental
+description: One program wrote into the memory of another. Debuggers do this, and so does code injection.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1055.008
+logsource:
+  product: linux
+  service: auditd
+detection:
+  selection:
+    type: SYSCALL
+    arch: c000003e
+    syscall: '101'
+    a0:
+    - '4'
+    - '5'
+  debugger:
+    exe|endswith:
+    - /gdb
+    - /lldb
+    - /lldb-server
+    - /dlv
+    - /rr
+  condition: selection and not debugger
+falsepositives:
+- Debuggers and profilers of developers
+level: high
+---
+title: Network Card Set To Read All Traffic
+id: c1621458-4d5e-5478-9d1c-ca4c9005fea0
+status: experimental
+description: A network card was switched to a mode that reads the traffic of others.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1040
+logsource:
+  product: linux
+  service: auditd
+detection:
+  selection:
+    type: ANOM_PROMISCUOUS
+    prom: '256'
+  virtual:
+    dev|startswith:
+    - veth
+    - docker
+    - br-
+    - vnet
+    - tap
+    - cali
+    - cni
+  condition: selection and not virtual
+falsepositives:
+- Network analysis by an administrator
+- Virtual machines on a network bridge
+level: medium
+---
+title: Search For Keys And Password Stores
+id: afb27135-17b6-5b3d-97aa-0c54e1f459ec
+status: experimental
+description: A search over the disk for private keys, password safes or stored sign-ins.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1552.001
+- attack.t1552.004
+- attack.t1555.005
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  tool:
+    Image|endswith:
+    - /find
+    - /locate
+    - /plocate
+    - /fd
+    - /grep
+    - /rg
+  what:
+    CommandLine|contains:
+    - id_rsa
+    - id_dsa
+    - id_ecdsa
+    - id_ed25519
+    - known_hosts
+    - authorized_keys
+    - .kdbx
+    - .ppk
+    - .ovpn
+    - .aws/credentials
+    - .git-credentials
+    - .pgpass
+    - .netrc
+    - wp-config.php
+    - BEGIN RSA
+    - BEGIN OPENSSH
+  condition: tool and what
+falsepositives:
+- Audits of an administrator
+level: medium
+---
+title: One-Line Script Reads Account Or Key Files
+id: 2bf2577b-a7ef-5d60-b8c7-4112f13dedc6
+status: experimental
+description: A program typed into the command line works on the account list, password hashes or keys.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1059.006
+- attack.t1003.008
+- attack.t1560.002
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  tool:
+  - Image|contains:
+    - /python
+    - /ruby
+  - Image|endswith:
+    - /perl
+    - /php
+    - /node
+  line:
+    CommandLine|re: '[ ]-[a-zA-Z]*(c|e|r)[ ]'
+  file:
+    CommandLine|contains:
+    - /etc/passwd
+    - /etc/shadow
+    - /.ssh/
+    - /.aws/
+    - /.kube/config
+  condition: tool and line and file
+falsepositives:
+- Administration scripts
+level: medium
+---
+title: Files Of Another Computer Packed Over SSH
+id: 7d70816f-fbe5-5b9d-b662-87e6493ba0ee
+status: experimental
+description: A remote command packs files and sends them back in one stream, so no archive stays on the disk.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1048
+- attack.t1560.001
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    Image|endswith: /ssh
+    CommandLine|re: '(tar[ ]+-?[a-zA-Z]*c[a-zA-Z]*f?[ ]+-([ ]|$)|(gzip|zstd|xz)[ ]+-[a-z]*c)'
+  condition: selection
+falsepositives:
+- Backups over SSH
+level: medium
+---
+title: Program With Administrator Bit In A User Folder
+id: 0d83a59d-fbf0-5659-8d52-9e1a320bc6fd
+status: experimental
+description: The setuid bit lets everyone run a file with the rights of its owner. Here it is set on a file in a home or temporary folder.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1548.001
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    Image|endswith: /chmod
+    CommandLine|re: '[ ](u?g?\+[rwx]*s|[0-7]?[4-7][0-7][0-7][0-7])[ ].*(/tmp/|/dev/shm/|/home/|/root/|/var/www/)'
+  condition: selection
+falsepositives:
+- None known
+level: high
+---
+title: Download From A Bare Internet Address
+id: f3b0aaf9-3d85-52e5-aa6e-91aba716cf31
+status: experimental
+description: A file was fetched from an address without a name. Attackers often use such servers.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1105
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    Image|endswith:
+    - /curl
+    - /wget
+    CommandLine|re|i: (https?|ftp)://[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+
+  inside:
+    CommandLine|re|i: (https?|ftp)://(10\.|127\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|169\.254\.)
+  condition: selection and not inside
+falsepositives:
+- Own servers without a name
+level: medium
+---
+title: Sign-In Data Of The Cloud Machine Requested
+id: 75fc6cfe-1e54-5fe9-a65a-e7470d1d84ac
+status: experimental
+description: The internal address that hands out cloud keys was asked by a common command.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1552.005
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    Image|endswith:
+    - /curl
+    - /wget
+    CommandLine|contains:
+    - 169.254.169.254
+    - metadata.google.internal
+  condition: selection
+falsepositives:
+- Set-up scripts of cloud machines
+level: medium
+---
+title: Container Gets The Whole Disk Of The Host
+id: bbf25c6d-77c0-58b1-85f3-5079933df530
+status: experimental
+description: A container was started with the root folder of the host inside. It can change every file of the host.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1611
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    Image|endswith:
+    - /docker
+    - /podman
+    - /nerdctl
+    CommandLine|re: '[ ](-v|--volume)[ =]+/:/'
+  condition: selection
+falsepositives:
+- Monitoring agents
+level: high
+---
+title: Shell Entered The Host From A Container
+id: 21aa583a-b0ad-5fd1-b499-870841304878
+status: experimental
+description: nsenter joined the first process of the host.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1611
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    Image|endswith: /nsenter
+    CommandLine|re: '[ ](-t|--target)[ =]*1([ ]|$)'
+  condition: selection
+falsepositives:
+- Work of a container administrator
+level: medium
+---
+title: Library Loaded From A User Folder Into A Program
+id: fb56fb9e-b531-59a7-8603-5ecc36ce79ee
+status: experimental
+description: LD_PRELOAD puts a library into every program that is started. Here the library is in a home or temporary folder.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1574.006
+logsource:
+  product: linux
+  service: any
+detection:
+  keywords:
+    '|re': 'LD_PRELOAD=["'']?/(tmp|var/tmp|dev/shm|home|root)/'
+  condition: keywords
+falsepositives:
+- Development and tests
+level: high
+---
+title: Program Runs From Memory Only
+id: 0fee4a66-eb4e-59de-8fa7-9d88b63384e8
+status: experimental
+description: The program has no file on the disk. It was put into memory and started there.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1620
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    Image|startswith: '/memfd:'
+  container:
+    Image|contains: runc_cloned
+  condition: selection and not container
+falsepositives:
+- Some container programs
+level: high
+---
+title: Loop That Tries Every Address Of A Network
+id: 8647212f-bae5-5a7e-aaab-bef701d96064
+status: experimental
+description: A command in a loop goes through the addresses of a network to find other computers.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1018
+- attack.t1046
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (ping|arping|nc|ncat|curl|ssh)[ ].*[0-9]+\.[0-9]+\.([0-9]+\.)?\$
+  condition: selection
+falsepositives:
+- An administrator who looks for a free address
+level: medium
+---
+title: Shell History Switched Off
+id: c26a742f-d7cb-587e-a791-f67604a62c3c
+status: experimental
+description: The shell was told not to keep the commands.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1070.003
+logsource:
+  product: linux
+  service: any
+detection:
+  keywords:
+    '|re':
+    - 'set \+o history'
+    - 'unset +HISTFILE'
+    - 'HISTFILE=["'']?(/dev/null|["'']|$|[ ;])'
+    - 'HIST(FILE)?SIZE=["'']?0([^0-9]|$)'
+    - 'shopt -ou history'
+  condition: keywords
+falsepositives:
+- A user who protects a password typed by mistake
+level: high
+---
+title: Command Recorder Placed In The Shell
+id: 72b00598-5268-552d-82d5-16244a00b01a
+status: experimental
+description: A trap on DEBUG runs a command before every command of the user. It can record passwords typed into commands.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1546.005
+- attack.t1056
+logsource:
+  product: linux
+  service: any
+detection:
+  keywords:
+    '|re': 'trap +[^ ].* +DEBUG'
+  condition: keywords
+falsepositives:
+- Prompt programs
+level: medium
+---
+title: System Protection Of Memory Addresses Switched Off
+id: 5bf1dff3-9ada-5634-948a-c67e51a69536
+status: experimental
+description: Random memory addresses make attacks harder. They were switched off.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1685
+logsource:
+  product: linux
+  category: file_access
+detection:
+  file:
+    TargetFilename: /proc/sys/kernel/randomize_va_space
+    Action:
+    - empty
+    - write
+    - append
+  condition: file
+falsepositives:
+- Debugging on a test computer
+level: high
+---
+title: Cron Table Written Without The Crontab Program
+id: 2a390d4e-bafe-5114-9703-287ca00ecb45
+status: experimental
+description: The planned tasks of a user were written straight into the folder of cron. People use the crontab program for that.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1053.003
+logsource:
+  product: linux
+  category: file_access
+detection:
+  file:
+    TargetFilename|startswith: /var/spool/cron/
+    Action:
+    - create
+    - write
+    - append
+    - empty
+  own:
+    Image|endswith:
+    - /crontab
+    - /cron
+    - /crond
+    - /atd
+    - /at
+    - /dpkg
+    - /rpm
+  condition: file and not own
+falsepositives:
+- Restoring a backup
+level: high
+---
+title: Service File Written By A Shell Or Script
+id: 3be4e4e6-5fd0-504c-b51c-e1f304c68f5f
+status: experimental
+description: A file that starts a program with the computer was written by a shell command or a script and not by a package.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1543.002
+logsource:
+  product: linux
+  category: file_access
+detection:
+  file:
+    TargetFilename|startswith:
+    - /etc/systemd/system/
+    - /lib/systemd/system/
+    - /usr/lib/systemd/system/
+    - /run/systemd/system/
+    TargetFilename|endswith:
+    - .service
+    - .timer
+    - .socket
+    - .path
+    Action:
+    - create
+    - write
+    - append
+    - empty
+  tool:
+  - Image|endswith:
+    - /sh
+    - /bash
+    - /dash
+    - /zsh
+    - /ksh
+    - /busybox
+    - /tee
+    - /sed
+    - /cat
+    - /cp
+    - /mv
+    - /dd
+    - /ln
+    - /perl
+    - /awk
+    - /gawk
+    - /mawk
+  - Image|contains:
+    - /python
+    - /ruby
+  condition: file and tool
+falsepositives:
+- An administrator who sets up an own service
+level: medium
+---
+title: Mailbox Emptied Or Deleted
+id: ff7308c3-ea86-5744-9ab0-440eafcff4d9
+status: experimental
+description: A mailbox of the system was emptied or deleted by a shell or file command. It can hold messages of planned tasks and warnings.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1070.008
+logsource:
+  product: linux
+  category: file_access
+detection:
+  file:
+    TargetFilename|startswith:
+    - /var/mail/
+    - /var/spool/mail/
+    Action:
+    - empty
+    - delete
+  tool:
+  - Image|endswith:
+    - /sh
+    - /bash
+    - /dash
+    - /zsh
+    - /ksh
+    - /busybox
+    - /tee
+    - /sed
+    - /cat
+    - /cp
+    - /mv
+    - /dd
+    - /ln
+    - /perl
+    - /awk
+    - /gawk
+    - /mawk
+    - /rm
+    - /shred
+    - /truncate
+  - Image|contains:
+    - /python
+    - /ruby
+  condition: file and tool
+falsepositives:
+- An administrator who frees space by hand
+level: medium
+---
+title: Trusted Root Certificate Added
+id: e76657ed-cb3a-53ab-a051-b44057fe368e
+status: experimental
+description: The list of certificate authorities this computer trusts was changed by hand. A false one lets others read encrypted traffic.
+author: Hawk project
+date: '2026-12-31'
+tags:
+- attack.t1553.004
+logsource:
+  product: linux
+  category: file_access
+detection:
+  file:
+    TargetFilename|startswith:
+    - /usr/local/share/ca-certificates/
+    - /etc/pki/ca-trust/source/anchors/
+    - /etc/ca-certificates/trust-source/anchors/
+    Action:
+    - create
+    - write
+    - append
+    - empty
+  condition: file
+falsepositives:
+- Certificate of the own company
+level: medium

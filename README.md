@@ -18,7 +18,7 @@ connection is required.
 | Stage | What happens |
 |---|---|
 | 1. Collect | Evidence is taken in order of volatility, following NIST SP 800-86 and RFC 3227: connections, memory, running programs, temporary folders, then logs, accounts and files |
-| 2. Analyse | Logs, shell histories and processes are checked against 236 Sigma rules, and findings are linked and mapped to MITRE ATT&CK. You approve what counts |
+| 2. Analyse | Logs, shell histories and processes are checked against 277 Sigma rules, and findings are linked and mapped to MITRE ATT&CK. You approve what counts |
 | 3. Report | A collection report, an analysis report, a timeline and a list of indicators. Results are hashed with SHA-256. `./hawk.sh case` and `./hawk.sh report` turn several machines and logs into [one story](docs/guide.md#one-case-from-many-machines-and-logs), as a final report and a report for the team |
 
 ## Requirements
