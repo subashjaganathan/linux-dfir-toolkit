@@ -38,7 +38,7 @@ Collectors, detections, output layout and troubleshooting. Start with the [READM
 | 12 | AI detection | LLM processes/models, AI-assisted attacks, prompt injection |
 | 18 | Browser | History, downloads, extensions and credential stores (Chromium family, Firefox) |
 | 20 | Attack patterns | Joins commands from histories, sudo, audit log and processes: password theft, movement, data theft, ransomware preparation, mass encryption |
-| 22 | Community log rules | 349 rules ([Sigma](https://github.com/SigmaHQ/sigma), Splunk security content, and 41 written for this project) on audit log, sign-in and system logs, shell histories and running processes |
+| 22 | Community log rules | 384 rules ([Sigma](https://github.com/SigmaHQ/sigma), Splunk security content, and 76 written for this project) on audit log, sign-in and system logs, shell histories and running processes |
 | 25 | Deleted files | ext2/3/4: deleted files found in the journal, content recovered while the space is free. Needs Python 3 and root |
 | 24 | Original files | One archive with the files behind the findings: units, cron, settings, histories, trash, temporary and web folders, package data. Password hashes and private keys are left out and listed |
 | 28 | Path list | Every path of your list by priority, one result for each, SHA-256 and all times; files with passwords only listed or encrypted |

@@ -2554,3 +2554,1653 @@ detection:
 falsepositives:
 - Administrators who set up computers with PowerShell from far away
 level: high
+---
+title: Disk Overwritten With Zeros Or Random Data
+id: b981957e-8a92-5247-b3c1-b6b57778ccdb
+status: experimental
+description: A whole disk or its start was overwritten. Afterwards the computer does not start and the data is gone.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1561.001
+- attack.t1561.002
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re:
+    - dd .*if=/dev/(zero|urandom|random|full).*of=/dev/(sd[a-z]|nvme[0-9]n[0-9]|vd[a-z]|xvd[a-z]|hd[a-z]|mmcblk[0-9])
+    - dd .*of=/dev/(sd[a-z]|nvme[0-9]n[0-9]|vd[a-z]|xvd[a-z]|hd[a-z]|mmcblk[0-9]).*if=/dev/(zero|urandom|random|full)
+    - (shred|scrub|wipe|badblocks -w) .*/dev/(sd[a-z]|nvme[0-9]n[0-9]|vd[a-z]|xvd[a-z]|hd[a-z]|mmcblk[0-9])
+  condition: selection
+falsepositives:
+- A disk that is prepared for disposal
+level: critical
+---
+title: Partition Table Or File System Of A Disk Removed
+id: 9ed25dcb-0413-5890-97c4-610b1cd3e88f
+status: experimental
+description: A command removes the partition table, the signatures of the file systems or all blocks of a disk.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1561.002
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re: (wipefs .*(-a|--all)|blkdiscard|sgdisk .*(-Z|--zap-all)|sfdisk .*--delete|mkfs(\.[a-z0-9]+)? .*) ?.*/dev/(sd[a-z]|nvme[0-9]n[0-9]|vd[a-z]|xvd[a-z]|hd[a-z]|mmcblk[0-9])
+  condition: selection
+falsepositives:
+- A new disk that is set up
+level: high
+---
+title: Disk Cleaned Or Formatted From The Command Line
+id: 36f0879b-f632-555a-bf30-48d89a59058b
+status: experimental
+description: Diskpart with a script, or a format without a question, can erase a whole disk.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1561.002
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  dp:
+    Image|endswith: \diskpart.exe
+    CommandLine|contains:
+    - '/s '
+    - '-s '
+  fm:
+    Image|endswith: \format.com
+    CommandLine|contains: /y
+  ps:
+    CommandLine|contains:
+    - Clear-Disk
+    - Initialize-Disk
+    - Format-Volume
+  condition: 1 of them
+falsepositives:
+- Setup of new disks
+level: medium
+---
+title: Firmware Written From The System
+id: 29ba26c1-837a-58e2-a586-ebde6ae2ab98
+status: experimental
+description: A tool that writes the firmware of the main board was used. A wrong or changed firmware stays after a new installation.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1495
+- attack.t1542.001
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  fl:
+    CommandLine|re: (flashrom .*(-w|--write|-E|--erase)|flash_eraseall|flash_erase |flashcp |nandwrite |of=/dev/mtd|fwupdtool install-blob|afulnx)
+  wn:
+    CommandLine|re|i: (afuwin|fptw64|fpt\.exe .*-f |h2offt|flashrom.* -w)
+  condition: 1 of them
+falsepositives:
+- A firmware update of the maker
+level: high
+---
+title: Firmware Written From The System - Linux
+id: a322517e-9df4-5a20-91b5-c8bb2c16545e
+status: experimental
+description: A tool that writes the firmware of the main board was used. A wrong or changed firmware stays after a new installation.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1495
+- attack.t1542.001
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  fl:
+    CommandLine|re: (flashrom .*(-w|--write|-E|--erase)|flash_eraseall|flash_erase |flashcp |nandwrite |of=/dev/mtd|fwupdtool install-blob|afulnx)
+  wn:
+    CommandLine|re|i: (afuwin|fptw64|fpt\.exe .*-f |h2offt|flashrom.* -w)
+  condition: 1 of them
+falsepositives:
+- A firmware update of the maker
+level: high
+---
+title: Safe Mode Switched On For The Next Start
+id: 8ad20bfe-5b35-5e99-9340-e6931c59bf1c
+status: experimental
+description: In safe mode most protection programs do not run. Ransomware uses this.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1688
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  bcd:
+    CommandLine|contains|all:
+    - bcdedit
+    - safeboot
+  not_off:
+    CommandLine|contains: deletevalue
+  reg:
+    CommandLine|contains|all:
+    - \Control\SafeBoot\
+    - add
+  condition: (bcd and not not_off) or reg
+falsepositives:
+- Repair of a computer
+level: high
+---
+title: Driver Known For Switching Off Protection
+id: 92c488c7-98a3-5cac-a703-d65ce2211d7b
+status: experimental
+description: A signed driver with a known weakness was loaded. Attackers bring such drivers along to stop protection programs.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1687
+- attack.t1068
+logsource:
+  product: windows
+  category: driver_load
+detection:
+  selection:
+    ImageLoaded|endswith:
+    - \RTCore64.sys
+    - \RTCore32.sys
+    - \dbutil_2_3.sys
+    - \DBUtilDrv2.sys
+    - \gdrv.sys
+    - \truesight.sys
+    - \zamguard64.sys
+    - \zam64.sys
+    - \viragt64.sys
+    - \mhyprot2.sys
+    - \mhyprot3.sys
+    - \rwdrv.sys
+    - \hlpdrv.sys
+    - \iqvw64e.sys
+    - \aswArPot.sys
+    - \kprocesshacker.sys
+    - \BdApiUtil64.sys
+    - \wsftprm.sys
+    - \echo_driver.sys
+    - \NSecKrnl.sys
+  condition: selection
+falsepositives:
+- Overclocking and hardware tools of the maker
+level: high
+---
+title: Files Sent Over Bluetooth
+id: a1bbda72-5f1e-5116-9c10-b7dc740daeb1
+status: experimental
+description: A program that sends files over Bluetooth was started.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1011.001
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (bluetooth-sendto|obexftp .*(-p|--put)|obexput|ussp-push|fsquirt(\.exe)?"? +-send|btobex)
+  condition: selection
+falsepositives:
+- A user who sends a picture to a phone
+level: medium
+---
+title: Files Sent Over Bluetooth - Linux
+id: ac2ea499-06c7-553e-9ab9-70f0f8ab8488
+status: experimental
+description: A program that sends files over Bluetooth was started.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1011.001
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (bluetooth-sendto|obexftp .*(-p|--put)|obexput|ussp-push|fsquirt(\.exe)?"? +-send|btobex)
+  condition: selection
+falsepositives:
+- A user who sends a picture to a phone
+level: medium
+---
+title: Upload Planned As A Repeated Task
+id: 280abdda-4f85-5c6c-acb9-437e9a9228b3
+status: experimental
+description: A planned task sends files to another computer.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1029
+- attack.t1053
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  plan:
+    CommandLine|re|i: (crontab|/etc/cron|/var/spool/cron|systemd-run .*--on-|schtasks.* /create|Register-ScheduledTask)
+  send:
+    CommandLine|re|i: (curl .*(-T |--upload-file|-F |--data-binary)|rclone (copy|sync|move)|scp |sftp |rsync .*:|lftp|azcopy|aws s3 (cp|sync)|bitsadmin.*/upload|UploadFile|-Method (Put|Post))
+  condition: plan and send
+falsepositives:
+- A backup to another server
+level: medium
+---
+title: Upload Planned As A Repeated Task - Linux
+id: baf6ef4f-5d25-56ff-bfe1-48dbcfd0bda8
+status: experimental
+description: A planned task sends files to another computer.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1029
+- attack.t1053
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  plan:
+    CommandLine|re|i: (crontab|/etc/cron|/var/spool/cron|systemd-run .*--on-|schtasks.* /create|Register-ScheduledTask)
+  send:
+    CommandLine|re|i: (curl .*(-T |--upload-file|-F |--data-binary)|rclone (copy|sync|move)|scp |sftp |rsync .*:|lftp|azcopy|aws s3 (cp|sync)|bitsadmin.*/upload|UploadFile|-Method (Put|Post))
+  condition: plan and send
+falsepositives:
+- A backup to another server
+level: medium
+---
+title: Files Copied To A Cloud Storage Account
+id: 1fbd85c2-bbae-5f62-b05e-9d4ef5612e2c
+status: experimental
+description: Files were uploaded with the tool of a cloud provider.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1537
+- attack.t1567.002
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - aws .*s3 (cp|sync|mv) [^s].* s3://
+    - (gsutil .*(cp|rsync|mv)|gcloud storage (cp|rsync)) [^g].* gs://
+    - az storage (blob|fs|file) (upload|upload-batch|directory upload)
+    - azcopy(\.exe)?"? (copy|sync|cp) .*blob\.core
+  condition: selection
+falsepositives:
+- Backups and software deliveries
+level: medium
+---
+title: Files Copied To A Cloud Storage Account - Linux
+id: 81396b6a-fa0d-55c4-a13e-8421ecb48a3e
+status: experimental
+description: Files were uploaded with the tool of a cloud provider.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1537
+- attack.t1567.002
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - aws .*s3 (cp|sync|mv) [^s].* s3://
+    - (gsutil .*(cp|rsync|mv)|gcloud storage (cp|rsync)) [^g].* gs://
+    - az storage (blob|fs|file) (upload|upload-batch|directory upload)
+    - azcopy(\.exe)?"? (copy|sync|cp) .*blob\.core
+  condition: selection
+falsepositives:
+- Backups and software deliveries
+level: medium
+---
+title: Cloud Snapshot Or Image Shared With Another Account
+id: 2bcb83ae-2565-5068-bec7-d31192818ef4
+status: experimental
+description: A copy of a cloud disk was opened to another account or to everybody.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1537
+- attack.t1578.001
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: aws .*(modify-snapshot-attribute|modify-image-attribute|modify-db-snapshot-attribute) .*(add|all|user-ids|values-to-add)
+  condition: selection
+falsepositives:
+- Accounts of the same company
+level: high
+---
+title: Cloud Snapshot Or Image Shared With Another Account - Linux
+id: aff4a70b-4d39-5a42-adf3-9a79d4162f2a
+status: experimental
+description: A copy of a cloud disk was opened to another account or to everybody.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1537
+- attack.t1578.001
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: aws .*(modify-snapshot-attribute|modify-image-attribute|modify-db-snapshot-attribute) .*(add|all|user-ids|values-to-add)
+  condition: selection
+falsepositives:
+- Accounts of the same company
+level: high
+---
+title: Files Collected From A Removable Drive
+id: 1aee5311-f1d6-5a89-8d20-378ffec66e7a
+status: experimental
+description: Files of a USB drive were packed or copied into a folder for temporary files, or the removable drives were listed.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1025
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re:
+    - (cp|rsync|tar|zip|7z) .*/(run/)?media/.* ?/(tmp|var/tmp|dev/shm)/
+    - (tar|zip|7z) .*/(tmp|var/tmp|dev/shm)/.* /(run/)?media/
+  condition: selection
+falsepositives:
+- A user who sorts files
+level: medium
+---
+title: Removable Drives Searched
+id: 8d6e6457-290f-56f6-92f6-4ba481085fff
+status: experimental
+description: A command looks for USB drives to read their files.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1025
+- attack.t1120
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - drivetype ?(=|-eq) ?.?2
+    - (Win32_LogicalDisk|Get-Volume|DriveInfo).*Removable
+  condition: selection
+falsepositives:
+- Inventory programs
+level: medium
+---
+title: Start File Written To Another Drive
+id: a91c4fbf-00cf-50b9-b10a-df9049a8c90a
+status: experimental
+description: A file autorun.inf was written to a drive that is not the system drive. Malware spreads like this over USB drives.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1092
+- attack.t1091
+logsource:
+  product: windows
+  category: file_event
+detection:
+  selection:
+    TargetFilename|re|i: ^[D-Z]:\\autorun\.inf$
+  condition: selection
+falsepositives:
+- Installation media that somebody makes
+level: medium
+---
+title: Program Or Shortcut Written To A Shared Folder
+id: 01446743-8803-57ee-80c4-3862ddca75c6
+status: experimental
+description: Somebody put a program or a shortcut into a shared folder where others may open it.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1080
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 5145
+    RelativeTargetName|endswith:
+    - .lnk
+    - .scr
+    - .hta
+    - .url
+    - .exe
+    - .js
+    - .vbs
+    - .scf
+    - .library-ms
+    AccessList|contains: '%%4417'
+  own:
+    ShareName|endswith:
+    - \ADMIN$
+    - \C$
+    - \IPC$
+    - \SYSVOL
+    - \NETLOGON
+    - \print$
+  condition: selection and not own
+falsepositives:
+- Software that users share
+level: low
+---
+title: Secrets Of The Second Sign-in Factor Read
+id: ebddf56f-67e5-5df4-8caa-3d9e80f6e62e
+status: experimental
+description: A command names a file that holds the secret of one-time codes. Who has it can make valid codes.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1111
+- attack.t1552.001
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - (cat|less|more|head|tail|cp|scp|tar|base64|type|copy|grep|curl) .*(\.google_authenticator|users\.oath|winauth\.xml|\.totp|authy.*\.(json|db))
+    - otpauth://
+  condition: selection
+falsepositives:
+- A person who sets up the codes
+level: high
+---
+title: Secrets Of The Second Sign-in Factor Read - Linux
+id: 25427d1d-c39b-579a-ad69-7ab107384a94
+status: experimental
+description: A command names a file that holds the secret of one-time codes. Who has it can make valid codes.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1111
+- attack.t1552.001
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - (cat|less|more|head|tail|cp|scp|tar|base64|type|copy|grep|curl) .*(\.google_authenticator|users\.oath|winauth\.xml|\.totp|authy.*\.(json|db))
+    - otpauth://
+  condition: selection
+falsepositives:
+- A person who sets up the codes
+level: high
+---
+title: Forged Sign-in Token For A Web Service
+id: 3160c80a-7f0f-5de2-987e-b96ae7b09a32
+status: experimental
+description: A tool that makes its own sign-in tokens or cookies for web services was used.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1606.001
+- attack.t1606.002
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (AADInt(SAMLToken|ADFSSigningCertificate|Office365Portal)|ADFSDump|ADFSpoof|shimit|flask-unsign|WhiskeySAML)
+  condition: selection
+falsepositives:
+- A security test
+level: high
+---
+title: Forged Sign-in Token For A Web Service - Linux
+id: 8ac5be7d-474d-5d23-809b-09ebd5116b88
+status: experimental
+description: A tool that makes its own sign-in tokens or cookies for web services was used.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1606.001
+- attack.t1606.002
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (AADInt(SAMLToken|ADFSSigningCertificate|Office365Portal)|ADFSDump|ADFSpoof|shimit|flask-unsign|WhiskeySAML)
+  condition: selection
+falsepositives:
+- A security test
+level: high
+---
+title: Command Sent To A Cloud Computer Through Its Provider
+id: 8bf2e0e1-1942-579f-9263-9dee65955f57
+status: experimental
+description: The provider runs a command on a virtual computer without a sign-in on it.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1651
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - aws .*ssm (send-command|start-session)
+    - az .*vm(ss)? run-command
+    - gcloud .*compute ssh .*--command
+  condition: selection
+falsepositives:
+- Automated administration
+level: medium
+---
+title: Command Sent To A Cloud Computer Through Its Provider - Linux
+id: b494cc0b-78fa-5abf-8461-730e1a7c47c5
+status: experimental
+description: The provider runs a command on a virtual computer without a sign-in on it.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1651
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - aws .*ssm (send-command|start-session)
+    - az .*vm(ss)? run-command
+    - gcloud .*compute ssh .*--command
+  condition: selection
+falsepositives:
+- Automated administration
+level: medium
+---
+title: Shell Started By The Agent Of A Cloud Provider
+id: 92b48891-5898-54f6-91ba-266b7876f247
+status: experimental
+description: A command arrived through the management agent of the cloud provider.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1651
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    ParentImage|endswith:
+    - \ssm-document-worker.exe
+    - \RunCommandExtension.exe
+    - /ssm-document-worker
+    - /run-command-handler
+    - /google_guest_agent
+    Image|endswith:
+    - \cmd.exe
+    - \powershell.exe
+    - /sh
+    - /bash
+    - /dash
+    - /python3
+  condition: selection
+falsepositives:
+- Automated administration
+level: low
+---
+title: Shell Started By The Agent Of A Cloud Provider - Linux
+id: bf9caf91-7ae6-59e9-99f5-b3210b700614
+status: experimental
+description: A command arrived through the management agent of the cloud provider.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1651
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    ParentImage|endswith:
+    - \ssm-document-worker.exe
+    - \RunCommandExtension.exe
+    - /ssm-document-worker
+    - /run-command-handler
+    - /google_guest_agent
+    Image|endswith:
+    - \cmd.exe
+    - \powershell.exe
+    - /sh
+    - /bash
+    - /dash
+    - /python3
+  condition: selection
+falsepositives:
+- Automated administration
+level: low
+---
+title: Command Run On A Virtual Machine Through VMware Tools
+id: 21bed986-c267-52a2-a634-56082d2c7609
+status: experimental
+description: VMware Tools started a shell. Who controls the host can run commands in the machine like this.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1675
+- attack.t1059
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    ParentImage|endswith:
+    - \vmtoolsd.exe
+    - /vmtoolsd
+    Image|endswith:
+    - \cmd.exe
+    - \powershell.exe
+    - \cscript.exe
+    - /sh
+    - /bash
+    - /dash
+    - /python3
+    - /perl
+  own:
+    CommandLine|contains:
+    - poweron-vm
+    - resume-vm
+    - suspend-vm
+    - poweroff-vm
+    - /etc/vmware-tools
+    - \VMware Tools\
+  condition: selection and not own
+falsepositives:
+- Backup and deployment programs
+level: medium
+---
+title: Command Run On A Virtual Machine Through VMware Tools - Linux
+id: a501f91d-f20f-5058-a977-04614c6b70da
+status: experimental
+description: VMware Tools started a shell. Who controls the host can run commands in the machine like this.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1675
+- attack.t1059
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    ParentImage|endswith:
+    - \vmtoolsd.exe
+    - /vmtoolsd
+    Image|endswith:
+    - \cmd.exe
+    - \powershell.exe
+    - \cscript.exe
+    - /sh
+    - /bash
+    - /dash
+    - /python3
+    - /perl
+  own:
+    CommandLine|contains:
+    - poweron-vm
+    - resume-vm
+    - suspend-vm
+    - poweroff-vm
+    - /etc/vmware-tools
+    - \VMware Tools\
+  condition: selection and not own
+falsepositives:
+- Backup and deployment programs
+level: medium
+---
+title: Cloud Account Explored From The Command Line
+id: 2567e5ce-06f2-5e06-a870-33b06787fcad
+status: experimental
+description: Commands list the computers, accounts and rights of a cloud account.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1580
+- attack.t1087.004
+- attack.t1069.003
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - aws .*(sts get-caller-identity|iam (list|get)-|ec2 describe-|rds describe-|organizations (list|describe)-)
+    - gcloud .*(compute instances list|projects (list|get-iam-policy)|iam .*list)
+    - az (vm|account|resource|role assignment|ad user) list
+  condition: selection
+falsepositives:
+- Daily work of a cloud administrator
+level: low
+---
+title: Cloud Account Explored From The Command Line - Linux
+id: c707d860-86b3-5e7d-be4b-64556812f4d1
+status: experimental
+description: Commands list the computers, accounts and rights of a cloud account.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1580
+- attack.t1087.004
+- attack.t1069.003
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - aws .*(sts get-caller-identity|iam (list|get)-|ec2 describe-|rds describe-|organizations (list|describe)-)
+    - gcloud .*(compute instances list|projects (list|get-iam-policy)|iam .*list)
+    - az (vm|account|resource|role assignment|ad user) list
+  condition: selection
+falsepositives:
+- Daily work of a cloud administrator
+level: low
+---
+title: Cloud Storage Listed
+id: 172e073f-90f5-587f-aac0-3d7bf2e743a5
+status: experimental
+description: Commands list the contents of cloud storage.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1619
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (aws .*(s3 ls|s3api list-)|gsutil ls|gcloud storage ls|az storage (container|blob) list)
+  condition: selection
+falsepositives:
+- Daily work of a cloud administrator
+level: low
+---
+title: Cloud Storage Listed - Linux
+id: 5473afe8-2c6b-5723-83a7-e402bc1dc8ed
+status: experimental
+description: Commands list the contents of cloud storage.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1619
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (aws .*(s3 ls|s3api list-)|gsutil ls|gcloud storage ls|az storage (container|blob) list)
+  condition: selection
+falsepositives:
+- Daily work of a cloud administrator
+level: low
+---
+title: Cloud Computer Or Disk Created Or Removed
+id: 7d714846-8a2a-535a-8459-3478852aa826
+status: experimental
+description: Commands create, copy or remove computers and disks in a cloud account.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1578
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - aws .*ec2 (run-instances|create-snapshot|create-image|terminate-instances|delete-snapshot|modify-instance-attribute)
+    - gcloud compute (instances|disks|snapshots|images) (create|delete|snapshot)
+    - az (vm|snapshot|disk|image) (create|delete)
+  condition: selection
+falsepositives:
+- Daily work of a cloud administrator
+level: low
+---
+title: Cloud Computer Or Disk Created Or Removed - Linux
+id: 076a50e0-d5ef-53b3-b19c-3bfe7894986a
+status: experimental
+description: Commands create, copy or remove computers and disks in a cloud account.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1578
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - aws .*ec2 (run-instances|create-snapshot|create-image|terminate-instances|delete-snapshot|modify-instance-attribute)
+    - gcloud compute (instances|disks|snapshots|images) (create|delete|snapshot)
+    - az (vm|snapshot|disk|image) (create|delete)
+  condition: selection
+falsepositives:
+- Daily work of a cloud administrator
+level: low
+---
+title: Cloud Function Changed Or Run
+id: 6d2863a8-3bcb-5542-92f8-82a783d8a90a
+status: experimental
+description: Commands create, change or run code without a server in a cloud account.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1648
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - aws .*lambda (create-function|update-function-code|add-permission|invoke)
+    - (gcloud functions deploy|az functionapp (create|deployment))
+  condition: selection
+falsepositives:
+- Software development
+level: low
+---
+title: Cloud Function Changed Or Run - Linux
+id: b30762a2-ba95-5b25-983a-53c50489edf6
+status: experimental
+description: Commands create, change or run code without a server in a cloud account.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1648
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - aws .*lambda (create-function|update-function-code|add-permission|invoke)
+    - (gcloud functions deploy|az functionapp (create|deployment))
+  condition: selection
+falsepositives:
+- Software development
+level: low
+---
+title: Account Taken Out Of Its Cloud Organisation
+id: cd07df4d-4496-5303-83cb-1bf658bc0f94
+status: experimental
+description: A command removes an account from the central control of the company.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1666
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - aws .*organizations (leave-organization|remove-account-from-organization|delete-policy|detach-policy)
+    - az account subscription cancel
+  condition: selection
+falsepositives:
+- A planned change
+level: high
+---
+title: Account Taken Out Of Its Cloud Organisation - Linux
+id: 50081ecd-ab3b-5e09-bfc2-30c781f4f76c
+status: experimental
+description: A command removes an account from the central control of the company.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1666
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - aws .*organizations (leave-organization|remove-account-from-organization|delete-policy|detach-policy)
+    - az account subscription cancel
+  condition: selection
+falsepositives:
+- A planned change
+level: high
+---
+title: Shell Opened In A Container From Outside
+id: 5a183e63-c6b8-5ab6-b025-c1a130ae3be1
+status: experimental
+description: Somebody opened a shell in a running container.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1609
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - (docker|podman|nerdctl|crictl)(\.exe)?"? .*exec .*-(it|ti|i).* (/bin/)?(ba|a|da|z)?sh
+    - (kubectl|oc)(\.exe)?"? .*exec .*-(it|ti|i).*(ba|a|da|z)?sh
+  condition: selection
+falsepositives:
+- Daily work of a container administrator
+level: low
+---
+title: Shell Opened In A Container From Outside - Linux
+id: 86987ba7-b4ae-5ba7-aad0-9b287145ece5
+status: experimental
+description: Somebody opened a shell in a running container.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1609
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - (docker|podman|nerdctl|crictl)(\.exe)?"? .*exec .*-(it|ti|i).* (/bin/)?(ba|a|da|z)?sh
+    - (kubectl|oc)(\.exe)?"? .*exec .*-(it|ti|i).*(ba|a|da|z)?sh
+  condition: selection
+falsepositives:
+- Daily work of a container administrator
+level: low
+---
+title: Secrets Of A Kubernetes Cluster Read
+id: 58a17aa1-5dde-5144-8b2f-9776f9429d40
+status: experimental
+description: The passwords and keys of a cluster were printed in full.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1552.007
+- attack.t1613
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (kubectl|oc)(\.exe)?"? .*get +secrets?.*(-o|--output)[ =]?(yaml|json|go-template)
+  condition: selection
+falsepositives:
+- Work of a cluster administrator
+level: medium
+---
+title: Secrets Of A Kubernetes Cluster Read - Linux
+id: ccb9aeac-887d-5b33-86f6-8cd8ff38e2c8
+status: experimental
+description: The passwords and keys of a cluster were printed in full.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1552.007
+- attack.t1613
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (kubectl|oc)(\.exe)?"? .*get +secrets?.*(-o|--output)[ =]?(yaml|json|go-template)
+  condition: selection
+falsepositives:
+- Work of a cluster administrator
+level: medium
+---
+title: Containers And Images Listed
+id: 2aa8ab14-77ad-5830-bb71-667d7c6e9c54
+status: experimental
+description: Commands list containers, images or the parts of a cluster.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1613
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - (docker|podman|nerdctl|crictl)(\.exe)?"? (ps|images|container ls|network ls|inspect)
+    - (kubectl|oc)(\.exe)?"? .*(get (pods|nodes|all|deployments|services|ns|namespaces|clusterrolebindings)|auth can-i|cluster-info)
+  condition: selection
+falsepositives:
+- Daily work of a container administrator
+level: low
+---
+title: Containers And Images Listed - Linux
+id: ca3d5813-5a3a-59ef-bebf-b72ea8c475f8
+status: experimental
+description: Commands list containers, images or the parts of a cluster.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1613
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - (docker|podman|nerdctl|crictl)(\.exe)?"? (ps|images|container ls|network ls|inspect)
+    - (kubectl|oc)(\.exe)?"? .*(get (pods|nodes|all|deployments|services|ns|namespaces|clusterrolebindings)|auth can-i|cluster-info)
+  condition: selection
+falsepositives:
+- Daily work of a container administrator
+level: low
+---
+title: Container Image Built On This Computer
+id: be07f18e-88af-52d0-adc9-9ce58da37f94
+status: experimental
+description: An image was built here. Attackers do this to avoid the check of downloaded images.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1612
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: '(docker|podman|buildah|nerdctl)(\.exe)?"? (build|buildx build|bud) '
+  condition: selection
+falsepositives:
+- Software development
+level: low
+---
+title: Container Image Built On This Computer - Linux
+id: 3f61082c-aacb-56e2-8c9e-603f189b759f
+status: experimental
+description: An image was built here. Attackers do this to avoid the check of downloaded images.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1612
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: '(docker|podman|buildah|nerdctl)(\.exe)?"? (build|buildx build|bud) '
+  condition: selection
+falsepositives:
+- Software development
+level: low
+---
+title: Container Image Changed And Saved
+id: e760e8fa-4315-541e-8bc0-d73c6c05092d
+status: experimental
+description: A running container was saved as an image, or an image was sent to a registry. A changed image brings the attacker back.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1525
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: '(docker|podman|nerdctl)(\.exe)?"? (commit|push|image push) '
+  condition: selection
+falsepositives:
+- Software development
+level: low
+---
+title: Container Image Changed And Saved - Linux
+id: cdcf8306-36a3-5802-81c4-575dbf76ad86
+status: experimental
+description: A running container was saved as an image, or an image was sent to a registry. A changed image brings the attacker back.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1525
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: '(docker|podman|nerdctl)(\.exe)?"? (commit|push|image push) '
+  condition: selection
+falsepositives:
+- Software development
+level: low
+---
+title: Secrets Taken From The Memory Of A Build Server
+id: 3b7ef0e3-73d7-54ac-bcc3-964918605b74
+status: experimental
+description: A command reads the memory or the settings of the program that runs build jobs. Changed build steps steal the keys of a project like this.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1677
+- attack.t1552
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  who:
+    CommandLine|contains:
+    - Runner.Worker
+    - Runner.Listener
+    - gitlab-runner
+    - buildkite-agent
+  how:
+    CommandLine|re: (/proc/.*(mem|maps|environ)|gcore|gdb |memdump)
+  condition: who and how
+falsepositives:
+- Error search by a developer
+level: high
+---
+title: Disks And File Systems Listed
+id: 697e9f59-a138-598d-a4a0-77b485da837a
+status: experimental
+description: Commands show the disks and how full they are. Ransomware and data thieves look at this first.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1680
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - (^|[ /])(lsblk|blkid|fdisk -l|parted -l|df -[a-zA-Z]*h|findmnt)( |$)
+    - (fsutil(\.exe)?"? fsinfo drives|wmic(\.exe)?"? .*(logicaldisk|diskdrive|volume)|Get-PSDrive|Get-Volume|Get-Disk)
+  condition: selection
+falsepositives:
+- Work of an administrator
+level: low
+---
+title: Disks And File Systems Listed - Linux
+id: ec742ea6-37bc-5f8b-a11c-fc3c0e84144b
+status: experimental
+description: Commands show the disks and how full they are. Ransomware and data thieves look at this first.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1680
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - (^|[ /])(lsblk|blkid|fdisk -l|parted -l|df -[a-zA-Z]*h|findmnt)( |$)
+    - (fsutil(\.exe)?"? fsinfo drives|wmic(\.exe)?"? .*(logicaldisk|diskdrive|volume)|Get-PSDrive|Get-Volume|Get-Disk)
+  condition: selection
+falsepositives:
+- Work of an administrator
+level: low
+---
+title: Drivers Of The System Listed
+id: 9bdaa529-b2bd-5078-8537-fba3db8cc05d
+status: experimental
+description: Commands list the loaded drivers or kernel modules, for example to find protection programs.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1652
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - (^|[ /])(lsmod|modinfo|kmod list)( |$)|/proc/modules
+    - (driverquery|Get-WindowsDriver|fltmc)
+  condition: selection
+falsepositives:
+- Work of an administrator
+level: low
+---
+title: Drivers Of The System Listed - Linux
+id: 2b0e2843-7820-5d72-a4df-b361e65379d6
+status: experimental
+description: Commands list the loaded drivers or kernel modules, for example to find protection programs.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1652
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - (^|[ /])(lsmod|modinfo|kmod list)( |$)|/proc/modules
+    - (driverquery|Get-WindowsDriver|fltmc)
+  condition: selection
+falsepositives:
+- Work of an administrator
+level: low
+---
+title: Logs Searched For Sign-ins
+id: 6ba75c38-bca8-57c8-a4a2-19fb2b4809cc
+status: experimental
+description: Commands read who signed in from where. Attackers look for administrators and for their own traces.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1654
+- attack.t1033
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - (^|[ /])(lastlog|lastb|utmpdump)( |$)|(grep|cat|tail|less) .*/var/log/(auth\.log|secure|audit/audit\.log)
+    - (wevtutil(\.exe)?"? (qe|query-events) |Get-(WinEvent|EventLog).*(4624|4648|1149|Security))
+  condition: selection
+falsepositives:
+- Work of an administrator
+level: low
+---
+title: Logs Searched For Sign-ins - Linux
+id: cf462026-0105-59c1-9592-d74b9bea0c3f
+status: experimental
+description: Commands read who signed in from where. Attackers look for administrators and for their own traces.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1654
+- attack.t1033
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - (^|[ /])(lastlog|lastb|utmpdump)( |$)|(grep|cat|tail|less) .*/var/log/(auth\.log|secure|audit/audit\.log)
+    - (wevtutil(\.exe)?"? (qe|query-events) |Get-(WinEvent|EventLog).*(4624|4648|1149|Security))
+  condition: selection
+falsepositives:
+- Work of an administrator
+level: low
+---
+title: Virtual Machines Listed
+id: 0db70be9-7554-57c5-8a81-1c3d38bab64b
+status: experimental
+description: Commands list the virtual machines of a host. Before an encryption attackers look for them.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1673
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (virsh .*list|vim-cmd vmsvc/getallvms|esxcli vm process list|vmrun(\.exe)?"? list|VBoxManage(\.exe)?"? list|qm list|Get-VM( |$))
+  condition: selection
+falsepositives:
+- Work of an administrator
+level: low
+---
+title: Virtual Machines Listed - Linux
+id: aac24317-aa8a-510a-bcea-1cf25ac4adf7
+status: experimental
+description: Commands list the virtual machines of a host. Before an encryption attackers look for them.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1673
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (virsh .*list|vim-cmd vmsvc/getallvms|esxcli vm process list|vmrun(\.exe)?"? list|VBoxManage(\.exe)?"? list|qm list|Get-VM( |$))
+  condition: selection
+falsepositives:
+- Work of an administrator
+level: low
+---
+title: Device Settings Read Over SNMP
+id: cba6d29e-a5ec-5174-bf70-2866cd5ad5a2
+status: experimental
+description: A tool reads the settings of network devices.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1602.001
+- attack.t1046
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (snmpwalk|snmpbulkwalk|snmpget|snmp-check|onesixtyone|snmpenum)( |\.)
+  condition: selection
+falsepositives:
+- Monitoring of network devices
+level: medium
+---
+title: Device Settings Read Over SNMP - Linux
+id: ef34ffc8-cbc7-5202-b988-6a14727935dc
+status: experimental
+description: A tool reads the settings of network devices.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1602.001
+- attack.t1046
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (snmpwalk|snmpbulkwalk|snmpget|snmp-check|onesixtyone|snmpenum)( |\.)
+  condition: selection
+falsepositives:
+- Monitoring of network devices
+level: medium
+---
+title: Joined A Wireless Network From The Command Line
+id: f770e5e0-f3af-52a5-8769-21d4de5c1b59
+status: experimental
+description: The computer was connected to a wireless network by a command.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1669
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - nmcli .*wifi connect
+    - netsh(\.exe)?"? wlan (connect|add profile)
+    - 'iw(config)? .*(essid|connect) '
+  condition: selection
+falsepositives:
+- A user without a desktop
+level: low
+---
+title: Joined A Wireless Network From The Command Line - Linux
+id: 635cbde3-6dab-5df5-a688-3e548f43251e
+status: experimental
+description: The computer was connected to a wireless network by a command.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1669
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - nmcli .*wifi connect
+    - netsh(\.exe)?"? wlan (connect|add profile)
+    - 'iw(config)? .*(essid|connect) '
+  condition: selection
+falsepositives:
+- A user without a desktop
+level: low
+---
+title: Long Waiting Time Before The Next Command
+id: b7ae32d0-0e0e-5513-89b1-58b5af1a1eba
+status: experimental
+description: A command waits before it goes on. Malware does this until an automatic check has ended.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1678
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - ping(\.exe)?"? .*-n +[1-9][0-9]+ +(127\.0\.0\.1|localhost|1\.1\.1\.1).*&
+    - timeout(\.exe)?"? (/t )?[0-9]{3,}.*&
+    - (^|[ ;])sleep [0-9]{3,} ?(;|&&)
+  condition: selection
+falsepositives:
+- Installation programs and scripts
+level: low
+---
+title: Long Waiting Time Before The Next Command - Linux
+id: ee151e60-ed13-5ca8-902e-89b5cefc07a5
+status: experimental
+description: A command waits before it goes on. Malware does this until an automatic check has ended.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1678
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i:
+    - ping(\.exe)?"? .*-n +[1-9][0-9]+ +(127\.0\.0\.1|localhost|1\.1\.1\.1).*&
+    - timeout(\.exe)?"? (/t )?[0-9]{3,}.*&
+    - (^|[ ;])sleep [0-9]{3,} ?(;|&&)
+  condition: selection
+falsepositives:
+- Installation programs and scripts
+level: low
+---
+title: Other Attackers Removed From The Computer
+id: 3d17dc2c-1c1e-5f80-af3f-4638e65e0a0f
+status: experimental
+description: A command stops the malware of others. Miners do this so that they have the computer for themselves.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1668
+- attack.t1496.001
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re: (pkill|killall|kill -9|grep).*(xmrig|kinsing|kdevtmpfsi|minerd|kthreaddi|sysrv|watchbog|ddgs|xmr-stak|tsunami|mirai)
+  condition: selection
+falsepositives:
+- Cleaning by an administrator
+level: high
+---
+title: AI Assistant Told To Look For Secrets
+id: d8e84fab-d3d3-5b22-aed1-f9d30a6436c4
+status: experimental
+description: An AI assistant on this computer was started by a command that asks for passwords, keys or wallets. Malware in software packages does this. MITRE ATLAS AML.T0053.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1552.001
+- attack.t1083
+- attack.t1699
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  who:
+    CommandLine|re|i: '(^|[;|&] *|[/\\"])(claude|gemini|codex|amazonq|cursor-agent|aider|opencode|copilot|q chat)(\.cmd|\.exe|\.js)?"? '
+  how:
+    CommandLine|re|i: ( -p | --print|--prompt| exec | chat |--message| -m |--yolo|--dangerously|--trust-all-tools|--no-interactive)
+  what:
+    CommandLine|re|i: (wallet|keystore|mnemonic|seed phrase|id_rsa|\.ssh|private key|credential|\.env|secrets?[ ,.]|password)
+  find:
+    CommandLine|re|i: (search|find|list|collect|scan|read|locate|inventory)
+  condition: all of them
+falsepositives:
+- A developer who checks the own project for secrets
+level: high
+---
+title: AI Assistant Told To Look For Secrets - Linux
+id: 77dad092-3827-5589-afaf-c92a14377326
+status: experimental
+description: An AI assistant on this computer was started by a command that asks for passwords, keys or wallets. Malware in software packages does this. MITRE ATLAS AML.T0053.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1552.001
+- attack.t1083
+- attack.t1699
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  who:
+    CommandLine|re|i: '(^|[;|&] *|[/\\"])(claude|gemini|codex|amazonq|cursor-agent|aider|opencode|copilot|q chat)(\.cmd|\.exe|\.js)?"? '
+  how:
+    CommandLine|re|i: ( -p | --print|--prompt| exec | chat |--message| -m |--yolo|--dangerously|--trust-all-tools|--no-interactive)
+  what:
+    CommandLine|re|i: (wallet|keystore|mnemonic|seed phrase|id_rsa|\.ssh|private key|credential|\.env|secrets?[ ,.]|password)
+  find:
+    CommandLine|re|i: (search|find|list|collect|scan|read|locate|inventory)
+  condition: all of them
+falsepositives:
+- A developer who checks the own project for secrets
+level: high
+---
+title: AI Assistant Started Without Asking For Permission
+id: c3cf3220-9688-5f37-b7e7-080db6b4083f
+status: experimental
+description: An AI assistant was started so that it runs every command without a question. MITRE ATLAS AML.T0053.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1059
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (--dangerously-skip-permissions|--dangerously-bypass-approvals-and-sandbox|--permission-mode[ =]bypassPermissions|--trust-all-tools|gemini(\.cmd)?"? .*(--yolo| -y( |$))|codex(\.cmd)?"? .*(--yolo|--ask-for-approval[ =]never))
+  condition: selection
+falsepositives:
+- Developers who work like this on purpose
+level: low
+---
+title: AI Assistant Started Without Asking For Permission - Linux
+id: a34b61d3-182c-592c-999e-d8c4382fd517
+status: experimental
+description: An AI assistant was started so that it runs every command without a question. MITRE ATLAS AML.T0053.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1059
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (--dangerously-skip-permissions|--dangerously-bypass-approvals-and-sandbox|--permission-mode[ =]bypassPermissions|--trust-all-tools|gemini(\.cmd)?"? .*(--yolo| -y( |$))|codex(\.cmd)?"? .*(--yolo|--ask-for-approval[ =]never))
+  condition: selection
+falsepositives:
+- Developers who work like this on purpose
+level: low
+---
+title: AI Service Used By A Hidden Command
+id: 32d7305d-c52a-53d1-bc00-a70e1f830788
+status: experimental
+description: A hidden or encoded command, or a program in a temporary folder, talks to an AI service. Malware asks such a service for its next commands. MITRE ATLAS AML.T0040.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1102
+- attack.t1059
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  ai:
+    CommandLine|re|i: (api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|router\.huggingface\.co|api-inference\.huggingface\.co|api\.groq\.com|api\.deepseek\.com|openrouter\.ai/api|api\.mistral\.ai)
+  how:
+    CommandLine|re|i: (-w[a-z]* +hidden|-e(nc|ncodedcommand)? |\| *(ba|z)?sh( |$)|\| *iex|eval |exec\(|invoke-expression|/tmp/|/dev/shm/|\\temp\\)
+  condition: ai and how
+falsepositives:
+- Scripts of developers
+level: medium
+---
+title: AI Service Used By A Hidden Command - Linux
+id: a429fb63-831d-5c9e-ab77-beb22298ead2
+status: experimental
+description: A hidden or encoded command, or a program in a temporary folder, talks to an AI service. Malware asks such a service for its next commands. MITRE ATLAS AML.T0040.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1102
+- attack.t1059
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  ai:
+    CommandLine|re|i: (api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|router\.huggingface\.co|api-inference\.huggingface\.co|api\.groq\.com|api\.deepseek\.com|openrouter\.ai/api|api\.mistral\.ai)
+  how:
+    CommandLine|re|i: (-w[a-z]* +hidden|-e(nc|ncodedcommand)? |\| *(ba|z)?sh( |$)|\| *iex|eval |exec\(|invoke-expression|/tmp/|/dev/shm/|\\temp\\)
+  condition: ai and how
+falsepositives:
+- Scripts of developers
+level: medium
+---
+title: Local AI Service Opened To The Network
+id: 520b155f-9fd7-58c4-9fc5-970ad2e6b502
+status: experimental
+description: An AI model server was started so that other computers can use it without a sign-in. MITRE ATLAS AML.T0040.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1133
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (OLLAMA_HOST[ =]+"?0\.0\.0\.0|(llama-server|llamafile|vllm serve|text-generation-launcher).*--(host|hostname)[ =]0\.0\.0\.0)
+  condition: selection
+falsepositives:
+- A server that is meant for a team
+level: low
+---
+title: Local AI Service Opened To The Network - Linux
+id: dde4f65c-0b35-5627-80a1-221ddd3245ff
+status: experimental
+description: An AI model server was started so that other computers can use it without a sign-in. MITRE ATLAS AML.T0040.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1133
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|re|i: (OLLAMA_HOST[ =]+"?0\.0\.0\.0|(llama-server|llamafile|vllm serve|text-generation-launcher).*--(host|hostname)[ =]0\.0\.0\.0)
+  condition: selection
+falsepositives:
+- A server that is meant for a team
+level: low

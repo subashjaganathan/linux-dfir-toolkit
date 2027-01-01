@@ -25,7 +25,7 @@ sessions first, then memory and processes, and after that accounts, persistence,
 `/var/log` is preserved as well. Packet capture is available as an extra collector.
 
 **Analyse.** Each collector checks what it reads. Logs, shell histories and running processes are also matched against
-349 rules, and commands from different sources are joined to show patterns such as password theft or
+384 rules, and commands from different sources are joined to show patterns such as password theft or
 preparation for encryption. Findings carry MITRE ATT&CK technique IDs.
 
 **Report.** You get an HTML report, a timeline, a list of indicators and a short summary in plain language. Every
@@ -232,6 +232,19 @@ text changes later, the report says that it is no longer approved.
 `Hawk_Case` holds the content of the evidence in readable form. Protect it like the evidence. Your decisions are in
 `Hawk_Notes`; keep both with the case.
 
+### Traces of AI assistants
+
+AI assistants run commands with the rights of the person who uses them, so attackers use them too. The case reads the
+protocols of Claude Code and Codex and the settings and rule files of common assistants. It shows every command, file and
+extra tool, and reports dangerous commands, tools that start from odd places, and orders that were hidden from the person.
+The conversation stays closed, and keys are never shown. The protocols come with a full collection.
+
+### What can be seen, and what cannot
+
+`./hawk.sh coverage` lists the techniques of MITRE ATT&CK and MITRE ATLAS that the tools look for. It also lists the ones that
+leave no trace on a computer, with the reason. A check means that the tools look for a technique, not that every way to do it
+is found. The same list is the page "What can be seen".
+
 ### Online features
 
 Nothing leaves the computer by default. The only exception is `--ai`, which sends suspicious findings to the Anthropic
@@ -268,7 +281,7 @@ may pass them to an online service, so check that this is allowed for the case.
 
 ## Community log rules
 
-Collector 22 runs 349 [Sigma](https://github.com/SigmaHQ/sigma) and other rules in plain `awk`. 41 of them were written for this
+Collector 22 runs 384 [Sigma](https://github.com/SigmaHQ/sigma) and other rules in plain `awk`. 76 of them were written for this
 project. You can also run the rules on logs copied from another machine:
 
 ```bash

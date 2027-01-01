@@ -16,6 +16,7 @@ echo line > "$R/var/log/app.log"; head -c 3000000 /dev/zero > "$R/opt/big/dump.b
 echo elsewhere > "$R/data/logs/own.log"; echo '*.* /data/logs/own.log' > "$R/etc/rsyslog.d/own.conf"; echo unlisted > "$R/data/other.log"
 echo packaged > "$R/usr/bin/good"; echo added > "$R/usr/bin/extra"; echo /usr/bin/good > "$R/var/lib/dpkg/info/base.list"
 touch -d '2020-02-03 04:05:06' "$R/etc/app/app.conf"
+mkdir -p "$R/etc/app/.claude" "$R/etc/app/.codex"; echo '{}' > "$R/etc/app/.claude/.credentials.json"; echo '{}' > "$R/etc/app/.codex/auth.json"; echo '{}' > "$R/etc/app/.claude/history.jsonl"
 row() { printf '%s\t%s\t%s\t%s\t-\t%s\t%s\t-\n' "$@"; }
 { echo '#id	priority	how	flags	covered_by	path	what	attack'
   row T01 1 copy F /etc/app/ settings; row T02 1 copy - /etc/app/app.conf one; row T03 1 copy S /etc/shadow hashes
@@ -35,6 +36,7 @@ check "a folder and a file in it: both collected, copied once" '[ "$(st a T01)" 
 check "names with a space are copied" 'tar -tzf "$T"/a/PathFiles_P/path_files_P.tar.gz | grep -q "two words.conf"'
 check "a password file is only listed" '[ "$(st a T03)" = LeftOut ] && grep -qx etc/shadow "$T/a/PathFiles_P/left_out_secrets.txt"'
 check "a private key is found by what is in it" 'grep -qx etc/app/server.txt "$T/a/PathFiles_P/left_out_secrets.txt"'
+check "sign-in files of AI assistants are only listed" 'grep -qx etc/app/.claude/.credentials.json "$T/a/PathFiles_P/left_out_secrets.txt" && grep -qx etc/app/.codex/auth.json "$T/a/PathFiles_P/left_out_secrets.txt" && tar -tzf "$T"/a/PathFiles_P/path_files_P.tar.gz | grep -q .claude/history.jsonl && ! tar -tzf "$T"/a/PathFiles_P/path_files_P.tar.gz | grep -qE "credentials.json|auth.json"'
 check "no secret is in the archive" '! tar -tzf "$T"/a/PathFiles_P/path_files_P.tar.gz | grep -qE "shadow|server.txt"'
 check "home folders outside /home are found" 'tar -tzf "$T"/a/PathFiles_P/path_files_P.tar.gz | grep -q srv/people/ben/.bash_history'
 check "a file over the limit is named" '[ "$(st a T05)" = Partly ] && why a T05 | grep -q "size limits" && grep -q dump.bin "$T/a/PathFiles_P/too_large.tsv"'

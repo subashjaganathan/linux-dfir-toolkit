@@ -146,7 +146,9 @@ fi
 
 # -- SECTION 4: FILES WITH NO OWNER -------------------------------------------
 log_info "Scanning for orphaned files (no valid owner)..."
-_noowner=$(find / -xdev -nouser -not -path "*/proc/*" -not -path "*/sys/*" \
+# The tool and its results are no traces of an attacker. A tool unpacked from a USB stick often has a foreign owner.
+_outabs=$(cd "$DFIR_OUTPUT" 2>/dev/null && pwd -P); _outabs=${_outabs:-$DFIR_OUTPUT}
+_noowner=$(find / -xdev \( -path "$TOOLKIT_ROOT" -o -path "$_outabs" \) -prune -o -nouser -not -path "*/proc/*" -not -path "*/sys/*" -print \
     2>/dev/null | head -100)
 if [ -n "$_noowner" ]; then
     _no_count=$(printf '%s' "$_noowner" | grep -c . || true); _no_count=${_no_count:-0}

@@ -99,8 +99,12 @@ done | _paths | sort -u | _say finding >> "$_LIST"
 # -- Judge and copy -----------------------------------------------------------------------
 awk -F'\t' '{ if (!($2 in why)) { order[++n] = $2; why[$2] = $1 } else if (index(why[$2], $1) == 0) why[$2] = why[$2] "+" $1 } END { for (i = 1; i <= n && i <= 20000; i++) print why[order[i]] "\t" order[i] }' "$_LIST" > "$_LIST.one"
 _looked=$(wc -l < "$_LIST.one" | tr -d ' '); _saved=0; _clean=0; _seen=" "; _large=""; _failed=""
-_TSV="$_DIR/suspect_files.tsv"; printf 'saved_as\tsha256\tsize\tmodified\towner\tmode\twhy\tpackage\tpath\n' > "$_TSV"
+_TSV="$_DIR/suspect_files.tsv"; printf 'saved_as\tsha256\tsize\tmodified\tchanged\towner\tmode\twhy\tpackage\tpath\n' > "$_TSV"
 log_info "Checking ${_looked} files against their packages..."
+if [ -z "${DFIR_ROOT:-}" ]; then
+    { cut -f2- "$_LIST.one"; cut -f2- "$_LIST.one" | while IFS= read -r _path; do [ -L "$_path" ] && readlink -f "$_path"; done; } > "$_LIST.own" 2>/dev/null
+    own_preload "$_LIST.own"
+fi
 while IFS='	' read -r _why _path; do
     _real=$(rp "$_path")
     [ -f "$_real" ] && [ ! -L "$_real" ] || { [ -L "$_real" ] && [ -z "${DFIR_ROOT:-}" ] && _real=$(readlink -f "$_real" 2>/dev/null) && [ -f "$_real" ] && _path="$_real"; } || continue
@@ -130,9 +134,9 @@ while IFS='	' read -r _why _path; do
     _dst="$(printf '%s' "$_sha" | cut -c1-12)_$(basename "$_path" | tr -c 'A-Za-z0-9._\n-' '_' | cut -c1-60).suspect"
     mv "$_tmp" "$_DIR/$_dst" 2>/dev/null && chmod 600 "$_DIR/$_dst" 2>/dev/null
     _LEFT=$((_LEFT - _size)); _saved=$((_saved + 1))
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${_NAME}/${_dst}" "$_sha" "$_size" "$(stat -Lc '%y' "$_real" 2>/dev/null)" "$(stat -Lc '%U:%G' "$_real" 2>/dev/null)" "$(stat -Lc '%a' "$_real" 2>/dev/null)" "$_why" "$_STATE" "$_path" >> "$_TSV"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${_NAME}/${_dst}" "$_sha" "$_size" "$(stat -Lc '%y' "$_real" 2>/dev/null)" "$(stat -Lc '%z' "$_real" 2>/dev/null)" "$(stat -Lc '%U:%G' "$_real" 2>/dev/null)" "$(stat -Lc '%a' "$_real" 2>/dev/null)" "$_why" "$_STATE" "$_path" >> "$_TSV"
 done < "$_LIST.one"
-rm -f "$_LIST" "$_LIST.one"
+rm -f "$_LIST" "$_LIST.one" "$_LIST.own"
 
 _next; add_finding "$_ID" "$CAT" "saved" "Files that deserve a malware check: ${_saved} saved of ${_looked} looked at" "false" "info" \
     "$(json_obj list "${_NAME}/suspect_files.tsv" sha256 "$(sha256_file "$_TSV")" as_installed_by_their_package "$_clean" too_large "$_large" not_readable "$_failed" meaning "Files that deserve a check, not files that are proven bad. Programs installed without the package manager are here too.")" "T1204.002"

@@ -178,13 +178,36 @@ entropy_data_json() {
 # Returns: "dpkg:<package>" | "rpm:<package>" | "apk:<package>" | "unowned"
 # Collectors use this to suppress false positives on compressed system binaries.
 # =============================================================================
+# own_preload FILE: asks the package system once about all paths in FILE (one per line), instead of once for each file.
+# Needs bash 4.2 and dpkg; without them check_pkg_owned asks as before.
+_bash42() { [ "${BASH_VERSINFO[0]:-0}" -gt 4 ] || { [ "${BASH_VERSINFO[0]:-0}" -eq 4 ] && [ "${BASH_VERSINFO[1]:-0}" -ge 2 ]; }; }
+own_preload() {
+    [ "${PKG_MGR:-}" = dpkg ] && _bash42 && cmd_available dpkg-query || return 0
+    unset _OWNED; declare -gA _OWNED
+    local p line own
+    while IFS= read -r p; do
+        case "$p" in /*) ;; *) continue ;; esac
+        case "$p" in *[\*\?\[\\]*) continue ;; esac          # dpkg would read these as a pattern
+        _OWNED["$p"]="-"
+        case "$p" in /usr/lib*|/usr/bin/*|/usr/sbin/*) _OWNED["${p#/usr}"]="-" ;; /lib*|/bin/*|/sbin/*) _OWNED["/usr$p"]="-" ;; esac
+    done < "$1"
+    while IFS= read -r line; do
+        case "$line" in "diversion by "*|"local diversion"*) continue ;; *": /"*) ;; *) continue ;; esac
+        p="/${line#*: /}"; own="${line%%:*}"; own="${own%%,*}"
+        [ "${_OWNED["$p"]:-}" = "-" ] && _OWNED["$p"]="$own"
+    done < <(printf '%s\0' "${!_OWNED[@]}" | xargs -0 -n 2000 dpkg-query --search -- 2>/dev/null)
+}
+
 check_pkg_owned() {
     local file="$1"
+    if [ "${PKG_MGR:-}" = dpkg ] && _bash42 && declare -p _OWNED >/dev/null 2>&1; then
+        case "${_OWNED["$file"]:-}" in "") ;; -) printf 'unowned'; return ;; *) printf 'dpkg:%s' "${_OWNED["$file"]}"; return ;; esac
+    fi
 
     case "${PKG_MGR:-unknown}" in
         dpkg)
             if cmd_available dpkg; then
-                local pkg; pkg=$(dpkg -S "$file" 2>/dev/null | head -1 | cut -d: -f1)
+                local pkg; pkg=$(dpkg -S "$file" 2>/dev/null | grep -vE '^(local )?diversion ' | head -1 | cut -d: -f1)    # a diversion is no owner
                 [ -n "$pkg" ] && { printf 'dpkg:%s' "$pkg"; return; }
             fi
             ;;

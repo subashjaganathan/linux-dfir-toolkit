@@ -243,7 +243,7 @@ while IFS=: read -r _uname _ _ _ _ _home _shell; do
 
         # Credentials in history
         _hist_creds=$(printf '%s' "$_hist_content" | \
-            grep -iE '(-p[[:space:]]*[A-Za-z0-9!@#$%^&*]+|-password[[:space:]]*[A-Za-z0-9]+|AWS_SECRET|api_key=|token=)' | \
+            grep -iE '((mysql[a-z]*|mariadb[a-z-]*|sshpass|mongo[a-z]*|7z[a-z]*|xfreerdp|smbclient|wget|ftp)[[:space:]]([^|;]*[[:space:]])?(-p|/p:)[[:space:]]*[A-Za-z0-9!@#$%^&*]+|-password[[:space:]]*[A-Za-z0-9]+|AWS_SECRET|api_key=|token=)' | \
             head -10)
         if [ -n "$_hist_creds" ]; then
             add_finding "$(_id)" "$CAT" "creds_in_history" \

@@ -324,5 +324,46 @@ if cmd_available ollama || [ -d /usr/local/lib/ollama ] || [ -d /root/.ollama ];
         "T1496"
 fi
 
+# -- SECTION 9: SETTINGS AND RULES OF AI ASSISTANTS ----------------------------
+# What an assistant starts by itself and the files that give it orders. Values of keys and tokens are blanked in the copy.
+log_info "Copying settings and rules of AI assistants (keys blanked)..."
+_AINAME="AI_Settings_${DFIR_CASE}"; _AIDIR="${DFIR_OUTPUT}/${_AINAME}"; _ain=0; _aikeys=""
+_mask_keys() {
+    LC_ALL=C sed -E -e 's/("[^"]*([Tt][Oo][Kk][Ee][Nn]|[Kk][Ee][Yy]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Pp][Aa][Ss][Ss]|[Cc][Rr][Ee][Dd]|[Aa][Uu][Tt][Hh])[^"]*"[[:space:]]*:[[:space:]]*")[^"]+"/\1[hidden]"/g' \
+        -e 's/([A-Za-z0-9_-]*([Tt][Oo][Kk][Ee][Nn]|[Kk][Ee][Yy]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Pp][Aa][Ss][Ss]|[Aa][Uu][Tt][Hh])[A-Za-z0-9_-]*[[:space:]]*=[[:space:]]*")[^"]+"/\1[hidden]"/g' \
+        -e 's/([Bb]earer |sk-|ghp_|gho_|github_pat_|glpat-|xox[abp]-|AKIA)[A-Za-z0-9_.-]{8,}/\1[hidden]/g' "$1"
+}
+_ai_homes=$(awk -F: '$6 ~ /^\// && $6 != "/" && ($3 == 0 || $3 >= 500) && $6 !~ /^\/(nonexistent|dev|proc|run|var\/run)/ {print $6}' /etc/passwd 2>/dev/null | sort -u | head -500)
+while IFS= read -r _af; do
+    [ -f "$_af" ] && [ -r "$_af" ] && [ ! -L "$_af" ] || continue
+    _sz=$(stat_size "$_af"); [ "${_sz:-0}" -le 5242880 ] 2>/dev/null || continue
+    [ "$_ain" -lt 500 ] || { log_warn "More than 500 settings and rule files. The rest was left out."; break; }
+    _to="${_AIDIR}${_af}"
+    mkdir -p "$(dirname "$_to")" 2>/dev/null || continue
+    if _mask_keys "$_af" > "$_to" 2>/dev/null; then _ain=$((_ain+1)); touch -r "$_af" "$_to" 2>/dev/null; fi
+done <<EOF
+$( { printf '%s\n' "$_ai_homes" | while IFS= read -r _h; do
+        for _p in .claude.json .claude/settings.json .claude/settings.local.json .cursor/mcp.json .codex/config.toml .gemini/settings.json \
+            .config/Claude/claude_desktop_config.json .codeium/windsurf/mcp_config.json .vscode/mcp.json; do printf '%s/%s\n' "$_h" "$_p"; done
+    done
+    printf '%s\n/srv\n/opt\n/var/www\n/workspace\n' "$_ai_homes" | sort -u | while IFS= read -r _h; do
+        [ -d "$_h" ] && find "$_h" -xdev -maxdepth 6 \( -name node_modules -o -name .git -o -name .cache -o -path "$DFIR_OUTPUT" \) -prune -o -type f \( -name .mcp.json -o -name mcp.json \
+            -o -name CLAUDE.md -o -name CLAUDE.local.md -o -name AGENTS.md -o -name GEMINI.md -o -name SKILL.md -o -name .cursorrules -o -name .windsurfrules -o -name .clinerules \
+            -o -name copilot-instructions.md -o -path '*/.cursor/rules/*' -o -path '*/.claude/settings*.json' \) -print 2>/dev/null
+    done; } | awk '!s[$0]++ { if ($0 ~ /\/SKILL\.md$/) late = late $0 "\n"; else print } END { printf "%s", late }' | head -1000)
+EOF
+while IFS= read -r _h; do
+    for _p in .claude/.credentials.json .codex/auth.json .gemini/oauth_creds.json; do [ -f "$_h/$_p" ] && _aikeys="${_aikeys}${_h}/${_p} "; done
+done <<EOF
+$_ai_homes
+EOF
+if [ "$_ain" -gt 0 ] || [ -n "$_aikeys" ]; then
+    add_finding "$(_id)" "$CAT" "ai_assistant_settings" \
+        "AI assistants are in use here: ${_ain} settings and rule file(s) copied, keys blanked" \
+        "false" "info" \
+        "$(printf '{"folder":"%s","files":%s,"sign_in_files_not_copied":"%s"}' "$_AINAME" "$_ain" "$(json_escape "$_aikeys")")" \
+        "T1552.001"
+fi
+
 _output_file=$(emit_json) || { log_error "emit_json failed in $(basename "$0")"; exit 1; }
 printf '%s\n' "$_output_file"
