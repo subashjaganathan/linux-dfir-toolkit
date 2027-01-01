@@ -4,6 +4,11 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
 ## v1.0 - 31 December 2026
 
+- The attack story also shows every critical event of another kind, such as locked files, a new administrator or stolen
+  passwords. Before, they could hide behind an earlier event of the same stage.
+- A Windows collection that was not analysed yet is told loudly, and the Windows toolkit does that step itself.
+- Files in a folder such as `suspicious-files`, and saved mails, are checked for malware when a case is read.
+- Two collections of one computer are shown with their dates.
 - **New: attack stories.** Findings on the same computer or address are joined into one story with a name, such as ransomware
   or data theft. It says how sure that is, what is not visible and what else it could be. A score with reasons shows which
   computer to look at first.
