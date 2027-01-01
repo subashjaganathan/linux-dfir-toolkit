@@ -2355,3 +2355,202 @@ detection:
   - MS_T120
   condition: selection and name
 level: high
+---
+title: Program With A Hidden Character That Reverses Its Name
+id: 5b1f0c6e-6d0e-5a43-9d5c-3c1f3a7e2b10
+status: experimental
+description: The name of a started program holds a character that turns the reading direction around. So "cod.scr" is shown as "rcs.doc" and looks like a document.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1204.002
+- attack.t1036.002
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  program:
+    Image|contains:
+    - "\u202e"
+    - "\u202d"
+    - "\u2067"
+    - "\u00e2\u20ac\u00ae"     # the same character after a log program read it in the wrong alphabet
+  command:
+    CommandLine|contains:
+    - "\u202e"
+    - "\u00e2\u20ac\u00ae"
+  condition: program or command
+falsepositives:
+- File names in Arabic or Hebrew
+level: critical
+---
+title: New File With A Hidden Character That Reverses Its Name
+id: 0c9a4d27-7f0b-5c1e-8a63-92f4f7c1de55
+status: experimental
+description: The name of a new file holds a character that turns the reading direction around, to make a program look like a document.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1036.002
+logsource:
+  product: windows
+  category: file_event
+detection:
+  file:
+    TargetFilename|contains:
+    - "\u202e"
+    - "\u00e2\u20ac\u00ae"
+  condition: file
+falsepositives:
+- File names in Arabic or Hebrew
+level: high
+---
+title: Documents Collected And Packed By A PowerShell Script
+id: 5b0d1c52-3d0e-5d0a-9b7e-6a7d5a0e1c31
+status: experimental
+description: One script searches for several kinds of documents and packs what it finds. Attackers collect files like this before they copy them out.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1005
+- attack.t1119
+- attack.t1560
+logsource:
+  product: windows
+  category: ps_script
+detection:
+  pack:
+    ScriptBlockText|contains:
+    - Compress-Archive
+    - Compress-7Zip
+    - ZipFile]::
+  office:
+    ScriptBlockText|contains:
+    - '\*.doc'
+    - '\*.xls'
+  other:
+    ScriptBlockText|contains:
+    - '\*.pdf'
+    - '\*.pst'
+    - '\*.ppt'
+  secret:
+    ScriptBlockText|contains:
+    - '\*pass\*'
+    - '\*.kdbx'
+    - '\*.pst'
+    - '\*.rar'
+    - '\*login\*'
+    - '\*.txt'
+  condition: pack and office and other and secret
+falsepositives:
+- A backup script that packs documents
+level: high
+---
+title: Files Packed With A Password By PowerShell
+id: 7c2e9a14-58f3-5c67-8d21-0f4b6e3a9d72
+status: experimental
+description: A script packs files with a password. Nobody can look into such a file on its way out.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1560.001
+logsource:
+  product: windows
+  category: ps_script
+detection:
+  pack:
+    ScriptBlockText|contains|all:
+    - 'Compress-7Zip '
+    - ' -Password'
+  condition: pack
+falsepositives:
+- A backup script that protects its files with a password
+level: high
+---
+title: Program In A Temporary Folder Started Through PsExec
+id: 91f4d6b8-2a0c-5e3b-b5c9-3e8a7d1f6c04
+status: experimental
+description: Somebody started a program from a temporary or public folder from another computer with PsExec.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1569.002
+- attack.t1570
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  parent:
+    ParentImage|endswith: \PSEXESVC.exe
+  folder:
+    Image|contains:
+    - \Windows\Temp\
+    - \Users\Public\
+    - \AppData\Local\Temp\
+    - \PerfLogs\
+    - \ProgramData\
+  condition: parent and folder
+falsepositives:
+- Software that is rolled out with PsExec
+level: high
+---
+title: Mimikatz Commands In PowerShell
+id: 3e6f0b9d-71c4-5f28-9a5e-d2b7c8e41f60
+status: experimental
+description: PowerShell ran commands of Mimikatz, for example to read passwords from memory or to forge a sign-in ticket.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1003.001
+- attack.t1558.001
+logsource:
+  product: windows
+  service: powershell
+detection:
+  module:
+    Payload|contains: &words
+    - 'kerberos::golden'
+    - 'kerberos::ptt'
+    - 'sekurlsa::logonpasswords'
+    - 'sekurlsa::pth'
+    - 'lsadump::sam'
+    - 'lsadump::dcsync'
+    - 'lsadump::lsa'
+  script:
+    ScriptBlockText|contains: *words
+  condition: module or script
+falsepositives:
+- A rule or a script of a security product that looks for these words
+level: critical
+---
+title: Account Or Administrator Created Through Remote PowerShell
+id: a7d15c3e-0f82-5b46-8c9d-64e1b2f7093a
+status: experimental
+description: Somebody on another computer created an account here, or gave one more rights, through remote PowerShell.
+author: Hawk project
+date: '2027-01-01'
+tags:
+- attack.t1136
+- attack.t1098
+- attack.t1021.006
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  parent:
+    ParentImage|endswith: \wsmprovhost.exe
+  program:
+    Image|endswith:
+    - \net.exe
+    - \net1.exe
+  what:
+    CommandLine|contains:
+    - ' user '
+    - ' localgroup '
+    - ' group '
+  add:
+    CommandLine|contains: '/add'
+  condition: parent and program and what and add
+falsepositives:
+- Administrators who set up computers with PowerShell from far away
+level: high

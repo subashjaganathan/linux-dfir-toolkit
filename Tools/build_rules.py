@@ -8,7 +8,7 @@ A rule that cannot be translated exactly is left out and counted, never approxim
 """
 import argparse, base64, gzip, json, os, re, subprocess, sys
 
-FOLDERS = ("rules/windows", "rules/linux", "rules-emerging-threats")
+FOLDERS = ("rules/windows", "rules/linux", "rules/web/webserver_generic", "rules-emerging-threats")
 SYSMON = "Microsoft-Windows-Sysmon/Operational"
 SYSMON_IDS = {
     "process_creation": [1], "file_change": [2], "network_connection": [3], "sysmon_status": [4, 16], "driver_load": [6],
@@ -39,6 +39,9 @@ SERVICES = {
     "lsa-server": ["Microsoft-Windows-LSA/Operational"], "shell-core": ["Microsoft-Windows-Shell-Core/Operational"],
     "certificateservicesclient-lifecycle-system": ["Microsoft-Windows-CertificateServicesClient-Lifecycle-System/Operational"],
     "diagnosis-scripted": ["Microsoft-Windows-Diagnosis-Scripted/Operational"], "iis-configuration": ["Microsoft-IIS-Configuration/Operational"],
+    "rdp": ["Microsoft-Windows-RemoteDesktopServices-RdpCoreTS/Operational", "Microsoft-Windows-TerminalServices-LocalSessionManager/Operational",
+            "Microsoft-Windows-TerminalServices-RemoteConnectionManager/Operational"],
+    "bits": ["Microsoft-Windows-Bits-Client/Operational"], "printservice": ["Microsoft-Windows-PrintService/Operational", "Microsoft-Windows-PrintService/Admin"],
     "driver-framework": ["Microsoft-Windows-DriverFrameworks-UserMode/Operational"],
     "microsoft-servicebus-client": ["Microsoft-ServiceBus-Client"], "smbclient-security": ["Microsoft-Windows-SmbClient/Security"],
     "smbclient-connectivity": ["Microsoft-Windows-SmbClient/Connectivity"], "smbserver-connectivity": ["Microsoft-Windows-SMBServer/Connectivity"],
@@ -54,6 +57,18 @@ class Skip(Exception):
 def targets(src):
     """Where a rule applies: [channel, [event IDs]] or, on Linux, [kind, []]."""
     cat, svc = src.get("category"), src.get("service")
+    if isinstance(cat, list) or isinstance(svc, list):
+        out = []
+        for one in cat if isinstance(cat, list) else svc:
+            try:
+                out += [w for w in targets(dict(src, **{"category" if isinstance(cat, list) else "service": one})) if w not in out]
+            except Skip:
+                pass
+        if not out:
+            raise Skip("log source list")
+        return out
+    if cat == "webserver":
+        return [["webserver", []]]
     if src.get("product") == "linux":
         if cat in ("process_creation", "file_event", "file_access", "network_connection"):
             return [["linux:" + cat, []]]
@@ -331,6 +346,7 @@ def main():
     p.add_argument("sigma", nargs="?", default="")
     here = os.path.dirname(os.path.abspath(__file__))
     p.add_argument("--own", action="store_true", help="build only hawk_own_rules.yml again, without a copy of Sigma")
+    p.add_argument("--more", action="append", default=[], metavar="KIND=ARCHIVE", help="a further source, for example mdecrevoisier=mdec.tgz or splunk=security_content.tar; only the rules named in more_rules.txt are taken")
     p.add_argument("-o", "--output", default=os.path.join(here, "hawk_rules.json.gz"))
     p.add_argument("--awk", default=os.path.join(here, "hawk_rules_linux.tsv"))
     a = p.parse_args()
@@ -349,7 +365,7 @@ def main():
                 with open(os.path.join(root, name), encoding="utf-8") as fh:
                     docs = list(yaml.safe_load_all(fh))
                 src = docs[0].get("logsource") or {}
-                if src.get("product") not in ("windows", "linux"):
+                if src.get("product") not in ("windows", "linux") and src.get("category") != "webserver":
                     continue
                 try:
                     if len(docs) > 1 or docs[0].get("status") in ("deprecated", "unsupported"):
@@ -357,18 +373,30 @@ def main():
                     rules.append(convert(docs[0]))
                 except Skip as exc:
                     left[str(exc)] = left.get(str(exc), 0) + 1
+    if a.more:
+        import build_more_rules
+        with open(os.path.join(here, "more_rules.txt"), encoding="utf-8") as fh:
+            named = {l.split("\t")[0]: l.split("\t")[2] for l in fh if "\t" in l}
+        for one in a.more:
+            kind, path = one.split("=", 1)
+            for title, d in build_more_rules.read(path, {"mdecrevoisier": "mdec"}.get(kind, kind)):
+                if isinstance(d, dict) and d["id"] in named:
+                    rules.append(convert(dict(d, level=named.pop(d["id"]))))
+        if named:
+            raise SystemExit("named in more_rules.txt but not found: %s" % ", ".join(sorted(named)))
     with open(os.path.join(here, "hawk_own_rules.yml"), encoding="utf-8") as fh:
         rules += [convert(d) for d in yaml.safe_load_all(fh)]
     rules.sort(key=lambda r: r["id"])
     commit = [before["commit"], before["date"]] if a.own else subprocess.run(["git", "-C", a.sigma, "log", "-1", "--format=%H %cs"], stdout=subprocess.PIPE, universal_newlines=True).stdout.split()
-    doc = {"source": "SigmaHQ (https://github.com/SigmaHQ/sigma) and the Hawk project", "license": "Detection Rule License (DRL) 1.1", "commit": commit[0],
+    doc = {"source": "SigmaHQ (https://github.com/SigmaHQ/sigma), mdecrevoisier/SIGMA-detection-rules, Splunk security content and the Hawk project",
+           "license": "Detection Rule License (DRL) 1.1, CC0 1.0 (mdecrevoisier) and Apache License 2.0 (Splunk)", "commit": commit[0],
            "date": commit[1], "left_out": left, "rules": rules}
     data = json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     with open(a.output, "wb") as fh, gzip.GzipFile(fileobj=fh, mode="wb", mtime=0, filename="") as gz:
         gz.write(data)
     lines, awk_left = for_awk(rules)
     with open(a.awk, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write("# Sigma rules for Linux. %s. %s. Version %s (%s). Made by build_rules.py.\n" % (doc["source"], doc["license"], commit[1], commit[0][:12]))
+        fh.write("# Detection rules for Linux. %s. %s. Version %s (%s). Made by build_rules.py.\n" % (doc["source"], doc["license"], commit[1], commit[0][:12]))
         fh.write("\n".join(lines) + "\n")
     print("%d rules, left out %s; Linux file %d lines, left out %d; %d KB" % (len(rules), left, len(lines), awk_left, os.path.getsize(a.output) // 1024))
 

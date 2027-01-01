@@ -1,0 +1,158 @@
+# Rules of other free projects that build_rules.py adds, one per line: id, source, level, title.
+# Chosen because they found recorded attacks (Windows) or are plain attack commands (Linux), and stayed silent on computers that were not attacked.
+# The level is ours. Everything that is not named here stays out.
+f26daf1c-c34c-5009-8d94-8880d569662b	mdecrevoisier	high	Account accessed to attributes related to DCshadow
+15a3c132-1c83-5073-84ed-46424d01234d	mdecrevoisier	high	Account marked as sensitive and cannot be delegated had its protection removed (weakness introduction)
+3db4c156-7faa-5b37-a902-60643aa981db	mdecrevoisier	low	Account password set to never expire.
+0e75d4db-e1c4-584c-a212-ec07ed7eb021	mdecrevoisier	medium	Account set with Kerberos DES encryption activated (weakness introduction)
+183e2f0e-f3b1-5b08-b019-932380b16260	mdecrevoisier	high	Account set with Kerberos pre-authentication not required (AS-REP Roasting)
+0f7ecc17-fc8a-5af3-8955-eec4ba0be76d	mdecrevoisier	medium	Account set with password not required (weakness introduction)
+478986f1-545e-50dd-9ceb-3d39abf366db	mdecrevoisier	medium	Account set with reversible encryption (weakness introduction)
+c800dd04-9a1b-547a-b124-bd1802e6450c	mdecrevoisier	high	AdminSDHolder permissions changed for persistence
+2e0e3bc2-102a-551f-b240-de48f89f3e82	mdecrevoisier	medium	Administrator login impersonation with forged Golden ticket
+7aafb16f-3d12-56cd-9e8f-32a85331b8bc	mdecrevoisier	high	Audit policy disabled by command line
+3899d486-14cf-59bb-a24b-f7c5eb6c9e4e	mdecrevoisier	low	Brutforce enumeration on Windows OpenSSH server with non existing user
+d9de8750-3f8f-5768-99c3-aef63c4f432c	mdecrevoisier	low	Brutforce enumeration with non existing users (login)
+2cd7ec4e-4dfd-5b00-b0e7-8f779c157807	mdecrevoisier	low	Brutforce enumeration with unexisting users (Kerberos)
+1594e709-8c33-5fe7-b06d-ccb31f687628	mdecrevoisier	low	Brutforce on Windows OpenSSH server with valid users
+c300682e-52e8-5f8f-b7ca-ea2d8b8ca830	mdecrevoisier	low	Brutforce with denied access due to account restrictions policies
+102cbe64-dbc0-5e46-ad73-d788b5baa55d	mdecrevoisier	high	Computer account created with privileges
+8332d780-f0bf-531c-8bd2-76b7a5e5c088	mdecrevoisier	high	Computer account manipulation for delegation (RBCD)
+10080361-3b76-505e-8a0c-6daa833911a6	mdecrevoisier	medium	Computer account modifying Active Directory permissions
+adf132a1-006c-5a74-904d-0b0acdafc089	mdecrevoisier	high	Computer account renamed without a trailing $ (CVE-2021-42278/42287)
+dbda7fc3-c4b8-55fb-a965-b180d66bdefe	mdecrevoisier	high	Credentials (protected by DPAPI) dump via network share
+6dfcc654-9d92-5211-acef-8e84d44eed8c	mdecrevoisier	critical	DLL ServerLevelPluginDll registration ("serverlevelplugindll" feature abuse)
+c4b0e4ec-3305-5e3f-ac4b-456487bbace6	mdecrevoisier	medium	DNS hosts file accessed via network share
+919ef52d-dc11-5784-be98-f9009315ecc9	mdecrevoisier	medium	DSRM password changed (native)
+e3337dea-29ad-5023-8867-f7c3e5d35e84	mdecrevoisier	low	Denied RDP login with valid credentials
+83670acb-4ede-518f-8b8c-5924fba74300	mdecrevoisier	medium	Disabled guest or builtin account activated
+ba24c3a9-db4f-577e-982d-4a2a68d45d87	mdecrevoisier	high	Diskshadow command abuse to expose VSS backup
+997634a9-039f-5e95-a184-02334bc93fa8	mdecrevoisier	high	Encoded PowerShell payload deployed via service
+58da4046-1992-5e08-abb7-2b5599942749	mdecrevoisier	high	Exchange group membership change to perform DCsync attack
+e56b2f1b-9fd7-5304-bb29-51dc8ccb632c	mdecrevoisier	high	Exchange transport agent injection via configuration file
+84e4779b-f474-5949-a149-e138a1917c34	mdecrevoisier	high	Extended rights backdoor obfuscation (via localizationDisplayId attribute)
+1c36bae1-fb55-5b93-987b-74a54f0d3ba7	mdecrevoisier	high	Fortinet APT group abuse on Windows (task)
+ebbe61f2-c22e-5fde-8b86-114bf6c3c8d2	mdecrevoisier	high	Fortinet APT group abuse on Windows (user)
+70ac4de2-5d0f-5519-bf80-119628e9ef54	mdecrevoisier	medium	High risk Active Directory group membership change
+117f6b24-835b-5e05-be1d-ba18e317fc42	mdecrevoisier	medium	High risk local/domain local group membership change
+0492967a-2af8-5bed-9775-d87efc58fbf8	mdecrevoisier	high	Host constrained delegation settings changed for potential abuse (Rubeus) - Any protocol
+f1c5fef0-a86c-5127-88f3-c531152ea817	mdecrevoisier	high	Host constrained delegation settings changed for potential abuse (Rubeus) - Kerberos only
+defa5775-e3c1-5ef7-9d7e-ef2d514a532a	mdecrevoisier	high	Host set with constrained delegation
+d6d9c534-fb65-590e-b2be-d7870cf50e84	mdecrevoisier	high	Host set with unconstrained delegation
+f6a49307-240e-545b-a9a8-f6c4a2ace195	mdecrevoisier	high	Host unconstrained delegation settings changed for potential abuse (Rubeus)
+19a28932-99d2-5e33-8481-3cab9d22acea	mdecrevoisier	high	Impacket DCOMexec privilege abuse via MMC
+aeb97601-e0ac-5154-92ae-c1c5e0ed97ee	mdecrevoisier	high	Impacket SMBexec service creation (registry)
+17418912-c26e-539d-90f0-9ddb28dd5d96	mdecrevoisier	high	Impacket SMBexec service registration (native)
+60c40036-d0bf-5a3e-8829-6d54075e4b7e	mdecrevoisier	high	Impacket WMIexec execution via SMB admin share
+2e69a728-bc26-5727-a752-679bdfee2a3e	mdecrevoisier	high	Impacket WMIexec process execution
+3cc15f82-ae5a-5a06-8656-f6e7dcbb581f	mdecrevoisier	high	LSASS credential dump with LSASSY (kernel access)
+4f1cd4ef-5db8-5df9-9011-acbed185e4af	mdecrevoisier	high	LSASS dump via process access
+17a363b0-10d1-5c43-b4fa-92842c94fd41	mdecrevoisier	low	Lateral movement by mounting a network share - net use (command)
+a5114a94-8118-58d5-9e9f-9c8f0a4a3d6e	mdecrevoisier	high	Member added to DNSadmin group
+c4146a5f-d4ac-584b-98c7-eaefe7be2374	mdecrevoisier	medium	Microsoft Defender threat exclusion added (native)
+2ae63686-24b6-51a7-933d-e86cf0ebd51e	mdecrevoisier	high	Mimikatz driver deployed via service
+b88fcd03-ab89-5b41-8e78-e79a42afc512	mdecrevoisier	high	Mimikatz driver registration (Reg via Sysmon)
+72c48a0a-3ee6-593f-894b-e7cb277375af	mdecrevoisier	high	Mimispool printer driver installation (PrintNightmare vulnerability - CVE-2021-36958)
+95277e48-41be-5491-8b1e-b4f6faf875c2	mdecrevoisier	medium	New member added to an Exchange administration group (high risk)
+6e7df051-1e02-5fb6-8200-b48f66b14ee7	mdecrevoisier	medium	New member added to an Exchange administration group (medium risk)
+e104d1df-5d50-5ee0-88cc-353405f6d7fc	mdecrevoisier	medium	New rights granted to an account for privilege escalation
+471205f1-d245-50fe-8f88-9e98c1ae6991	mdecrevoisier	medium	OCSP responder auditing settings changed or disabled
+5935f744-5e2f-5a97-a0ab-751f41b78e4d	mdecrevoisier	medium	OCSP responder security settings changed
+6434bc57-c101-5d47-822d-aba619af49fd	mdecrevoisier	medium	OpenSSH server firewall configuration on Windows (firewall)
+fec22e2f-35fb-531e-ad32-169d34987446	mdecrevoisier	low	PSexec execution over SMB share
+c924ebbd-caeb-5307-ac7a-a9413145e14c	mdecrevoisier	low	Permissions changed on a Group Policy (GPO)
+fae0c1d6-f1a9-5ba6-ad68-9d978bf34100	mdecrevoisier	medium	Privilege SeMachineAccountPrivilege abuse
+944d1bf7-8fdc-5726-ac99-cd82e47ad413	mdecrevoisier	high	RDP session hijack via service creation abuse
+e028424a-f380-5935-903b-92abd6a50bc7	mdecrevoisier	medium	Remote schedule task creation via named pipes (ATexec)
+8f5388ef-88f6-5e95-93e2-f61d6d88d487	mdecrevoisier	medium	Remote service creation via named pipes
+e32066b8-28c5-55aa-a8d0-840f95e6475b	mdecrevoisier	high	Remote shell execution via SMB admin share
+94308835-a795-5281-87d7-c77f03db2a86	mdecrevoisier	high	Replication privileges granted to perform DCSync attack
+8161994d-67de-5b18-945d-ccfb73df49f6	mdecrevoisier	high	SQL Server started in single mode (command)
+88511850-c860-5f9f-9854-ab6c20f18426	mdecrevoisier	medium	Scheduled persistent task with SYSTEM privileges creation
+19690d88-a820-51b2-8589-c9f5c1eff184	mdecrevoisier	high	Secretdump password dumping via SMB admin share
+3b9dbbe7-2b56-585e-a7bd-e596ece07d64	mdecrevoisier	high	Sensitive SAM domain user & groups discovery (native)
+4c2d8717-dc87-57a0-ac24-966c9acb839b	mdecrevoisier	medium	Shared folder access with forged Golden ticket
+e15d90a1-849d-5926-8fb2-e35c697c6474	mdecrevoisier	medium	Suspicious anonymous login (domain specified)
+52eaf03d-57a7-50f2-9f0b-bd81aef4c043	mdecrevoisier	low	Suspicious modification of a computer account SPN
+46ab4955-d0a7-5930-80d5-35841bea4ba0	mdecrevoisier	high	Suspicious modification of a fake domain controller SPN (DCshadow)
+a76f903d-a3d8-5556-b787-45f90c82c6a7	mdecrevoisier	high	Suspicious modification of a user account SPN to enable Kerberoast attack
+bd207ac8-2daf-5c22-8773-881ef9c1709d	mdecrevoisier	medium	Suspicious permissions modification on a network share
+6805df2f-d3ae-5082-b376-6fa6a089cb05	mdecrevoisier	high	SystemNightmare by GentilKiwi - External printer mapped (CVE-2021-1675 / CVE-2021-34527)
+0d3be30f-95db-5c29-9d66-27c48818585e	mdecrevoisier	high	SystemNightmare by GentilKiwi - New external device added (CVE-2021-1675 / CVE-2021-34527)
+3e792926-b10d-58df-b788-9a1ec2827d11	mdecrevoisier	high	Task Manager used for LSASS dump (kernel)
+bc7986fd-83b0-56ec-9d1d-085947bb9f49	mdecrevoisier	high	User account creation disguised in a computer account
+1ec794eb-0fe0-597a-b56e-dda1929fe800	mdecrevoisier	high	User application credentials dump via network share (DonPapi, Lazagne)
+a0c5c428-4bca-52c0-a8fa-3b017d1ed7c4	mdecrevoisier	high	User browser credentials dump via network share (DonPapi, Lazagne)
+d58281f0-1293-5686-8996-fc8981abe164	mdecrevoisier	high	User password change using current hash password - ChangeNTLM (Mimikatz)
+4d5a05fa-77d9-4fd0-af9c-05704f9f9a88	splunk	medium	Linux APT Privilege Escalation
+4510cae0-96a2-4840-9919-91d262db210a	splunk	medium	Linux AWK Privilege Escalation
+b6d2a2b8-ad52-4a12-8956-dbf10012d1b8	splunk	high	Linux Apparmor Bypass Via Aaexec
+977b3082-5f3d-11ec-b954-acde48001122	splunk	medium	Linux At Allow Config File Creation
+4669561d-3bbd-44e3-857c-0e3c6ef2120c	splunk	low	Linux Auditd Data Transfer Size Limits Via Split
+f2d1110d-b01c-4a58-9975-90a9edeb083a	splunk	medium	Linux Auditd File Permissions Modification Via Chattr
+784241aa-85a5-4782-a503-d071bd3446f9	splunk	high	Linux Auditd Find Credentials From Password Managers
+4de73044-9a1d-4a51-a1c2-85267d8dcab3	splunk	medium	Linux Auditd Find Credentials From Password Stores
+e2d2bd10-dcd1-4b2f-8a76-0198eab32ba5	splunk	medium	Linux Auditd Find Ssh Private Keys
+651df959-ad17-4b73-a323-90cb96d5fa1b	splunk	medium	Linux Auditd Nopasswd Entry In Sudoers File
+2e954190-d547-447c-94d7-d8acac97873b	splunk	medium	Linux Binary Executed from Shared Memory Directory
+387c4e78-f4a4-413d-ad44-e9f7bc4642c9	splunk	low	Linux Busybox Privilege Escalation
+7173b2ad-6146-418f-85ae-c3479e4515fc	splunk	low	Linux Clipboard Data Copy
+a3bddf71-6ba3-42ab-a6b2-396929b16d92	splunk	medium	Linux Composer Privilege Escalation
+d4e40b7e-aad3-4a7d-aac8-550ea5222be5	splunk	medium	Linux Cpulimit Privilege Escalation
+f8384f9e-1a5c-4c3a-96d6-8a7e5a38a8b8	splunk	medium	Linux Csvtool Privilege Escalation
+c1de2d9a-0c02-4bb4-a49a-510c6e9cf2bf	splunk	low	Linux Curl Upload File
+9b6aae5e-8d85-11ec-b2ae-acde48001122	splunk	low	Linux DD File Overwrite
+b11d3979-b2f7-411b-bb1a-bd00e642173b	splunk	medium	Linux Data Destruction Command
+33f89303-cc6f-49ad-921d-2eaea38a6f7a	splunk	medium	Linux Deleting Critical Directory Using RM Command
+b509bbd3-0331-4aaa-8e4a-d2affe100af6	splunk	high	Linux Deletion Of Services
+aa049566-f76a-43b9-908c-3c27e079fd43	splunk	high	Linux Docker Root Directory Mount
+818a63f8-f2e1-4d1b-ac95-3a4f2ec7f113	splunk	high	Linux EFI Bootloader File Deletion
+92033cab-1871-483d-a03b-a7ce98665cfc	splunk	medium	Linux Emacs Privilege Escalation
+06c23568-e05b-4fff-95cd-8b0303b6d032	splunk	medium	Linux File Creation In System Generator Directory
+2ff4e0c2-8256-4143-9c07-1e39c7231111	splunk	low	Linux Find Privilege Escalation
+310b7da2-ab52-437f-b1bf-0bd458674308	splunk	medium	Linux GDB Privilege Escalation
+0dcf43b9-50d8-42a6-acd9-d1c9201fe6ae	splunk	medium	Linux GNU Awk Privilege Escalation
+a42f8029-5472-4c33-8943-bb17bb07466a	splunk	high	Linux Gdrive Binary Activity
+0115482a-5dcb-4bb0-bcca-5d095d224236	splunk	medium	Linux Gem Privilege Escalation
+580f99d8-a4c8-4ef1-9c84-f355867bca41	splunk	high	Linux Ghostscript Exploitation
+6c077f81-2a83-4537-afbc-0e62e3215d55	splunk	low	Linux Indicator Removal Service File Deletion
+1cefb270-74a5-4e27-aa0c-2b6fa7c5b4ed	splunk	low	Linux Kworker Process In Writable Process Path
+6dd14256-559b-4364-99d8-0968407b8074	splunk	medium	Linux MOTD Script Added
+80b22836-5091-4944-80ee-f733ac443f4f	splunk	medium	Linux Make Privilege Escalation
+7add8520-71d5-43aa-b262-ee082b1f0238	splunk	high	Linux Medusa Rootkit
+c0d810f4-230c-44ea-b703-989da02ff145	splunk	medium	Linux MySQL Privilege Escalation
+ab1e0d52-624a-11ec-8e0b-acde48001122	splunk	medium	Linux NOPASSWD Entry In Sudoers File
+2e58a4ff-398f-42f4-8fd0-e01ebfe2a8ce	splunk	medium	Linux Node Privilege Escalation
+78f7487d-42ce-4f7f-8685-2159b25fb477	splunk	medium	Linux Octave Privilege Escalation
+d25feebe-fa1c-4754-8a1e-afb03bedc0f2	splunk	medium	Linux OpenVPN Privilege Escalation
+4fc4c031-e5be-4cc0-8cf9-49f9f507bcb5	splunk	medium	Linux PHP Privilege Escalation
+7a85eb24-72da-11ec-ac76-acde48001122	splunk	low	Linux Possible Access Or Modification Of sshd Config File
+16107e0e-71fc-11ec-b862-acde48001122	splunk	medium	Linux Possible Access To Credential Files
+7bc20606-5f40-11ec-a586-acde48001122	splunk	medium	Linux Possible Append Command To At Allow Config File
+b5b91200-5f27-11ec-bb4e-acde48001122	splunk	low	Linux Possible Append Cronjob Entry on Existing Cronjob File
+ae13064b-72ea-41fb-9d29-716c27e01208	splunk	medium	Linux Possible GSM Privilege Escalation
+24a540b7-6eec-4972-ad85-1f2232f9a849	splunk	high	Linux Possible Nimbuspwn Privilege Escalation
+5edda575-409a-4820-a048-5780796a181e	splunk	high	Linux Possible Privilege Escalation via PYTHONPATH
+cbe2ca30-631e-11ec-8670-acde48001122	splunk	medium	Linux Preload Hijack Library Calls
+1d19037f-466e-4d56-8d87-36fafd9aa3ce	splunk	medium	Linux Puppet Privilege Escalation
+f8e58a23-cecd-495f-9c65-6c76b4cb9774	splunk	medium	Linux RPM Privilege Escalation
+097b28b5-7004-4d40-a715-7e390501788b	splunk	medium	Linux Ruby Privilege Escalation
+aa1748dd-4a5c-457a-9cf6-ca7b4eb711b3	splunk	high	Linux SSH Remote Services Script Execute
+bf0304b6-6250-11ec-9d7c-acde48001122	splunk	medium	Linux Setuid Using Chmod Utility
+9d96022e-6250-11ec-9a19-acde48001122	splunk	medium	Linux Setuid Using Setcap Utility
+0e4c2544-b27a-4a2d-b9be-cac8efe515fb	splunk	medium	Linux Shell History Access Via Command Line Utility
+f324bc06-8436-4606-8882-0a8fb480b719	splunk	medium	Linux Shell Pseudo Device Reverse Shell
+c1952cf1-643c-4965-82de-11c067cbae76	splunk	high	Linux Shred Overwrite Command
+ab75dbb7-c3ba-4689-9c1b-8d2717bdcba1	splunk	medium	Linux Sqlite3 Privilege Escalation
+9dbf4a61-0493-43bd-932c-532ba7671a7a	splunk	high	Linux Suspicious GCC Invocation Building Init Shared Object
+29b888db-d6e7-4286-bbf5-39d9f260444c	splunk	medium	Linux Suspicious Privileged Container Execution
+cda04e9c-1950-43ab-87d6-e333a3d7f107	splunk	high	Linux Suspicious React or Next.js Child Process
+098bbfa8-a591-44ab-9ec0-ae8ee82b4450	splunk	high	Linux Suspicious Redis Activity
+dc057fd6-34db-4c41-b8dd-00463c47bf83	splunk	medium	Linux Suspicious XDG Autostart
+e1912b58-ed9c-422c-bbb0-2dbc70398345	splunk	high	Linux System Reboot Via System Request Key
+6e0913d4-5461-487c-9dce-6d22ef2c0f03	splunk	high	Linux Telnet Authentication Bypass
+94d0e307-beae-4f85-8150-69c169b979c1	splunk	low	Linux UDEV Rule Created
+e7a96937-3b58-4962-8dce-538e4763cf15	splunk	medium	Linux Unix Shell Enable All SysRq Functions
+fe143ad6-ef29-4571-be14-0cd08a32ff34	splunk	high	Linux Usermod Root UID Set
+54c95f4d-3e5d-44be-9521-ea19ba62f7a8	splunk	medium	Linux c89 Privilege Escalation
+e1c6dec5-2249-442d-a1f9-99a4bd228183	splunk	medium	Linux c99 Privilege Escalation

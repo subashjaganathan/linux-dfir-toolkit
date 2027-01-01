@@ -25,7 +25,7 @@ sessions first, then memory and processes, and after that accounts, persistence,
 `/var/log` is preserved as well. Packet capture is available as an extra collector.
 
 **Analyse.** Each collector checks what it reads. Logs, shell histories and running processes are also matched against
-277 Sigma rules, and commands from different sources are joined to show patterns such as password theft or
+349 rules, and commands from different sources are joined to show patterns such as password theft or
 preparation for encryption. Findings carry MITRE ATT&CK technique IDs.
 
 **Report.** You get an HTML report, a timeline, a list of indicators and a short summary in plain language. Every
@@ -268,7 +268,7 @@ may pass them to an online service, so check that this is allowed for the case.
 
 ## Community log rules
 
-Collector 22 runs 277 [Sigma](https://github.com/SigmaHQ/sigma) rules in plain `awk`. 41 of them were written for this
+Collector 22 runs 349 [Sigma](https://github.com/SigmaHQ/sigma) and other rules in plain `awk`. 41 of them were written for this
 project. You can also run the rules on logs copied from another machine:
 
 ```bash
