@@ -26,6 +26,9 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 - AI assistants: the protocols of Claude Code and Codex, the settings and the rule files of common assistants are read. Reported are
   dangerous commands, extra tools that start from odd places, hidden orders, and letters that no screen shows. The conversation itself
   stays closed. Findings name the technique of MITRE ATLAS.
+- Risk of every program, from 0 to 100, with every reason: in the program tree, in `tree --risk`, and in the page of a collection.
+- Memory images in a case folder are analysed with Volatility 3 and become part of the case. `--no-memory` leaves them out.
+- OpenIOC 1.0 and 1.1: read with their conditions, and written with every set of reports.
 - New page and command `coverage`: which attack techniques the tools look for, and which ones leave no trace on a computer, with the reason.
 - Sign-in files of AI assistants are only listed, like other passwords. Their settings are copied with all keys blanked.
 - `mkdir -p` and `find -perm` are no longer taken for a password in a history.

@@ -49,7 +49,7 @@ bash hawk.sh mark "$C" "$r" --as report --note "the way out" --by "Test Analyst"
 bash hawk.sh result "$C" > "$T/out";                                  ok "RECORDS MARKED BY THE ANALYST"; ok "the way out"
 # Two reports, a version without names, and an approval that ends when a text changes
 bash hawk.sh report "$C" --title "Case 7" --approve --by "Test Analyst" > "$T/out"; ok "approved by Test Analyst"
-bash hawk.sh report "$C" -o "$T/rep" > "$T/out";                      ok "8 files"; test -s "$T/rep/Final-Report.docx"
+bash hawk.sh report "$C" -o "$T/rep" > "$T/out";                      ok "9 files"; test -s "$T/rep/Final-Report.docx"
 cp "$T/rep/Final-Report.html" "$T/out";                               ok "Approved by Test Analyst on"; ok "Case 7"; ok "firewall.log"
 cp "$T/rep/Team-Report-Names-Hidden.html" "$T/out";                   not "Test Analyst"; not "Case 7"; not "10.20.30.40"
 bash hawk.sh report "$C" --lessons "Test the restore" --by "Test Analyst" -o "$T/rep" > /dev/null
