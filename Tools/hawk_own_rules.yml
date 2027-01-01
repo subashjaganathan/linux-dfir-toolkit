@@ -868,7 +868,7 @@ detection:
   condition: tool and file
 falsepositives:
 - Security scanners
-level: medium
+level: high
 ---
 title: Program In A Folder Made To Be Overlooked
 id: 9599bfba-a9dc-5177-b18e-2085de7914b8
