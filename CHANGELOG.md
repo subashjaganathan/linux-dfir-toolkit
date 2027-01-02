@@ -4,6 +4,8 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
 ## v1.0 - 31 December 2026
 
+- New name **DFIR-Hawk Linux** and a new logo, on all pages and reports. The repository and the commands keep their names, and saved
+  cases still open.
 - Pages and reports name the developer, with a link that opens only on a click.
 - A .NET program is no longer reported for the memory that the .NET runtime always prepares for running code. An injected program is
   still found. Addresses in memory findings are written in hex.
