@@ -169,7 +169,8 @@ cr_gaps() {
 cr_paths() {
     local _f="${DFIR_OUTPUT}/PATHS_${DFIR_CASE}_files.tsv" _l="${DFIR_OUTPUT}/PATHS_${DFIR_CASE}_live.tsv" _o="${CR_HTML%/*}/COLLECTION_PATHS_${CR_HTML##*/COLLECTION_REPORT_}"
     [ -s "$_f" ] || [ -s "$_l" ] || return
-    cat "$_l" "$_f" 2>/dev/null | awk -F '\t' -v o="$_o" -v host="$(target_host | cr_clean)" -v cno="$(printf '%s' "$DFIR_CASE" | cr_clean)" -v logs="$(ls "${DFIR_OUTPUT}"/OTHER_LOGS_*.tsv 2>/dev/null | head -n 1 | sed 's#.*/##')" '
+    cat "$_l" "$_f" 2>/dev/null | awk -F '\t' -v mark="$(dirname "${BASH_SOURCE[0]}")/hawk_mark.html" -v o="$_o" -v host="$(target_host | cr_clean)" -v cno="$(printf '%s' "$DFIR_CASE" | cr_clean)" -v logs="$(ls "${DFIR_OUTPUT}"/OTHER_LOGS_*.tsv 2>/dev/null | head -n 1 | sed 's#.*/##')" '
+    function logo(  l) { while (mark != "" && (getline l < mark) > 0) { sub(/@NAME@/, "Linux", l); print l > o }; close(mark) }
     function h(t) { gsub(/&/, "\\&amp;", t); gsub(/</, "\\&lt;", t); gsub(/>/, "\\&gt;", t); gsub(/"/, "\\&quot;", t); return t }
     function size(k) { k += 0; if (k >= 1048576) return sprintf("%.1f GB", k / 1048576); if (k >= 1024) return sprintf("%.1f MB", k / 1024); return k > 0 ? k " KB" : "" }
     BEGIN { c = split("Failed Partly TooLarge LeftOut Collected Empty NotHere NotAsked Never", order, " "); split("Failed|Partly|Too large|Only listed: passwords or keys|Collected|There, but empty|Not on this computer|Not asked for|Never read", label, "|") }
@@ -177,7 +178,8 @@ cr_paths() {
     END {
         print "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src \047none\047; style-src \047unsafe-inline\047\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Every path on the list - " h(host) "</title><style>" > o
         print "*{box-sizing:border-box}body{margin:0;background:#eef1f5;color:#1c2733;font:14.5px/1.5 \047Segoe UI\047,system-ui,sans-serif}main{max-width:1360px;margin:28px auto;background:#fff;border:1px solid #d5dbe3;border-top:6px solid #16324f;padding:36px 44px 48px}h1{font-size:28px;line-height:1.2;margin:0;color:#16324f}.sub{font-size:16px;color:#4d5b6b;margin:4px 0 0}p{margin:0 0 4px}.m{color:#566475}details{border:1px solid #d5dbe3;margin:12px 0}summary{cursor:pointer;padding:11px 14px;font-size:16px;font-weight:600;color:#16324f;background:#f6f8fa}summary span{color:#566475;font-weight:400}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{text-align:left;vertical-align:top;padding:6px 10px;border-top:1px solid #e3e8ee;overflow-wrap:anywhere}th{background:#16324f;color:#fff;font-size:13px}td.r,th.r{text-align:right}td.p{font:13px Consolas,monospace}@media print{body{background:#fff}main{border:0;margin:0;padding:0;max-width:none}tr{break-inside:avoid}}</style></head>" > o
-        print "<body><main><h1>Every path on the list</h1><p class=\"m\">" h(host) ", case " h(cno) ". " total " paths.</p><p class=\"m\">\"Not on this computer\" means that nothing exists at this path. It does not say why: the program may never have been there, or somebody removed it.</p>" > o
+        print "<body><main>" > o; logo()
+        print "<h1>Every path on the list</h1><p class=\"m\">" h(host) ", case " h(cno) ". " total " paths.</p><p class=\"m\">\"Not on this computer\" means that nothing exists at this path. It does not say why: the program may never have been there, or somebody removed it.</p>" > o
         for (i = 1; i <= c; i++) if (n[order[i]]) {
             print "<details" (i <= 4 ? " open" : "") "><summary>" label[i] " <span>" n[order[i]] "</span></summary><table><colgroup><col style=\"width:70px\"><col style=\"width:44px\"><col style=\"width:38%\"><col style=\"width:16%\"><col style=\"width:64px\"><col style=\"width:84px\"><col></colgroup><tr><th>ID</th><th>Pr.</th><th>Path</th><th>What</th><th class=\"r\">Files</th><th class=\"r\">Size</th><th>Note</th></tr>" rows[order[i]] "</table></details>" > o
             s = s (s == "" ? "" : ", ") "<b>" n[order[i]] "</b> " tolower(substr(label[i], 1, 1)) substr(label[i], 2) }
@@ -207,7 +209,8 @@ cr_commands() {
 cr_write() {
     CR_COMMANDS=$(cr_commands); export CR_COMMANDS
     CR_PATHS=$(cr_paths); export CR_PATHS
-    CR_CATALOG="$CR_CATALOG" CR_DIR="$DFIR_OUTPUT" awk -F '\t' -v html="$CR_HTML" -v json="$CR_JSON" -v secs="$(( $(epoch_seconds) - CR_T0 ))" -v now="$(iso_timestamp)" '
+    CR_CATALOG="$CR_CATALOG" CR_DIR="$DFIR_OUTPUT" awk -F '\t' -v mark="$(dirname "${BASH_SOURCE[0]}")/hawk_mark.html" -v html="$CR_HTML" -v json="$CR_JSON" -v secs="$(( $(epoch_seconds) - CR_T0 ))" -v now="$(iso_timestamp)" '
+    function logo(  l) { while (mark != "" && (getline l < mark) > 0) { sub(/@NAME@/, "Linux", l); print l > html }; close(mark) }
     function h(t) { gsub(/&/, "\\&amp;", t); gsub(/</, "\\&lt;", t); gsub(/>/, "\\&gt;", t); gsub(/"/, "\\&quot;", t); gsub(/\047/, "\\&#39;", t); return t }
     function j(t) { gsub(/\\/, "\\\\", t); gsub(/"/, "\\\"", t); return "\"" t "\"" }
     function size(k) { k += 0; if (k >= 1048576) return sprintf("%.1f GB", k / 1048576); if (k >= 1024) return sprintf("%.1f MB", k / 1024); return k > 0 ? k " KB" : "" }
@@ -252,7 +255,8 @@ cr_write() {
         print "table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid #e3e8ee;overflow-wrap:anywhere}th{background:#16324f;color:#fff;font-weight:600;font-size:13px}td.r,th.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}tr.g td{background:#eef2f6;font-weight:600;color:#16324f}table.d th{background:#f6f8fa;color:#4d5b6b;width:19%}table.d td{width:31%}table.s td{height:46px}" > o
         print ".t{display:inline-block;border-radius:3px;padding:1px 8px;font-size:13px;font-weight:600;white-space:nowrap}.Collected{background:#dff3e4;color:#14532d}.Partly{background:#fdf0d0;color:#7a4b00}.Failed,.NotStarted{background:#fbdcdc;color:#8b1a1a}.Skipped,.NotHere{background:#e8ecf1;color:#3d4a5a}" > o
         print "code{background:#eef2f6;border-radius:3px;padding:2px 6px;font:13px Consolas,monospace;overflow-wrap:anywhere}@media(max-width:760px){main{margin:0;padding:22px 16px}table{display:block;overflow-x:auto}}@media print{@page{size:A4;margin:14mm}body{background:#fff;font-size:11px;print-color-adjust:exact;-webkit-print-color-adjust:exact}main{border:0;margin:0;padding:0;max-width:none}tr{break-inside:avoid}}" > o
-        print "</style></head><body><main><h1>Evidence Collection Report</h1><p class=\"sub\">" h(meta["host"]) ", case " h(meta["case"]) "</p>" > o
+        print "</style></head><body><main>" > o; logo()
+        print "<h1>Evidence Collection Report</h1><p class=\"sub\">" h(meta["host"]) ", case " h(meta["case"]) "</p>" > o
         print "<h2>Summary</h2><p class=\"big\">" head "</p><div class=\"n\">" > o
         for (i = 1; i <= c; i++) if (n[order[i]] || (order[i] != "NotStarted" && order[i] != "NotHere")) print "<div><b>" (n[order[i]] + 0) "</b>" tag(order[i]) "</div>" > o
         print "</div><p class=\"m\" style=\"margin-top:10px\">" (n["Collected"] + 0) " of the " applies " items that apply to this computer were collected in full.</p>" > o

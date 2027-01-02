@@ -59,6 +59,11 @@ import os, sys, json, glob, html, datetime, hashlib
 
 evidence_dir = os.environ.get('DFIR_OUTPUT', './Evidence')
 case_num     = os.environ.get('DFIR_CASE', 'UNKNOWN')
+try:
+    with open(os.path.join(os.environ['DFIR_SCRIPT_DIR'], 'Tools', 'hawk_mark.html'), encoding='utf-8') as _f:
+        logo = _f.read().replace('@NAME@', 'Linux')
+except (KeyError, OSError):
+    logo = ''
 investigator = os.environ.get('DFIR_INV', 'Unknown')
 tool_version = os.environ.get('DFIR_TOOL_VERSION', '1.0')
 
@@ -221,7 +226,7 @@ footer strong{{color:#94a3b8}}
 @media print{{body{{background:#fff;color:#000}} .card,.coc{{background:#f8fafc;border:1px solid #ccc}} th{{background:#e2e8f0;color:#000}}}}
 </style></head><body>
 <div class="banner">RESTRICTED &middot; FORENSIC EVIDENCE &middot; HANDLE PER CASE PROTOCOL &middot; NOT FOR DISTRIBUTION</div>
-<header><div class="container">
+<header><div class="container">{logo}
   <h1>Incident Response Report</h1>
   <div class="sub">Case <strong>{html.escape(case_num)}</strong> &nbsp;|&nbsp; Investigator <strong>{html.escape(investigator)}</strong>
   &nbsp;|&nbsp; Host <strong>{html.escape(coc.get('hostname','?'))}</strong> &nbsp;|&nbsp; Generated <strong>{now_str}</strong></div>
