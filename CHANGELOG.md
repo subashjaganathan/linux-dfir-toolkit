@@ -4,6 +4,7 @@ All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
 
 ## v1.0 - 31 December 2026
 
+- Pages and reports name the developer, with a link that opens only on a click.
 - A .NET program is no longer reported for the memory that the .NET runtime always prepares for running code. An injected program is
   still found. Addresses in memory findings are written in hex.
 - **More public rules.** 155 rules of two other free projects for domain controllers, servers and Linux, and 90 rules for web
