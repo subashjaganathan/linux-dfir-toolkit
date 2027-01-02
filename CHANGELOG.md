@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to the Linux DFIR Toolkit. Developed by Subash J.
+All notable changes to DFIR-Hawk Linux. Developed by Subash J.
 
 ## v1.0 - 31 December 2026
 
