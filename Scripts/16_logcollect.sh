@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 16_logcollect.sh - Complete Raw Log Preservation
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 # Guarantees COMPLETENESS of log evidence. Rather than relying on each analytic
 # collector to know every possible log path, this preserves the ENTIRE log

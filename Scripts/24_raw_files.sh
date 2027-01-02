@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 24_raw_files.sh - The original files behind the evidence, in one archive
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 # Other collectors read these places and write down what they found. This one keeps the files:
 # /etc, systemd units (also the ones made at run time), cron and at jobs, start-up files, histories

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 18_browser.sh - Browser Forensics (Chromium family + Firefox)
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 # Preserves and triages browser artifacts across ALL user profiles:
 #   Chromium family (Chrome, Chromium, Edge, Brave, Opera, Vivaldi) and

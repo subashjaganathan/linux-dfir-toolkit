@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 27_path_live.sh - The live paths (/proc, /sys) of your own path list, early
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 # Runs with the running programs, before the disk. 28_path_list.sh does the work.
 # MITRE: T1005

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # verify_toolkit.sh - Toolkit Self-Integrity Verification
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 # Forensic credibility: proves the COLLECTION TOOL ITSELF was not modified
 # before it ran. The evidence files are hashed already; this hashes the tool.

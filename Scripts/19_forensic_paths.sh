@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 19_forensic_paths.sh - Less-checked autostart locations and user traces
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 # Covers places the other collectors do not read: module autoload rules, systemd
 # generators and sleep hooks, network, package-manager and login-banner hooks,

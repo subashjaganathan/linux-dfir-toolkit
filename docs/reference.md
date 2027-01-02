@@ -1,4 +1,4 @@
-# Linux DFIR Toolkit: reference
+# DFIR-Hawk Linux: reference
 
 Collectors, detections, output layout and troubleshooting. Start with the [README](../README.md) if you are new to the toolkit. [REFERENCE.txt](../REFERENCE.txt) has the notes for each script.
 

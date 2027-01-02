@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 28_path_list.sh - Every path of your own list (Paths/linux.tsv), by priority
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 # The list says where evidence can be on any Linux; this script finds out what is there on this
 # computer. Home folders come from the account list, log folders also from the settings of the

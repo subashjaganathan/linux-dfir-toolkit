@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 26_temp_files.sh - Temporary folders, before the rest of the disk
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 # RFC 3227 (2.1) puts temporary file systems right after memory and processes: /dev/shm and
 # often /tmp exist only in memory and are lost at the next restart. The copying itself, with

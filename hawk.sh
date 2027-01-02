@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# hawk.sh - Explain, question and compare finished collections (Linux DFIR Toolkit)
+# hawk.sh - Explain, question and compare finished collections (DFIR-Hawk Linux)
 #
 #   ./hawk.sh summary EVIDENCE_DIR             plain-language result and next steps
 #   ./hawk.sh ask "How did they get in?" EVIDENCE_DIR
@@ -19,8 +19,8 @@
 #   ./hawk.sh report CASE_DIR -o REPORT_DIR    final report and report for the team, Word and web page
 #   ./hawk.sh mcp --root CASES_DIR             server for AI assistants: they read, and suggest findings
 #
-# Offline, unless you add --ai to summary or ask. Works with Windows DFIR Toolkit
-# evidence and Hawk Malware Scan reports too. Needs Python 3.6 or newer.
+# Offline, unless you add --ai to summary or ask. Works with DFIR-Hawk Windows
+# evidence and DFIR-Hawk Malware reports too. Needs Python 3.6 or newer.
 # =============================================================================
 set -u
 _here="$(cd "$(dirname "$0")" && pwd)"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 15_applogs.sh - Application, Service and Remaining System Log Collector
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 # Collects the log sources a server investigation needs that the other
 # collectors do not gather directly:

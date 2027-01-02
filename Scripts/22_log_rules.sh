@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 22_log_rules.sh - Community (Sigma) attack rules on this machine's logs
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 # Reads the audit log, sign-in log, system log, cron log, sudo, shell histories and
 # running programs, and checks them against the rules in Tools/hawk_rules_linux.tsv.

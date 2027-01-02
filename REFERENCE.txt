@@ -674,7 +674,7 @@ CHAIN OF CUSTODY FIELDS (embedded in every output JSON)
   hostname        - System hostname at collection time
   collected_at    - ISO 8601 UTC timestamp of collection
   tool_version    - Toolkit version
-  tool_name       - "Linux DFIR Toolkit"
+  tool_name       - "DFIR-Hawk Linux"
   investigator    - Collecting analyst name
   privilege_level - "root" or "non-root (username)"
   distro          - Distribution name

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 14_auditd.sh - Linux Audit Framework Collector
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 # Collects the highest-fidelity on-host record when auditd is enabled:
 #   - audit daemon status + loaded rules (auditctl -s / -l)

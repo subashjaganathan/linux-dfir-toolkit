@@ -44,5 +44,5 @@ jobs:
           cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Publish
         run: |
-          gh release create "$TAG" out/* --title "Linux DFIR Toolkit $TAG" --generate-notes \
+          gh release create "$TAG" out/* --title "DFIR-Hawk Linux $TAG" --generate-notes \
             --notes "Built by CI from $GITHUB_SHA. Verify downloads against SHA256SUMS.txt. See CHANGELOG.md."

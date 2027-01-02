@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 17_timeline.sh - Filesystem MACB Timeline / Bodyfile Collector
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 # Produces the backbone of intrusion timeline reconstruction: a Sleuth Kit
 # compatible BODYFILE (MACB times per file) of all local file systems, the

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 20_attack_patterns.sh - Commands and files that show what an attacker did
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 # Reads shell histories, sudo and audit records and running programs as one list
 # of commands (with times where the source keeps them) and looks for:

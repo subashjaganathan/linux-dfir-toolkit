@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 23_live_files.sh - Files that exist only while a program runs, and raw process data
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 #   deleted programs     a running program whose file was removed: copied from /proc/PID/exe
 #   deleted libraries    the same for code loaded into a program: /proc/PID/map_files

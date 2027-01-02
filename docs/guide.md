@@ -1,4 +1,4 @@
-# Linux DFIR Toolkit: guide
+# DFIR-Hawk Linux: guide
 
 The [README](../README.md) has the short version.
 
@@ -139,8 +139,8 @@ You can also record decisions and a second person's review with `note`, and exam
 (needs Volatility 3).
 
 The same commands read evidence from the
-[Windows DFIR Toolkit](https://github.com/subashjaganathan/windows-dfir-toolkit) and reports from
-[Hawk Malware Scan](https://github.com/subashjaganathan/hawk-malware-scan), so a case with several kinds of machine
+[DFIR-Hawk Windows](https://github.com/subashjaganathan/windows-dfir-toolkit) and reports from
+[DFIR-Hawk Malware](https://github.com/subashjaganathan/hawk-malware-scan), so a case with several kinds of machine
 can be handled in one place.
 
 ### One case from many machines and logs
@@ -203,7 +203,7 @@ keeps the list of what has to be done. It is part of both reports.
 
 **Suspicious files.** The collection saves copies of files that deserve a check, such as unsigned programs that start by
 themselves, new scripts in download folders and programs without a package. The ending `.suspect` keeps them from starting.
-[Hawk Malware Scan](https://github.com/subashjaganathan/hawk-malware-scan) checks them: `hawk study FILE -o /cases`. The
+[DFIR-Hawk Malware](https://github.com/subashjaganathan/hawk-malware-scan) checks them: `hawk study FILE -o /cases`. The
 result appears in the case and in both reports.
 
 **3. Result.** Only approved findings go in, and the records you marked for the report. It answers four questions: how did they get in, are they still inside, what
@@ -389,7 +389,7 @@ Based on the makers' public pages in December 2026. Results were not compared si
 - [Changelog](../CHANGELOG.md)
 
 A USB kit with both toolkits can be made with the
-[Windows DFIR Toolkit](https://github.com/subashjaganathan/windows-dfir-toolkit#usb-kit).
+[DFIR-Hawk Windows](https://github.com/subashjaganathan/windows-dfir-toolkit#usb-kit).
 
 ## Contributing
 

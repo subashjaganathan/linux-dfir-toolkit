@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# collect.sh - Master Runner for Linux DFIR Toolkit v1.0
+# collect.sh - Master Runner for DFIR-Hawk Linux v1.0
 #
 # Orchestrates all collectors in RFC 3227 order of volatility:
 #   Most volatile first: memory/network/processes -> disk -> logs -> files
@@ -53,7 +53,7 @@ export DFIR_SCRIPT_DIR="$SCRIPT_DIR"
 # =============================================================================
 print_banner() {
     printf '%s\n' "============================================================" >&2
-    printf '%s\n' "  Linux DFIR Toolkit v${TOOLKIT_VERSION}" >&2
+    printf '%s\n' "  DFIR-Hawk Linux v${TOOLKIT_VERSION}" >&2
     printf '%s\n' "  Follows RFC 3227 and NIST SP 800-86 (no certificate)" >&2
     printf '%s\n' "  MITRE ATT&CK mapping embedded in all output" >&2
     printf '%s\n' "============================================================" >&2

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 25_deleted_files.sh - Files deleted from the disk: names, times and content
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 # ext2, ext3 and ext4: older copies of the file entries are still in the journal. They give the
 # name, size, times and place of lately deleted files. What is still free on the disk is read back.

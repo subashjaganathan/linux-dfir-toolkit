@@ -1,4 +1,6 @@
-# Linux DFIR Toolkit
+<img src="docs/pictures/logo.png" alt="DFIR-Hawk Linux" width="420">
+
+# DFIR-Hawk Linux
 
 [![CI](https://github.com/subashjaganathan/linux-dfir-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/subashjaganathan/linux-dfir-toolkit/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/subashjaganathan/linux-dfir-toolkit)](https://github.com/subashjaganathan/linux-dfir-toolkit/releases)
@@ -102,6 +104,9 @@ you look through the records, and approve or reject each finding.
 
 ![Findings by stage of the attack, MITRE ATT&CK](docs/pictures/console-attack.png)
 
+Memory images and indicator lists (OpenIOC) in the case folder are read too. Every program gets a risk from 0 to 100 with the
+reasons, and the page "What can be seen" says which attack techniques the tool looks for and which leave no trace.
+
 `./hawk.sh manual /cases` makes a folder with the original files for any other program and tables that open with a double
 click. `./hawk.sh guide /cases` leads through the investigation step by step.
 
@@ -131,7 +136,7 @@ With a path list, files that hold passwords or keys are named in the report but 
 
 ## Tests
 
-The scripts in [test](test) check the toolkit with planted evidence, damaged files and harmless look-alikes. A run:
+The scripts in [test](test) check the tool with planted evidence, damaged files and harmless look-alikes. A run:
 
 ![Result of the tests](docs/pictures/tests.png)
 
@@ -141,8 +146,16 @@ The scripts in [test](test) check the toolkit with planted evidence, damaged fil
 - [Reference](docs/reference.md): every collector, detections and troubleshooting
 - [Changelog](CHANGELOG.md)
 
-Related: [Windows DFIR Toolkit](https://github.com/subashjaganathan/windows-dfir-toolkit) and
-[Hawk Malware Scan](https://github.com/subashjaganathan/hawk-malware-scan).
+## The DFIR-Hawk tools
+
+| Tool | For |
+|---|---|
+| [DFIR-Hawk Windows](https://github.com/subashjaganathan/windows-dfir-toolkit) | Evidence from Windows computers |
+| **DFIR-Hawk Linux** (this one) | Evidence from Linux computers |
+| [DFIR-Hawk Malware](https://github.com/subashjaganathan/hawk-malware-scan) | Suspicious files |
+| [DFIR-Hawk Mobile](https://github.com/subashjaganathan/hawk-mobile) | Android phones and iPhone backups |
+
+The names of the repositories and commands are older than the name DFIR-Hawk and stay as they are.
 
 ## License
 
@@ -150,5 +163,5 @@ Related: [Windows DFIR Toolkit](https://github.com/subashjaganathan/windows-dfir
 [Detection Rule License 1.1](https://github.com/SigmaHQ/Detection-Rule-License). Other rules and lists are named in
 [docs/third-party.md](docs/third-party.md).
 
-Developed by [Subash J](https://www.linkedin.com/in/subash-j/). Use this toolkit only on systems you are authorised to
+Developed by [Subash J](https://subashjaganathan.github.io/). Use this tool only on systems you are authorised to
 investigate.

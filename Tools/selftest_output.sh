@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # selftest_output.sh - Evidence Output Regression Test
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 # Proves that whatever a host contains, the evidence written is valid JSON.
 # Covers the escaping backends, zero counts, malformed data blocks and the

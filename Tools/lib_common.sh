@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# lib_common.sh - Foundation library for Linux DFIR Toolkit v1.0
+# lib_common.sh - Foundation library for DFIR-Hawk Linux v1.0
 #
 # Provides: distro detection, privilege check, logging, chain-of-custody,
 #           JSON emission, SHA256 hashing, collector state management,
@@ -29,7 +29,7 @@ export LANG=C
 export HOME="${HOME:-/root}"
 
 TOOLKIT_VERSION="1.0"
-TOOLKIT_NAME="Linux DFIR Toolkit"
+TOOLKIT_NAME="DFIR-Hawk Linux"
 
 # =============================================================================
 # TERMINAL COLOUR (ASCII only; degrade gracefully when not a tty)

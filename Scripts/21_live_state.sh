@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 21_live_state.sh - State that is lost at power-off, and rights that hide in files
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 #   tracked connections   /proc/net/nf_conntrack or conntrack
 #   local sockets         /proc/net/unix with the program behind each one

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 29_suspect_files.sh - A copy of every program and script that deserves a malware check
-# Linux DFIR Toolkit
+# DFIR-Hawk Linux
 #
 # A list of names is not enough: the attacker or an update can remove the file before anybody
 # looks at it. This step saves the files themselves. It takes
